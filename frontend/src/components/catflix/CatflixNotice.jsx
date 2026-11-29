@@ -6,10 +6,10 @@ const BUTTON = 'inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-gold
 const CARD = 'relative overflow-hidden rounded-2xl border border-white/10 bg-plum/40 p-5 shadow-xl shadow-black/40 backdrop-blur-md sm:p-6'
 
 // A Catflix No Chill notification (backend/utils/catflix/gifts.js): a
-// friend's cat that loves you stole some of its owner's PP for you
-// (catflixGift: `actors[0]` is the owner, the PP came to you as P-PP), or
-// your cat did that for a friend (catflixStolen: `actors[0]` is the friend
-// who got your PP). The cat itself plays its happy animation.
+// friend's cat that loves you brought you a gift of P-PP (catflixGift:
+// `actors[0]` is the owner; nothing came out of their wallet). Older ones
+// say your cat took some of your PP for a friend (catflixStolen: `actors[0]`
+// is the friend; no new ones are sent). The cat plays its happy animation.
 // `item.catflix`: { pet, petName, skinId }.
 export default function CatflixNotice({ item }) {
   const other = item.actors[0]
@@ -36,7 +36,7 @@ export default function CatflixNotice({ item }) {
           <p className="text-lg text-white/90">
             {gift ? (
               <>
-                {petName}, {name}’s cat, loves you so much it stole {amount} PP from {name} and gave it to you.
+                {petName}, {name}’s cat, loves you so much it brought you a gift of {amount} P-PP.
               </>
             ) : (
               <>

@@ -21,6 +21,7 @@ const {
     devForgetReplay,
     devRefundShop,
 } = require("../controllers/gomokuController");
+const { getClankerGame, startClankerGame, moveClankerGame, giveUpClankerGame } = require("../controllers/gomokuClankerController");
 const { requireAuth } = require("../middleware/auth");
 const { requireDevTools } = require("../middleware/devTools");
 
@@ -52,6 +53,13 @@ router.post("/matches/:id/withdraw", withdrawChallenge);
 router.get("/matches/:id", getMatch);
 router.post("/matches/:id/moves", makeMove);
 router.post("/matches/:id/seen", markSeen);
+
+// Against Clanker for PP: their game going (if any), a new one { stake },
+// a move { x, y, version } (Clanker answers in the same reply), giving up.
+router.get("/clanker", getClankerGame);
+router.post("/clanker", startClankerGame);
+router.post("/clanker/move", moveClankerGame);
+router.post("/clanker/give-up", giveUpClankerGame);
 
 // The shop: what they own and have on; { itemId } to buy;
 // { kind, itemId | null } to put something on or go back to the default.

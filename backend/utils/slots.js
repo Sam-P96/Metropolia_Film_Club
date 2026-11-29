@@ -182,8 +182,9 @@ function spinView(spin) {
     return {
         spinId: spin.spinId,
         grid: spin.grid,
-        lines: spin.lines.map(({ line, symbol, count, multiplier, cells, effect, text, gauntlets }) => ({
+        lines: spin.lines.map(({ line, direction, symbol, count, multiplier, cells, effect, text, gauntlets }) => ({
             line,
+            direction: direction ?? "ltr",
             symbol,
             count,
             multiplier,

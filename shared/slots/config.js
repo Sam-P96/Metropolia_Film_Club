@@ -11,9 +11,10 @@ export const SLOTS = {
   rows: 3,
 
   // The bet covers all eleven lines. A line pays when it starts on the
-  // leftmost reel with 3, 4 or 5 of the same symbol in a row, or with a
-  // Gauntlet link (below); every line is paid separately and the wins added
-  // together. Each line is the row it passes through on each reel, left to
+  // leftmost reel, or the rightmost, with 3, 4 or 5 of the same symbol in a
+  // row, or with a Gauntlet link (below): both ways are paid, but five in a
+  // row only once (backend/games/slots/engine.js readBothWays). Every line
+  // is paid separately and the wins added together. Each line is the row it passes through on each reel, left to
   // right (0 is the top row).
   paylines: [
     { key: 'top', name: 'Top row', rows: [0, 0, 0, 0, 0] },
@@ -30,18 +31,21 @@ export const SLOTS = {
   ],
 
   // The symbols. `pays` is what 3, 4 and 5 in a row pay, as multiples of
-  // the whole bet (3 Tickets or Popcorns pay back less than the bet: they
-  // soften a losing spin). `art` is what the reels show: an emoji, or an
+  // the whole bet. Lines pay both ways, so wins come often: every pay is
+  // scaled down from the old paytable (by about 0.56) to keep the base table
+  // at about 90.7% (backend/games/slots/weights.js); 3 Tickets, Popcorns,
+  // Maps and Rings pay back less than the bet, softening a losing spin, and
+  // 5 logos are still the jackpot. `art` is what the reels show: an emoji, or an
   // image (a file in frontend/src/assets/Slot_Machine_Icons/reel/, or a
   // path from the site's root like /favicon.svg), to swap freely.
   symbols: [
-    { key: 'ticket', name: 'Movie Ticket', rarity: 'Common', art: { emoji: '🎟️' }, pays: [0.6, 0.9, 1.2] },
-    { key: 'popcorn', name: 'Popcorn', rarity: 'Common', art: { emoji: '🍿' }, pays: [0.7, 1.1, 1.8] },
-    { key: 'map', name: "The Marauder's Map", rarity: 'Rare', art: { image: 'map.webp' }, pays: [0.9, 1.5, 3] },
-    { key: 'ring', name: 'The One Ring', rarity: 'Rare', art: { image: 'ring.webp' }, pays: [1, 1.8, 3.6] },
-    { key: 'gauntlet', name: 'Infinity Gauntlet', rarity: 'Epic', art: { image: 'gauntlet.webp' }, pays: [1.2, 2.4, 7.2] },
+    { key: 'ticket', name: 'Movie Ticket', rarity: 'Common', art: { emoji: '🎟️' }, pays: [0.33, 0.5, 0.67] },
+    { key: 'popcorn', name: 'Popcorn', rarity: 'Common', art: { emoji: '🍿' }, pays: [0.39, 0.61, 1] },
+    { key: 'map', name: "The Marauder's Map", rarity: 'Rare', art: { image: 'map.webp' }, pays: [0.5, 0.84, 1.67] },
+    { key: 'ring', name: 'The One Ring', rarity: 'Rare', art: { image: 'ring.webp' }, pays: [0.56, 1, 2.01] },
+    { key: 'gauntlet', name: 'Infinity Gauntlet', rarity: 'Epic', art: { image: 'gauntlet.webp' }, pays: [0.67, 1.34, 4.02] },
     // 5 in a row on any line is the jackpot instead of a 5-in-a-row pay.
-    { key: 'logo', name: 'Kino Kaveri', rarity: 'Legendary', art: { image: '/favicon.svg' }, pays: [1.5, 3, null], jackpot: true },
+    { key: 'logo', name: 'Kino Kaveri', rarity: 'Legendary', art: { image: '/favicon.svg' }, pays: [0.84, 1.67, null], jackpot: true },
   ],
 
   // The Infinity Gauntlet links Maps and Rings (backend/games/slots/engine.js):

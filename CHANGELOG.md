@@ -8,6 +8,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Infinite Gomoku: play Clanker for PP (Play for PP → vs Clanker for PP,
+  `/games/gomoku/clanker/pp`), with stakes of 2 to 100,000. The server rolls
+  the die for who starts and plays Clanker's moves itself, in a worker
+  thread, with the same Clanker as Play For Fun. A win pays like Kino
+  Farkle's games against Clanker, in P-PP: 150% of the stake if you started,
+  200% if Clanker did. A draw gives the stake back. A loss (five in a row,
+  giving up, or three days without a move) loses it, and 90% of it goes to
+  the Box Office Scratch jackpots (`backend/utils/gomokuClanker.js`).
+- Kino Kasino: an Auto button under the lever, where "Click" / "Pull" used
+  to be. It pulls the lever by itself at the bet you set, spin after spin,
+  until you tap it again. It also stops when the credits run out, a spin
+  fails, or Add credits or Cash out is opened.
+- Catflix No Chill, Explore: every play day (from 12:00 Helsinki) a coin
+  appears on 3 maps picked at random (never Christmas), the same for every
+  member. Tapping one gives half your daily PP, rounded up, in PP. Each coin
+  can be taken once a play day (`backend/utils/catflix/coins.js`).
 - Catflix No Chill (Games → Catflix No Chill, `/games/catflix`), the pet
   game: every member hatches one magical egg cat from a free egg (100 taps;
   the server picks the cat) and looks after it. Cats are gender neutral and
@@ -849,6 +865,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as weight 1).
 
 ### Changed
+- Kino Kasino: every line pays both ways, from the leftmost reel and from
+  the rightmost (`readBothWays` in `backend/games/slots/engine.js`). Five in
+  a row is the same line either way and pays once.
+- Kino Kasino: lines paying both ways win far more often, so every pay is
+  scaled down (by about 0.56) to keep the base table at about 90.7% RTP.
+  The new pays for 3 / 4 / 5 in a row: Ticket 0.33 / 0.5 / 0.67, Popcorn
+  0.39 / 0.61 / 1, Map 0.5 / 0.84 / 1.67, Ring 0.56 / 1 / 2.01, Gauntlet
+  0.67 / 1.34 / 4.02, logo 0.84 / 1.67. The 2,000x jackpot is unchanged.
+  The base weights moved just past the bottom of the RTP's dip, and every
+  weight table (93% to 120%) was retuned with `scripts/tune-slots.js`.
+- Kino Kasino: a slot boost. For one hour a day, at a random time between
+  10:00 and 23:00 Helsinki, every player's RTP is 162%, about what the machine
+  paid when lines first paid both ways. Like the other happy hours, it's
+  never shown to players (`slotsBoost` in `backend/games/happyHours.js`),
+  and it wins over the slots happy hour if the two meet.
+- Catflix No Chill: a friend's cat that loves you no longer steals from its
+  owner. Its gift (5% of the owner's PP, as P-PP) is new points, and the
+  owner's wallet is left alone, so only the friend is told.
+- Catflix No Chill, Explore opens on the School half the time, and on one
+  of the other maps the rest. A sad cat (happiness under 20) opens on the
+  Graveyard 90% of the time and on the School the rest.
+- Catflix No Chill: pet food costs 3 PP a bag (3 servings), down from 100.
+- Kitty Race pays more the more members race: alone 10 times the bet, two
+  of you 15 times, three or four 20 times, five or more 25 times
+  (`kittyRacePays` in `shared/catflix/rules.js`).
+- Catflix card odds are now 70% common, 20% uncommon, 7% rare, 2.5% epic
+  and 0.5% legendary.
+- Caring for and playing with another member's cat has no limit any more,
+  except scolding (on a Play Date) and bullying (in the Room Room), still
+  once an hour each for each pet.
 - Box Office Crash: in a room of 5 or more players, each player can press
   Remove Betting Cap (No Bet Protection): their bet goes up to everything
   they have (PP first, then P-PP), past the usual quarter of their daily

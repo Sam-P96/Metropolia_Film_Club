@@ -234,7 +234,15 @@ export default function GomokuLobby() {
       </Reveal>
 
       <Reveal show={mode === 'pp'} id="pp">
-        <Online forFun={false} reloads={reloads} onSent={reload} />
+        <div className="flex flex-col gap-6">
+          <Link to="/games/gomoku/clanker/pp" className={`${QUIET_BUTTON} min-h-14 py-2 text-center text-lg`}>
+            <span className="flex flex-col items-center leading-tight">
+              <span>vs Clanker for PP</span>
+              <small className="text-sm leading-tight font-medium opacity-80">Up to 100,000: win 150%, or 200% if Clanker starts</small>
+            </span>
+          </Link>
+          <Online forFun={false} reloads={reloads} onSent={reload} />
+        </div>
       </Reveal>
 
       {error && <p className="text-red-300">Couldn&apos;t load your games: {error}</p>}

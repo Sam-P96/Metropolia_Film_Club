@@ -4,6 +4,7 @@ const LoanOffer = require("../models/loanOfferModel");
 const PlayerDebt = require("../models/playerDebtModel");
 const FarkleMatch = require("../models/farkleMatchModel");
 const GomokuMatch = require("../models/gomokuMatchModel");
+const GomokuClankerGame = require("../models/gomokuClankerGameModel");
 const PoolMatch = require("../models/poolMatchModel");
 const PoolBet = require("../models/poolBetModel");
 const DoubleGame = require("../models/doubleGameModel");
@@ -25,7 +26,7 @@ const LIVE = ["starting", "active"];
 async function pointsElsewhere(userId) {
     const me = String(userId);
     const stakeIn = (matches) => matches.reduce((sum, match) => sum + paidOf(match.players.find((player) => String(player.user) === me)?.paid), 0);
-    const [slot, seat, offers, debts, farkle, gomoku, pool, sideBets, double, trades] = await Promise.all([
+    const [slot, seat, offers, debts, farkle, gomoku, pool, sideBets, double, trades, gomokuClanker] = await Promise.all([
         SlotMachine.findOne({ user: userId }).select("pp ppp").lean(),
         PokerSeat.findById(userId).select("stack funds").lean(),
         LoanOffer.find({ lender: userId, status: "active" }).select("available").lean(),
@@ -38,6 +39,7 @@ async function pointsElsewhere(userId) {
             .lean(),
         DoubleGame.find({ userId, status: "in_progress" }).select("bet").lean(),
         StealTrade.find({ from: userId, status: "pending" }).select("give.held").lean(),
+        GomokuClankerGame.find({ user: userId, status: { $in: LIVE } }).select("paid").lean(),
     ]);
 
     const places = [
@@ -47,7 +49,7 @@ async function pointsElsewhere(userId) {
         { where: "in loan offers still up", points: offers.reduce((sum, offer) => sum + offer.available, 0) },
         { where: "lent out and still owed to you", points: debts.reduce((sum, debt) => sum + debt.principal + debt.interest - debt.principalPaid - debt.interestPaid, 0) },
         { where: "riding on Kino Farkle", points: stakeIn(farkle) },
-        { where: "riding on Infinite Gomoku", points: stakeIn(gomoku) },
+        { where: "riding on Infinite Gomoku", points: stakeIn(gomoku) + gomokuClanker.reduce((sum, game) => sum + paidOf(game.paid), 0) },
         { where: "riding on 8 Ball Pool", points: stakeIn(pool) },
         { where: "on 8 Ball Pool side bets", points: sideBets.reduce((sum, bet) => sum + (String(bet.bettor) === me ? paidOf(bet.paid) : paidOf(bet.takerPaid)), 0) },
         { where: "riding on Double or Nothing", points: double.reduce((sum, game) => sum + game.bet, 0) },

@@ -8,10 +8,12 @@
 // along one path from the base weights (games/slots/weights.js), steered by
 // one number, `r`: the Map, Ring, Gauntlet and logo land r times as often
 // as in the base table, and the Ticket and Popcorn share what's left in
-// their base proportions. With only two lower symbols, the RTP along r
-// first dips (to about 90.6% at r = 0.99) and only rises after that, so the
-// path starts past the dip; from there it rises steadily with r, so each
-// target is found by halving. Every table keeps the base
+// their base proportions. The RTP along r first dips (to about 90.2% at
+// r = 0.95) and only rises after that, so the
+// base table sits just past the dip; from there it rises steadily with r,
+// so each target is found by halving. Besides every whole percent from
+// FROM to TO, it makes the slot boost's table (BOOST: games/happyHours.js
+// slotsBoost). Every table keeps the base
 // table's order of rarity, which is checked here and in
 // tests/slots.test.js.
 const fs = require("fs");
@@ -20,13 +22,15 @@ const { SLOTS } = require("../../shared/slots/config.js");
 const { BASE_WEIGHTS, WEIGHT_TOTAL, keepsRarityOrder } = require("../games/slots/weights");
 const { rtpOf } = require("../games/slots/rtp");
 
-// The path: r from LOW to HIGH, about 90.7% to 122%. FROM to TO is every
+// The path: r from LOW to HIGH, about 90.7% to 162.5% (just short of
+// where the Popcorn would land less often than the Map). FROM to TO is every
 // whole percent on it, covering all the RTPs games/slots/luck.js uses (up
-// to 120% in happy hour).
+// to 120% in happy hour); BOOST is the slot boost's.
 const LOW = 1.0;
-const HIGH = 1.35;
+const HIGH = 1.507;
 const FROM = 93;
 const TO = 120;
+const BOOST = 162;
 const TOLERANCE = 0.003;
 
 const HIGHER = ["map", "ring", "gauntlet", "logo"];
@@ -66,7 +70,7 @@ const highest = rtpOf(weightsAt(HIGH));
 console.log(`The path runs from ${(lowest * 100).toFixed(2)}% (r = ${LOW}) to ${(highest * 100).toFixed(2)}% (r = ${HIGH}).`);
 
 const tables = {};
-for (let percent = FROM; percent <= TO; percent++) {
+for (const percent of [...Array.from({ length: TO - FROM + 1 }, (_, i) => FROM + i), BOOST]) {
     const target = percent / 100;
     if (target < lowest || target > highest) throw new Error(`${percent}% is off the path`);
 

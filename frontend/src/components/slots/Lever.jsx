@@ -13,8 +13,9 @@ const FAR_ENOUGH = 0.72
 // `onTop` says the knob has just hit the top stop on its way back (the
 // first time, before it bounces), which is when the reels set off;
 // `onShortPull` says it wasn't far enough. Through `ref`, autoPull() plays
-// a full pull (MAX uses it).
-export default function Lever({ ref, locked, onPull, onTop, onShortPull }) {
+// a full pull (MAX and Auto use it). Under it, the Auto button: `auto` is
+// whether it's on, `onAuto` turns it on or off, `autoDisabled` greys it out.
+export default function Lever({ ref, locked, onPull, onTop, onShortPull, auto = false, onAuto, autoDisabled = false }) {
   const lever = useRef(null)
   const knob = useRef(null)
   const rod = useRef(null)
@@ -31,7 +32,6 @@ export default function Lever({ ref, locked, onPull, onTop, onShortPull }) {
     top.current = onTop
   })
   const [held, setHeld] = useState(false)
-  const [hint] = useState(() => (window.matchMedia('(hover: hover) and (pointer: fine)').matches ? 'Click' : 'Pull'))
 
   const travel = () => (lever.current?.clientHeight ?? 0) - KNOB
 
@@ -214,7 +214,18 @@ export default function Lever({ ref, locked, onPull, onTop, onShortPull }) {
         <div className="slot-lever-pivot" />
         <div ref={knob} className="slot-lever-knob" />
       </div>
-      <span className="text-[0.66rem] font-bold tracking-[0.14em] text-(--slot-muted) uppercase">{hint}</span>
+      <button
+        type="button"
+        onClick={onAuto}
+        disabled={autoDisabled}
+        aria-pressed={auto}
+        aria-label={auto ? 'Auto is on: tap to stop' : 'Auto: spin by itself at your bet'}
+        className={`cursor-pointer rounded-md px-1.5 py-0.5 text-[0.66rem] font-bold tracking-[0.14em] uppercase transition disabled:cursor-default disabled:opacity-40 ${
+          auto ? 'animate-pulse bg-(--slot-gold) text-ink shadow-[0_0_10px_var(--slot-gold)]' : 'border border-(--slot-gold-dim) text-(--slot-muted) hover:text-(--slot-gold)'
+        }`}
+      >
+        Auto
+      </button>
     </div>
   )
 }

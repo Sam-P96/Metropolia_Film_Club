@@ -12,7 +12,7 @@ const assert = require("node:assert/strict");
 
 process.env.SECRET ??= "catflix-test-secret";
 const { caughtUp, HOUR } = require("../utils/catflix/pets");
-const { CATFLIX, weatherFor, weatherSlot, rollRarity } = require("../../shared/catflix/rules.js");
+const { CATFLIX, weatherFor, weatherSlot, rollRarity, exploreStartMap, coinMapsFor, coinSpotFor } = require("../../shared/catflix/rules.js");
 
 // A pet as the database has it, at `t0`, never hungry and never pooping
 // unless a test says otherwise.
@@ -68,8 +68,40 @@ describe("time and weather (no database)", () => {
         assert.equal(weatherFor("school", "2026-02-03#1"), weatherFor("school", "2026-02-03#1"), "the same every time");
     });
 
-    test("card odds: 40 / 30 / 19 / 10 / 1", () => {
-        assert.deepEqual([0, 0.39, 0.4, 0.69, 0.7, 0.88, 0.89, 0.98, 0.99].map((roll) => rollRarity(() => roll)), ["common", "common", "uncommon", "uncommon", "rare", "rare", "epic", "epic", "legendary"]);
+    test("card odds: 70 / 20 / 7 / 2.5 / 0.5", () => {
+        assert.deepEqual([0, 0.69, 0.7, 0.89, 0.9, 0.96, 0.97, 0.994, 0.995, 0.999].map((roll) => rollRarity(() => roll)), ["common", "common", "uncommon", "uncommon", "rare", "rare", "epic", "epic", "legendary", "legendary"]);
+    });
+
+    test("Explore opens on the School half the time, any other map the rest; a sad cat, the graveyard 90% of the time", () => {
+        const others = Object.keys(CATFLIX.maps).filter((map) => map !== "school");
+        assert.equal(exploreStartMap(50, () => 0.49), "school");
+        assert.equal(exploreStartMap(null, () => 0.49), "school", "no pet yet: the same");
+        const rolls = [0.5, 0];
+        assert.equal(exploreStartMap(50, () => rolls.shift()), others[0]);
+        const seen = new Set();
+        for (let i = 0; i < others.length; i++) {
+            const next = [0.6, (i + 0.5) / others.length];
+            seen.add(exploreStartMap(50, () => next.shift()));
+        }
+        assert.deepEqual([...seen].sort(), [...others].sort(), "every other map");
+        assert.equal(exploreStartMap(CATFLIX.mood.sadBelow - 1, () => 0.89), "graveyard");
+        assert.equal(exploreStartMap(CATFLIX.mood.sadBelow - 1, () => 0.9), "school");
+        assert.equal(exploreStartMap(CATFLIX.mood.sadBelow, () => 0.89), others[Math.floor(0.89 * others.length)], "not sad: the usual odds");
+    });
+
+    test("Explore's coins: 3 maps a play day, never Christmas, the same for everyone, each map about as often", () => {
+        const count = {};
+        for (let i = 0; i < 365; i++) {
+            const day = new Date(Date.UTC(2026, 0, 1) + i * 24 * HOUR).toISOString().slice(0, 10);
+            const maps = coinMapsFor(day);
+            assert.equal(new Set(maps).size, 3);
+            assert.ok(!maps.includes("christmas"));
+            assert.deepEqual(coinMapsFor(day), maps, "the same every time");
+            for (const map of maps) count[map] = (count[map] ?? 0) + 1;
+            const { x, y } = coinSpotFor(day, maps[0]);
+            assert.ok(x >= 0 && x <= 1 && y >= 0 && y <= 1);
+        }
+        for (const n of Object.values(count)) assert.ok(n > 180 && n < 260, `${n} days`);
     });
 });
 
@@ -203,12 +235,14 @@ describe("Catflix No Chill", { skip: !uri ? "set MONGO_TEST_URI to run these" : 
         for (let i = 0; i < 4; i++) assert.equal((await call(owner, "POST", "/care", { petId: pet._id, kind: "brush" })).status, 200, "your own pet: no limit");
     });
 
-    test("Play Dates: each kind of care once an hour; love for you grows only while they're unhappy", async () => {
+    test("Play Dates: care as often as you like, but scolding once an hour; love for you grows only while they're unhappy", async () => {
         const [owner, visitor] = [await member(), await member({ pp: 500 })];
         const pet = await withPet(owner, { happiness: 70 });
         const brushed = await call(visitor, "POST", "/care", { petId: pet._id, kind: "brush" });
         assert.equal(brushed.body.pet.loveForMe, 0, "happy: no love for a visitor");
-        const again = await call(visitor, "POST", "/care", { petId: pet._id, kind: "brush" });
+        assert.equal((await call(visitor, "POST", "/care", { petId: pet._id, kind: "brush" })).status, 200, "brushing again: no limit");
+        assert.equal((await call(visitor, "POST", "/care", { petId: pet._id, kind: "scold" })).status, 200);
+        const again = await call(visitor, "POST", "/care", { petId: pet._id, kind: "scold" });
         assert.equal(again.status, 429);
         assert.match(again.body.error, /last hour: again in 60 minutes/);
 
@@ -298,7 +332,7 @@ describe("Catflix No Chill", { skip: !uri ? "set MONGO_TEST_URI to run these" : 
         assert.equal((await CatflixPlayer.findOne({ user: visitor._id }).lean()).balls.soccer, 17, "no knock used");
     });
 
-    test("the Room Room: Play, Pet and Bully, once an hour each, for each pet", async () => {
+    test("the Room Room: Play and Pet as often as you like, Bully once an hour, for each pet", async () => {
         const [me, them] = [await member(), await member()];
         const mine = await withPet(me, { happiness: 50, confidence: 60 });
         const theirs = await withPet(them, { happiness: 50, confidence: 40 });
@@ -307,18 +341,39 @@ describe("Catflix No Chill", { skip: !uri ? "set MONGO_TEST_URI to run these" : 
         assert.deepEqual([(await meters(mine)).happiness, (await meters(theirs)).happiness], [51, 51], "play: both +1");
         const petted = await call(me, "POST", "/room/act", { targetId: theirs._id, action: "pet" });
         assert.deepEqual([petted.body.theirs.meters.happiness, petted.body.theirs.meters.confidence, petted.body.mine.meters.happiness], [53, 41, 51], "pet: theirs +2 happiness, +1 confidence");
-        assert.equal((await call(me, "POST", "/room/act", { targetId: theirs._id, action: "pet" })).status, 429, "once an hour");
+        assert.equal((await call(me, "POST", "/room/act", { targetId: theirs._id, action: "pet" })).status, 200, "pet again: no limit");
 
         const bullied = await call(me, "POST", "/room/act", { targetId: theirs._id, action: "bully" });
         assert.equal(bullied.body.outcome, "won");
-        assert.deepEqual([(await meters(mine)).confidence, (await meters(mine)).happiness, (await meters(theirs)).happiness], [61, 50, 52], "more confident: yours +1 confidence, both -1 happiness");
+        assert.deepEqual([(await meters(mine)).confidence, (await meters(mine)).happiness, (await meters(theirs)).happiness], [61, 50, 54], "more confident: yours +1 confidence, both -1 happiness");
         // They bully back, less confident: both lose.
         const back = await call(them, "POST", "/room/act", { targetId: mine._id, action: "bully" });
         assert.equal(back.body.outcome, "lost");
-        assert.deepEqual([(await meters(mine)).confidence, (await meters(theirs)).confidence, (await meters(mine)).happiness, (await meters(theirs)).happiness], [60, 40, 49, 51]);
+        assert.deepEqual([(await meters(mine)).confidence, (await meters(theirs)).confidence, (await meters(mine)).happiness, (await meters(theirs)).happiness], [60, 41, 49, 53]);
+        assert.equal((await call(me, "POST", "/room/act", { targetId: theirs._id, action: "bully" })).status, 429, "bullying: once an hour");
         assert.match((await call(me, "POST", "/room/act", { targetId: mine._id, action: "play" })).body.error, /another pet/);
         const lonely = await member();
         assert.match((await call(lonely, "POST", "/room/act", { targetId: theirs._id, action: "play" })).body.error, /need a pet/);
+    });
+
+    test("Explore's coins: tap one for half your daily PP (rounded up), in PP, once a play day each; gone from the map once taken", async () => {
+        const { playDay } = require("../utils/wallet");
+        const me = await member();
+        await withPet(me);
+        await require("../models/reviewModel").collection.insertMany([1, 2, 3].map((n) => ({ user: me._id, movieId: `coin-${n}`, rating: 5, text: "Fine." })));
+        const [map, elsewhere] = [coinMapsFor(playDay())[0], Object.keys(CATFLIX.maps).find((m) => !coinMapsFor(playDay()).includes(m))];
+        assert.ok((await pets.roomVisit(me._id, map)).coin, "a coin there");
+        assert.equal((await pets.roomVisit(me._id, elsewhere)).coin, null, "none there");
+        const took = await call(me, "POST", "/explore/coin", { map });
+        assert.equal(took.status, 200);
+        assert.equal(took.body.pp, 2, "3 reviews: 3 daily PP, half of it rounded up");
+        assert.deepEqual(await walletOf(me), { pp: 2, ppp: 0 });
+        assert.equal((await call(me, "POST", "/explore/coin", { map })).status, 409, "once a day");
+        assert.equal((await pets.roomVisit(me._id, map)).coin, null, "taken: gone");
+        assert.equal((await call(me, "POST", "/explore/coin", { map: elsewhere })).status, 404);
+        assert.equal((await call(me, "POST", "/explore/coin", { map: coinMapsFor(playDay())[1] })).body.pp, 2, "another map's coin too");
+        const tomorrow = new Date(Date.now() + 24 * HOUR);
+        assert.equal((await require("../utils/catflix/coins").takeCoin(me._id, coinMapsFor(playDay(tomorrow))[0], { now: tomorrow })).pp, 2, "a new day, new coins");
     });
 
     test("a Room Room visit: yours and 6 others, never twice, friends' pets half the time, School by default, the weather everywhere", async () => {

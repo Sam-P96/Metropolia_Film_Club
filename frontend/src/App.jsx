@@ -71,6 +71,7 @@ const GomokuMatch = lazy(() => import("./pages/GomokuMatch"));
 const GomokuLocal = lazy(() => import("./pages/GomokuLocal"));
 const GomokuShop = lazy(() => import("./pages/GomokuShop"));
 const GomokuClanker = lazy(() => import("./pages/GomokuClanker"));
+const GomokuClankerPP = lazy(() => import("./pages/GomokuClankerPP"));
 const PoolLobby = lazy(() => import("./pages/PoolLobby"));
 const PoolClanker = lazy(() => import("./pages/PoolClanker"));
 const PoolMatch = lazy(() => import("./pages/PoolMatch"));
@@ -232,6 +233,9 @@ function App() {
             } />
             <Route path="/games/gomoku/local" element={
               isAuthenticated ? (<GomokuLocal />) : (<Navigate to="/login" state={{ from: location.pathname }} />)
+            } />
+            <Route path="/games/gomoku/clanker/pp" element={
+              isAuthenticated ? (<GomokuClankerPP />) : (<Navigate to="/login" state={{ from: location.pathname }} />)
             } />
             <Route path="/games/gomoku/clanker" element={
               isAuthenticated ? (<GomokuClanker />) : (<Navigate to="/login" state={{ from: location.pathname }} />)

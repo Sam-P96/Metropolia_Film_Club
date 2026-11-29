@@ -1,5 +1,6 @@
 const cron = require("node-cron");
 const { sweepMatches } = require("../utils/gomoku");
+const { sweepClankerGames } = require("../utils/gomokuClanker");
 
 // Every 10 minutes: ends Infinite Gomoku games quiet for three days,
 // expires challenges nobody answered, pays out games whose payout failed,
@@ -16,6 +17,13 @@ async function runSweep() {
         }
     } catch (error) {
         console.error("Gomoku sweep failed:", error.message);
+    }
+    // Games against Clanker for PP (utils/gomokuClanker.js).
+    try {
+        const { forfeited, paid, refunded } = await sweepClankerGames();
+        if (forfeited || paid || refunded) console.log(`Gomoku sweep, against Clanker: ${forfeited} forfeited, ${paid} paid out, ${refunded} refunded.`);
+    } catch (error) {
+        console.error("Gomoku sweep (against Clanker) failed:", error.message);
     }
 }
 

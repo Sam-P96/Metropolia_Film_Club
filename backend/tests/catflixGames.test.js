@@ -12,7 +12,7 @@ const assert = require("node:assert/strict");
 
 process.env.SECRET ??= "catflix-games-test-secret";
 const engine = require("../public/pet-forge/ruin-engine.js");
-const { CATFLIX, ruinPayout } = require("../../shared/catflix/rules.js");
+const { CATFLIX, kittyRacePays, ruinPayout } = require("../../shared/catflix/rules.js");
 
 // A run played the way the page plays it: tick by tick, with what the
 // player did recorded as tick × 8 + what. `plan(tick)` says what to do.
@@ -37,6 +37,12 @@ function randomPlayer(seed) {
         return null;
     };
 }
+
+describe("Kitty Race pays more the more members race (no database)", () => {
+    test("alone 10x, two 15x, three or four 20x, five or more 25x", () => {
+        assert.deepEqual([1, 2, 3, 4, 5, 6, 10].map(kittyRacePays), [10, 15, 20, 20, 25, 25, 25]);
+    });
+});
 
 describe("Ruin Run's engine and payout (no database)", () => {
     test("the server's replay gets exactly what the page played", () => {
@@ -351,7 +357,7 @@ describe("Ruin Run and Kitty Race", { skip: !uri ? "set MONGO_TEST_URI to run th
 
     // ---- A friend's cat that loves you ----
 
-    test("A friend's cat with 80+ love for you: a 5% chance a day of stealing 5% of its owner's PP for you, as P-PP", async () => {
+    test("A friend's cat with 80+ love for you: a 5% chance a day of a gift of 5% of its owner's PP, as P-PP; the owner loses nothing", async () => {
         const { giftRound } = require("../utils/catflix/gifts");
         const Notification = require("../models/notificationModel");
         const rich = await member({ pp: 1000, ppp: 77 });
@@ -369,8 +375,8 @@ describe("Ruin Run and Kitty Race", { skip: !uri ? "set MONGO_TEST_URI to run th
         const richCat = await CatflixPet.findOne({ owner: rich._id }).lean();
 
         const now = new Date();
-        assert.equal(await giftRound({ now, random: () => 0 }), 1, "the fan gets 5% of the rich owner's PP; 5% of 10 PP is nothing");
-        assert.deepEqual(await walletOf(rich), { pp: 950, ppp: 77 }, "PP only");
+        assert.equal(await giftRound({ now, random: () => 0 }), 1, "the fan gets 5% of the rich owner's PP, new points; 5% of 10 PP is nothing");
+        assert.deepEqual(await walletOf(rich), { pp: 1000, ppp: 77 }, "nothing taken from the owner");
         assert.deepEqual(await walletOf(fan), { pp: 0, ppp: 50 }, "as P-PP");
         assert.deepEqual(await walletOf(poor), { pp: 10, ppp: 0 });
         assert.deepEqual([await walletOf(lukewarm), await walletOf(stranger)], [{ pp: 0, ppp: 0 }, { pp: 0, ppp: 0 }], "not enough love, or not a friend");
@@ -379,7 +385,7 @@ describe("Ruin Run and Kitty Race", { skip: !uri ? "set MONGO_TEST_URI to run th
         assert.equal(toFan.amount, 50);
         assert.equal(String(toFan.actors[0]), String(rich._id));
         assert.deepEqual([toFan.catflix.petName, toFan.catflix.skinId], [richCat.name, richCat.skinId]);
-        assert.equal(await Notification.countDocuments({ recipient: rich._id, type: "catflixStolen", amount: 50 }), 1, "the owner's told");
+        assert.equal(await Notification.countDocuments({ recipient: rich._id, type: "catflixStolen" }), 0, "the owner lost nothing, so isn't told");
 
         assert.equal(await giftRound({ now, random: () => 0 }), 0, "once a play day");
         assert.equal(await giftRound({ now: new Date(now.getTime() + 24 * 3600 * 1000), random: () => 0.06 }), 0, "a 5% chance: 0.06 misses");
@@ -542,8 +548,8 @@ describe("Ruin Run and Kitty Race", { skip: !uri ? "set MONGO_TEST_URI to run th
         for (const [user, bet] of [[host, 300], [friend, 200]]) {
             const entry = race.entries.find((e) => e.user === String(user._id));
             const won = winner === String(user._id);
-            assert.equal(entry.payout, won ? bet * 10 : 0);
-            assert.deepEqual(await walletOf(user), won ? { pp: 5000, ppp: bet * 9 } : { pp: 5000 - bet, ppp: 0 });
+            assert.equal(entry.payout, won ? bet * 15 : 0, "two of them: 15 times the bet");
+            assert.deepEqual(await walletOf(user), won ? { pp: 5000, ppp: bet * 14 } : { pp: 5000 - bet, ppp: 0 });
         }
         assert.equal((await call(friend, "POST", `/race/${mine.id}/leave`)).status, 409, "no leaving once it's started");
     });
@@ -582,7 +588,7 @@ describe("Ruin Run and Kitty Race", { skip: !uri ? "set MONGO_TEST_URI to run th
         const lane = (user) => started.racers.findIndex((racer) => String(racer.owner) === String(user._id));
         const [h, f] = [lane(host), lane(friend)];
         const order = [h, f, ...started.order.filter((l) => l !== h && l !== f)];
-        await CatflixRace.updateOne({ _id: id }, { $set: { order, finish: order, mishaps: null, entries: started.entries.map((e) => ({ ...e, payout: String(e.user) === String(host._id) ? e.bet * 10 : 0 })) } });
+        await CatflixRace.updateOne({ _id: id }, { $set: { order, finish: order, mishaps: null, entries: started.entries.map((e) => ({ ...e, payout: String(e.user) === String(host._id) ? e.bet * 15 : 0 })) } });
         return { race: await CatflixRace.findById(id).lean(), h, f };
     }
 
@@ -612,7 +618,7 @@ describe("Ruin Run and Kitty Race", { skip: !uri ? "set MONGO_TEST_URI to run th
         assert.equal(thrown.finish[0], f, "the friend's cat, next in line, wins");
         assert.equal(thrown.finish.at(-1), h, "the host's cat, knocked out, last");
         assert.deepEqual(thrown.order, race.order, "the race plays out from the same script");
-        assert.deepEqual(thrown.entries.map((e) => [String(e.user), e.payout]), [[String(host._id), 0], [String(friend._id), 2000]]);
+        assert.deepEqual(thrown.entries.map((e) => [String(e.user), e.payout]), [[String(host._id), 0], [String(friend._id), 3000]]);
         assert.deepEqual(await cheatsOf(friend), { tnt: 1, banana: 0 });
         assert.equal((await kittyRace.throwItem(friend._id, race._id, { item: "tnt", lane: h }, { now: raceTime(race, 21000) }).catch((e) => e)).status, 409, "one a race");
         assert.deepEqual(await cheatsOf(friend), { tnt: 1, banana: 0 }, "and that one wasn't taken");
@@ -626,7 +632,7 @@ describe("Ruin Run and Kitty Race", { skip: !uri ? "set MONGO_TEST_URI to run th
         // Paid once cheat items can't change it: the friend's 200 back, and 1,800 P-PP.
         assert.deepEqual(await walletOf(friend), { pp: 800, ppp: 0 });
         await kittyRace.settleDue(raceTime(race, settleMs));
-        assert.deepEqual(await walletOf(friend), { pp: 1000, ppp: 1800 });
+        assert.deepEqual(await walletOf(friend), { pp: 1000, ppp: 2800 });
         assert.deepEqual(await walletOf(host), { pp: 700, ppp: 0 });
     });
 

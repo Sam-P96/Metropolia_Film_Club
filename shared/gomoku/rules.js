@@ -27,6 +27,15 @@ export const MIN_STAKE = 2
 export const MAX_STAKE = null
 export const QUICK_STAKES = [2, 10, 50, 100, 500, 1000, 1500]
 
+// Against Clanker for PP (backend/utils/gomokuClanker.js): a stake from
+// CLANKER_STAKE.min to CLANKER_STAKE.max, PP first, then P-PP. A die
+// decides who starts, as in Kino Farkle, and beating Clanker pays as it
+// does there (shared/farkle/rules.js botPrize), in P-PP: the stake and
+// half again if you started (150%), double it if Clanker did (200%). A
+// draw gives the stake back; a loss loses it.
+export const CLANKER_STAKE = { min: 2, max: 100000 }
+export const CLANKER_QUICK_STAKES = [10, 100, 500, 1000, 5000, 10000, 50000, 100000]
+
 // A finished game between members can be watched again, move by move, for
 // this many days after it ends. Then its replay (the order the moves were
 // played in, and when) is deleted, and only the final position is kept.

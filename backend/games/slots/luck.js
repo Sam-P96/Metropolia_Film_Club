@@ -32,7 +32,8 @@ const LUCK = {
 // the rest of this file, never told to players.
 const LAST_CHANCE = { perDay: 3, winChance: 0.75, tries: 500 };
 
-// The tables there are, as whole percentages ("93" to "120").
+// The tables there are, as whole percentages ("93" to "120", and "162" for
+// the slot boost: games/happyHours.js).
 const BUCKETS = Object.keys(TABLES).map(Number).sort((a, b) => a - b);
 
 // The RTP a player gets. `active`: they've reviewed lately. `rank`: their

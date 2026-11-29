@@ -6,7 +6,8 @@ const PetForm = require("../../models/petFormModel");
 const Follow = require("../../models/followModel");
 const User = require("../../models/userModel");
 const { MEMBER_FIELDS, userSummary } = require("../serialize");
-const { CATFLIX, weatherFor, weatherSlot } = require("../../../shared/catflix/rules.js");
+const { playDay } = require("../wallet");
+const { CATFLIX, coinMapsFor, coinSpotFor, exploreStartMap, weatherFor, weatherSlot } = require("../../../shared/catflix/rules.js");
 
 // Catflix No Chill's pets (shared/catflix/rules.js has the numbers): hatching
 // the free egg, a pet's meters catching up with time, care by its owner or on
@@ -223,7 +224,7 @@ function withLove(pet, actorId, amount) {
 
 // One kind of care for `petId` by `actorId`: feed (uses a serving of their
 // food), brush, scoop (a poop), praise or scold. Their own pet as often as
-// they like; anyone else's on a Play Date, each kind once an hour. Resolves
+// they like; anyone else's on a Play Date too, but scolding once an hour. Resolves
 // to the pet as it is now.
 async function care(actorId, petId, kind, now = new Date()) {
     if (!CARE.includes(kind)) throw new CatflixError("That isn't a way to care for a pet.");
@@ -231,7 +232,8 @@ async function care(actorId, petId, kind, now = new Date()) {
     const pet = await CatflixPet.findById(petId).select("owner").lean();
     if (!pet) throw new CatflixError("That pet doesn't exist.", 404);
     const mine = String(pet.owner) === String(actorId);
-    if (!mine) await claimAction(actorId, petId, kind, now);
+    const limited = !mine && CATFLIX.limitedActions.includes(kind);
+    if (limited) await claimAction(actorId, petId, kind, now);
     let fed = false;
     try {
         if (kind === "feed") {
@@ -280,7 +282,7 @@ async function care(actorId, petId, kind, now = new Date()) {
         );
     } catch (error) {
         if (fed) await CatflixPlayer.updateOne({ user: actorId }, { $inc: { food: 1 } });
-        if (!mine) await releaseAction(actorId, petId, kind);
+        if (limited) await releaseAction(actorId, petId, kind);
         throw error;
     }
 }
@@ -289,7 +291,7 @@ async function care(actorId, petId, kind, now = new Date()) {
 
 const ACTIONS = ["play", "pet", "bully"];
 
-// What `actorId`'s pet does to the pet `targetId`, once an hour each:
+// What `actorId`'s pet does to the pet `targetId` (bullying once an hour):
 //   play   both +1 happiness
 //   pet    theirs +2 happiness and +1 confidence
 //   bully  yours more confident: yours +1 confidence, both -1 happiness;
@@ -303,7 +305,8 @@ async function act(actorId, targetId, action, now = new Date()) {
     const found = await CatflixPet.findById(targetId).lean();
     if (!found) throw new CatflixError("That pet doesn't exist.", 404);
     const target = { ...found, ...(caughtUp(found, now) ?? {}) };
-    await claimAction(actorId, target._id, action, now);
+    const limited = CATFLIX.limitedActions.includes(action);
+    if (limited) await claimAction(actorId, target._id, action, now);
 
     try {
         let outcome = null;
@@ -325,7 +328,7 @@ async function act(actorId, targetId, action, now = new Date()) {
         const ours = Object.keys(mineDeltas).length ? await changePet({ _id: mine._id }, shift(mineDeltas), now) : mine;
         return { mine: ours, theirs, outcome };
     } catch (error) {
-        await releaseAction(actorId, target._id, action);
+        if (limited) await releaseAction(actorId, target._id, action);
         throw error;
     }
 }
@@ -342,14 +345,17 @@ async function friendIdsOf(userId) {
 // anyone's otherwise. Picked again every visit. A pet with no happiness left
 // (0) is only ever on the graveyard (CATFLIX.mood.gloomMap): theirs too
 // (`away`: it's at home on this map). With the weather on every map for
-// the next 4 hours. Resolves to { map, weather, pets, away }.
-async function roomVisit(userId, map = CATFLIX.room.defaultMap, { random = Math.random, now = new Date() } = {}) {
-    const room = CATFLIX.maps[map] ? map : CATFLIX.room.defaultMap;
+// the next 4 hours, and the coin on this map today if they haven't picked
+// it up (CATFLIX.coins: { x, y }, or null). No `map` (opening Explore): one
+// picked for them (exploreStartMap: the School half the time; a sad cat,
+// the graveyard mostly). Resolves to { map, weather, pets, away, coin }.
+async function roomVisit(userId, map = "", { random = Math.random, now = new Date() } = {}) {
+    const owned = await petOf(userId, now);
+    const room = CATFLIX.maps[map] ? map : exploreStartMap(owned ? owned.meters.happiness : null, random);
     const gloomy = room === CATFLIX.mood.gloomMap;
     // Here at all: anywhere with some happiness, only the graveyard without.
     const here = (pet) => gloomy || pet.meters.happiness > 0;
     const caught = (pet) => ({ ...pet, ...(caughtUp(pet, now) ?? {}) });
-    const owned = await petOf(userId, now);
     const mine = owned && here(owned) ? owned : null;
     const others = CATFLIX.room.pets - 1;
     const friends = await friendIdsOf(userId);
@@ -372,11 +378,19 @@ async function roomVisit(userId, map = CATFLIX.room.defaultMap, { random = Math.
     const ownerById = new Map(owners.map((owner) => [String(owner._id), userSummary(owner)]));
     const friendSet = new Set(friends.map(String));
     const slot = weatherSlot(now);
+    const day = playDay(now);
+    let coin = null;
+    if (coinMapsFor(day).includes(room)) {
+        const player = await CatflixPlayer.findOne({ user: userId }).select("coins").lean();
+        const taken = player?.coins?.day === day ? player.coins.taken ?? [] : [];
+        if (!taken.includes(room)) coin = coinSpotFor(day, room);
+    }
     return {
         map: room,
         weather: Object.fromEntries(Object.keys(CATFLIX.maps).map((key) => [key, weatherFor(key, slot)])),
         pets: pets.map((pet) => ({ ...petView(pet, userId, ownerById.get(String(pet.owner)) ?? null), friend: friendSet.has(String(pet.owner)) })),
         away: Boolean(owned && !mine),
+        coin,
     };
 }
 

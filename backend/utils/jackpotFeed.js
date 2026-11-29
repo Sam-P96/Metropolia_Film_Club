@@ -35,6 +35,9 @@ async function feed(amount, from) {
 // A stake of `stake` points was lost to Clanker.
 const feedFromClanker = (stake) => feed(feedShare(stake, JACKPOT_FEED.farkleClanker), "Kino Farkle");
 
+// A stake of `stake` points was lost to Clanker at Infinite Gomoku (utils/gomokuClanker.js).
+const feedFromGomokuClanker = (stake) => feed(feedShare(stake, JACKPOT_FEED.gomokuClanker), "Infinite Gomoku");
+
 // King Loan Shark took `taken` points: a repayment, or Kaveri's collecting.
 const feedFromLoanShark = (taken) => feed(feedShare(taken, JACKPOT_FEED.loanShark), "Loan Shark");
 
@@ -50,4 +53,4 @@ const feedFromRuinRun = (lost) => feed(feedShare(lost, JACKPOT_FEED.ruinRun), "R
 // Kitty Race bets of `lost` points lost, all of a race's together.
 const feedFromKittyRace = (lost) => feed(feedShare(lost, JACKPOT_FEED.kittyRace), "Kitty Race");
 
-module.exports = { feedShare, feedFromClanker, feedFromLoanShark, feedFromCrash, feedFromForrest, feedFromRuinRun, feedFromKittyRace };
+module.exports = { feedShare, feedFromClanker, feedFromGomokuClanker, feedFromLoanShark, feedFromCrash, feedFromForrest, feedFromRuinRun, feedFromKittyRace };

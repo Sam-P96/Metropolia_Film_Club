@@ -41,6 +41,7 @@ const TITLES = [
   ['/games/farkle/bot', 'Kino Farkle vs Clanker'],
   ['/games/farkle/:matchId', 'Kino Farkle'],
   ['/games/gomoku', 'Infinite Gomoku'],
+  ['/games/gomoku/clanker/pp', 'Infinite Gomoku vs Clanker for PP'],
   ['/games/gomoku/clanker', 'Infinite Gomoku vs Clanker'],
   ['/games/gomoku/shop', 'Infinite Gomoku Shop'],
   ['/games/gomoku/local', 'Infinite Gomoku'],

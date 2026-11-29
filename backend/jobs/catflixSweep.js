@@ -12,7 +12,7 @@ const { sweepTrades } = require("../utils/catflix/trades");
 // nobody came back to finish (a page closed mid-run) are let go, their bets
 // to the Box Office Scratch jackpots (utils/catflix/ruinRun.js sweepRuns).
 // And once a play day (the first sweep after 12:00 Helsinki), friends' cats
-// that love you may steal for you (utils/catflix/gifts.js giftRound).
+// that love you may bring you a gift (utils/catflix/gifts.js giftRound).
 // Trade Spell trades not answered in time end, everything held in them
 // back (utils/catflix/trades.js sweepTrades).
 let task = null;
@@ -28,7 +28,7 @@ async function runSweep() {
         const ended = await sweepTrades();
         if (ended) console.log(`Catflix sweep: ${ended} trade${ended === 1 ? "" : "s"} not answered in time.`);
         const gifts = await giftRound();
-        if (gifts) console.log(`Catflix sweep: ${gifts} cat${gifts === 1 ? "" : "s"} stole for a friend today.`);
+        if (gifts) console.log(`Catflix sweep: ${gifts} cat${gifts === 1 ? "" : "s"} brought a friend a gift today.`);
     } catch (error) {
         console.error("Catflix sweep failed:", error.message);
     }
