@@ -9,7 +9,7 @@ const { WalletError, changeWallet, spend } = require("../wallet");
 const { splitPayout } = require("../forrest");
 const { feedFromKittyRace } = require("../jackpotFeed");
 const { CatflixError, friendIdsOf } = require("./pets");
-const { CATFLIX, weatherFor, weatherSlot } = require("../../../shared/catflix/rules.js");
+const { CATFLIX, kittyRacePays, weatherFor, weatherSlot } = require("../../../shared/catflix/rules.js");
 
 // Nekomusume: Kitty Race (shared/catflix/rules.js kittyRace). Ten cats race;
 // each member in it bets on their own pet. Every cat has the same chance:
@@ -257,10 +257,12 @@ function finishOrder(order, throws) {
     return [...order.filter((lane) => !out.includes(lane)), ...out];
 }
 
-// Each member's payout for that finish: `pays` times the bet if theirs won.
+// Each member's payout for that finish: `pays` times the bet if theirs won,
+// more the more members race (kittyRacePays).
 function withPayouts(entries, racers, finish) {
     const owner = racers[finish[0]].owner;
-    return entries.map((entry) => ({ ...entry, payout: owner && same(entry.user, owner) ? entry.bet * RULES.pays : 0 }));
+    const pays = kittyRacePays(entries.length);
+    return entries.map((entry) => ({ ...entry, payout: owner && same(entry.user, owner) ? entry.bet * pays : 0 }));
 }
 
 // Where a throw lands: it gets there `flightMs` later. Thrown in the last

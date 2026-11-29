@@ -51,6 +51,12 @@ const catflixPlayerSchema = new Schema(
         egg: { skinId: { type: String, default: null } },
         // Show auras on pets (theirs and others') in the game.
         aurasOn: { type: Boolean, default: true },
+        // Explore's coins they've picked up (utils/catflix/coins.js): the
+        // play day, and the maps whose coin they took that day.
+        coins: {
+            day: { type: String, default: null },
+            taken: { type: [String], default: [] },
+        },
         // Their best Ruin Run, in metres (utils/catflix/ruinRun.js).
         runBest: { type: Number, default: 0 },
     },

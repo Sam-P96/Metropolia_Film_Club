@@ -20,11 +20,11 @@ export const CATFLIX = {
   },
   // % a card, by rarity.
   odds: [
-    ['common', 40],
-    ['uncommon', 30],
-    ['rare', 19],
-    ['epic', 10],
-    ['legendary', 1],
+    ['common', 70],
+    ['uncommon', 20],
+    ['rare', 7],
+    ['epic', 2.5],
+    ['legendary', 0.5],
   ],
   // The Spell Forge: this many cards of one rarity make one of the next.
   forgeCards: 3,
@@ -50,7 +50,7 @@ export const CATFLIX = {
   },
 
   // Pet food: a bag is 3 servings, and nobody holds more than 100.
-  food: { price: 100, servings: 3, max: 100 },
+  food: { price: 3, servings: 3, max: 100 },
   // Toys: balls to drop in a pet room, your own pet's or the one you're
   // visiting on a Play Date. The pets there knock them about: each knock is
   // +`happiness` happiness for the pet that knocked it, and uses up 1 of the
@@ -116,9 +116,9 @@ export const CATFLIX = {
 
   // A friend's cat that loves you: once a day (from 12:00 Helsinki), a cat
   // whose love for you is `loveAtLeast` or more, whose owner is your friend
-  // (you follow each other), has a `chance` of stealing `share` of its
-  // owner's PP (never P-PP) and giving it to you as P-PP. Both of you are
-  // told (backend/utils/catflix/gifts.js).
+  // (you follow each other), has a `chance` of bringing you a gift: `share`
+  // of its owner's PP, as P-PP. The gift is new points, not taken from the
+  // owner. You're told (backend/utils/catflix/gifts.js).
   friendGift: { loveAtLeast: 80, chance: 0.05, share: 0.05 },
 
   // The Room Room: what pets do to each other there.
@@ -127,9 +127,11 @@ export const CATFLIX = {
   //   bully  if yours is the more confident: yours +1 confidence, both -1
   //          happiness; if not (or as confident): both -1 confidence and
   //          -1 happiness
-  // Each action (and each kind of care on a Play Date) once an hour for
-  // each pet; your own pet's care at home isn't limited.
+  // Bullying (and scolding on a Play Date) once an hour for each pet; every
+  // other action and kind of care isn't limited, and neither is your own
+  // pet's care at home.
   actionEveryMs: 60 * 60 * 1000,
+  limitedActions: ['bully', 'scold'],
 
   // The Room Room: 7 pets a room (yours included), each other one a
   // friend's half the time when there are friends' pets to choose from.
@@ -139,6 +141,19 @@ export const CATFLIX = {
   mood: { sadBelow: 20, gloomMap: 'graveyard' },
 
   room: { pets: 7, friendShare: 0.5, defaultMap: 'school' },
+  // Explore (the Room Room): the map it opens on. Half the time
+  // `startMap`, otherwise one of the other maps at random. A sad cat
+  // (happiness below mood.sadBelow) opens on the graveyard
+  // (mood.gloomMap) `sadGraveyard` of the time, and on `startMap` the rest
+  // (exploreStartMap).
+  explore: { startMap: 'school', startShare: 0.5, sadGraveyard: 0.9 },
+  // Explore's coins: every play day (from 12:00 Helsinki) there's a coin on
+  // `count` maps picked at random, never on those in `notOn`, the same
+  // maps and spots for everyone (coinMapsFor, coinSpotFor). Tapping one
+  // gives `share` of your daily PP (one a review you've written), rounded
+  // up, in PP: each coin once a play day for each member
+  // (backend/utils/catflix/coins.js).
+  coins: { count: 3, share: 0.5, notOn: ['christmas'] },
   maps: {
     theatre: { name: 'Theatre', indoor: true },
     graveyard: { name: 'Graveyard' },
@@ -166,7 +181,8 @@ export const CATFLIX = {
   // Nekomusume: Kitty Race: `racers` cats race, yours among them, and you
   // bet up to `maxBet` on it (PP first, then P-PP). Every cat has the same
   // chance; if yours wins you get `pays` times your bet (the bet back in
-  // the coins it was paid in, the rest in P-PP). Race alone, against 9
+  // the coins it was paid in, the rest in P-PP), by how many members race:
+  // alone 10x, two 15x, three or four 20x, five or more 25x (kittyRacePays). Race alone, against 9
   // house cats, or open a race your friends (members you follow who follow
   // you) can join, up to `racers` of you; house cats fill the rest. It
   // starts when the host says, or by itself `lobbyMinutes` after it opened.
@@ -177,7 +193,8 @@ export const CATFLIX = {
     racers: 10,
     maxBet: 5000,
     bets: [10, 100, 500, 1000, 5000],
-    pays: 10,
+    // Times the bet a win pays, by members racing (1, 2, 3, 4, 5 or more).
+    pays: [10, 15, 20, 20, 25],
     lobbyMinutes: 5,
     // From the start: a moment for everyone's page to catch up, the 3 s
     // countdown, then the race (the winner finishes at 60 s, the last cat
@@ -235,6 +252,12 @@ export const CATFLIX = {
   },
 }
 
+// What a Kitty Race win pays, times the bet, with `members` members racing.
+export function kittyRacePays(members) {
+  const pays = CATFLIX.kittyRace.pays
+  return pays[Math.min(Math.max(members, 1), pays.length) - 1]
+}
+
 // What a Ruin Run pays at `speed`% for a bet of `bet`: 2% of the bet for
 // every 1% above 100, rounded down. 10 at 154%: 10 × 2 × 54 / 100 = 10.8 → 10.
 export function ruinPayout(bet, speed) {
@@ -258,6 +281,36 @@ export function rollRarity(random = Math.random) {
     roll -= weight
   }
   return 'common'
+}
+
+// ---- Explore ----
+
+// The map Explore opens on for a cat with `happiness` (null: no pet yet).
+// `random` gives 0 to 1.
+export function exploreStartMap(happiness, random = Math.random) {
+  const { startMap, startShare, sadGraveyard } = CATFLIX.explore
+  if (typeof happiness === 'number' && happiness < CATFLIX.mood.sadBelow) return random() < sadGraveyard ? CATFLIX.mood.gloomMap : startMap
+  if (random() < startShare) return startMap
+  const others = Object.keys(CATFLIX.maps).filter((map) => map !== startMap)
+  return others[Math.min(others.length - 1, Math.floor(random() * others.length))]
+}
+
+// The maps with a coin on the play day `day` ("2026-11-24": the day its
+// 12:00 starts it).
+export function coinMapsFor(day) {
+  const { count, notOn } = CATFLIX.coins
+  return Object.keys(CATFLIX.maps)
+    .filter((map) => !notOn.includes(map))
+    .map((map) => [hashUnit(`${day}|coin|${map}`), map])
+    .sort((a, b) => a[0] - b[0])
+    .slice(0, count)
+    .map(([, map]) => map)
+}
+
+// Where the coin on `map` is on `day`: { x, y }, each 0 to 1 across the
+// floor (left to right, back to front).
+export function coinSpotFor(day, map) {
+  return { x: hashUnit(`${day}|coin-x|${map}`), y: hashUnit(`${day}|coin-y|${map}`) }
 }
 
 // ---- Weather ----

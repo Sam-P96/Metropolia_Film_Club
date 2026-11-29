@@ -56,7 +56,7 @@ export default function SlotMachine() {
               </h1>
               <p className="mt-2 max-w-xl text-white/70">
                 Five reels, {SLOTS.paylines.length} lines, six symbols from the films. Put some points in the machine, pull the lever, and line up
-                three or more from the left. The Infinity Gauntlet links Maps and Rings, and five Kino Kaveri logos on a line is the jackpot.
+                three or more from the left or the right. The Infinity Gauntlet links Maps and Rings, and five Kino Kaveri logos on a line is the jackpot.
               </p>
             </header>
 

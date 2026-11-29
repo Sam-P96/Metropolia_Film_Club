@@ -13,6 +13,7 @@ const visits = require("../utils/catflix/visits");
 const trades = require("../utils/catflix/trades");
 const ruinRun = require("../utils/catflix/ruinRun");
 const kittyRace = require("../utils/catflix/kittyRace");
+const coins = require("../utils/catflix/coins");
 const { WalletError } = require("../utils/wallet");
 const { CATFLIX } = require("../../shared/catflix/rules.js");
 
@@ -42,7 +43,10 @@ const { CATFLIX } = require("../../shared/catflix/rules.js");
 //   POST /trades/:id/accept                   take the answer
 //   POST /trades/:id/decline                  turn it down, or take your offer back
 //   (each move answers with your trades and friends, and `player` and `points`)
-//   GET  /room?map=             a visit to the Room Room
+//   GET  /room?map=             a visit to the Room Room (no map: Explore
+//                               opening, a map picked for them), with the
+//                               coin there today, if it's still theirs to take
+//   POST /explore/coin { map }  picks up that coin: { pp, points }
 //   POST /room/act   { targetId, action }   play, pet or bully
 //   POST /shop/buy   { item, kind | aura | style }   (a ball: { item: "ball", kind })
 //   POST /toy/knock  { petId, ball }   a pet in the room knocked your ball
@@ -158,6 +162,13 @@ router.post("/trades/:id/accept", withTrades((req) => trades.accept(req.user._id
 router.post("/trades/:id/decline", withTrades((req) => trades.decline(req.user._id, req.params.id)));
 
 router.get("/room", handle((req) => pets.roomVisit(req.user._id, String(req.query.map ?? ""))));
+router.post(
+    "/explore/coin",
+    handle(async (req) => {
+        const { pp } = await coins.takeCoin(req.user._id, req.body?.map);
+        return { pp, points: await ruinRun.pointsOf(req.user._id) };
+    })
+);
 
 router.post(
     "/room/act",

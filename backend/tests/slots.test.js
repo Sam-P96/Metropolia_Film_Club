@@ -29,9 +29,10 @@ function gridWith(base, cells) {
     for (const [reel, row, key] of cells) grid[reel][row] = key;
     return grid;
 }
-// Every cell different along its reel's neighbours: no line has 3 in a row,
-// and every line starts on a Common symbol or the logo, so none links.
-const LOSING = [["ticket", "popcorn", "logo"], ["logo", "map", "ring"], ["gauntlet", "ticket", "popcorn"], ["popcorn", "logo", "map"], ["ring", "gauntlet", "ticket"]];
+// A grid where no line pays, read either way: no 3 in a row, and no link.
+const LOSING = [["gauntlet", "gauntlet", "gauntlet"], ["ring", "map", "logo"], ["logo", "popcorn", "logo"], ["ring", "ring", "map"], ["map", "gauntlet", "ring"]];
+// What `key` pays for `count` in a row (shared/slots/config.js).
+const pay = (key, count) => SYMBOL_BY_KEY[key].pays[count - 3];
 
 // The winning line on payline `key`, if there is one.
 const lineNamed = (result, key) => result.lines.find((won) => SLOTS.paylines[won.line].key === key);
@@ -64,30 +65,30 @@ describe("paylines and pays", () => {
     });
 
     test("two in a row pays nothing", () => {
-        assert.equal(engine.readLine(["popcorn", "popcorn", "ticket", "logo", "map"]), null);
+        assert.equal(engine.readLine(["popcorn", "popcorn", "ring", "logo", "map"]), null);
     });
 
     test("one symbol everywhere: every line pays its 5 in a row, added together", () => {
         const result = engine.evaluate(fill("map"), 1000);
         assert.equal(result.lines.length, 11);
-        assert.ok(result.lines.every((line) => line.count === 5 && line.multiplier === 3));
-        assert.equal(result.win, 11 * 3 * 1000);
+        assert.ok(result.lines.every((line) => line.count === 5 && line.multiplier === pay("map", 5)));
+        assert.equal(result.win, Math.round(11 * pay("map", 5) * 100) * 10);
     });
 
     test("several lines winning at once are each paid", () => {
+        // The top row: 3 Maps from the left; the bottom row: 4 Popcorns.
         const grid = [
-            ["ticket", "logo", "popcorn"],
-            ["ticket", "logo", "popcorn"],
-            ["ticket", "ticket", "popcorn"],
             ["map", "logo", "popcorn"],
+            ["map", "logo", "popcorn"],
+            ["map", "ring", "popcorn"],
+            ["logo", "map", "popcorn"],
             ["ring", "logo", "logo"],
         ];
         const result = engine.evaluate(grid, 1000);
-        assert.deepEqual(result.lines.map((won) => SLOTS.paylines[won.line].key).sort(), ["bottom", "slideDown", "top"]);
-        assert.deepEqual([lineNamed(result, "top").symbol, lineNamed(result, "top").count, lineNamed(result, "top").multiplier], ["ticket", 3, 0.6]);
-        assert.deepEqual([lineNamed(result, "bottom").symbol, lineNamed(result, "bottom").count, lineNamed(result, "bottom").multiplier], ["popcorn", 4, 1.1]);
-        assert.deepEqual(lineNamed(result, "slideDown").cells, [[0, 0], [1, 0], [2, 1]]);
-        assert.equal(result.win, 2300); // (0.6 + 1.1 + 0.6) x 1000
+        assert.deepEqual(result.lines.map((won) => SLOTS.paylines[won.line].key).sort(), ["bottom", "top"]);
+        assert.deepEqual([lineNamed(result, "top").symbol, lineNamed(result, "top").count, lineNamed(result, "top").multiplier], ["map", 3, pay("map", 3)]);
+        assert.deepEqual([lineNamed(result, "bottom").symbol, lineNamed(result, "bottom").count, lineNamed(result, "bottom").multiplier], ["popcorn", 4, pay("popcorn", 4)]);
+        assert.equal(result.win, Math.round((pay("map", 3) + pay("popcorn", 4)) * 100) * 10);
         assert.equal(result.win, sumOfLines(result, 1000));
     });
 
@@ -97,7 +98,7 @@ describe("paylines and pays", () => {
             payline.rows.forEach((row, reel) => (grid[reel][row] = "ring"));
             const won = lineNamed(engine.evaluate(grid, 100), payline.key);
             assert.deepEqual(won.cells, payline.rows.map((row, reel) => [reel, row]));
-            assert.deepEqual([won.symbol, won.count, won.multiplier, won.effect, won.text], ["ring", 5, 3.6, null, null]);
+            assert.deepEqual([won.symbol, won.count, won.multiplier, won.effect, won.text], ["ring", 5, pay("ring", 5), null, null]);
         });
     }
 
@@ -106,41 +107,43 @@ describe("paylines and pays", () => {
             symbol: "logo", count: 5, multiplier: SLOTS.jackpotMultiplier, effect: null, text: null, jackpot: true,
         });
         assert.equal(SLOTS.jackpotMultiplier, 2000);
-        const four = engine.readLine(["logo", "logo", "logo", "logo", "ticket"]);
-        assert.deepEqual([four.multiplier, four.jackpot], [3, false]);
-        const middle = gridWith("ticket", [0, 1, 2, 3, 4].map((reel) => [reel, 1, "logo"]));
+        const four = engine.readLine(["logo", "logo", "logo", "logo", "popcorn"]);
+        assert.deepEqual([four.multiplier, four.jackpot], [pay("logo", 4), false]);
+        const middle = gridWith("popcorn", [0, 1, 2, 3, 4].map((reel) => [reel, 1, "logo"]));
         assert.equal(engine.evaluate(middle, 100).jackpot, true);
     });
 
-    test("only 3 Tickets or 3 Popcorns pay back less than the bet", () => {
+    test("six symbols, every pay in hundredths, rising with the count and the rarity; 3 of the four commonest pay back less than the bet", () => {
+        assert.deepEqual(SLOTS.symbols.map((symbol) => symbol.key), ["ticket", "popcorn", "map", "ring", "gauntlet", "logo"]);
         for (const symbol of SLOTS.symbols) {
-            symbol.pays.forEach((pay, i) => {
-                if (pay === null) return;
-                const softener = i === 0 && (symbol.key === "ticket" || symbol.key === "popcorn");
-                assert.ok(softener ? pay > 0 && pay < 1 : pay >= 0.9, `${symbol.key} ${pay}`);
-            });
+            const pays = symbol.pays.filter((value) => value !== null);
+            for (const value of pays) assert.ok(value > 0 && Math.abs(Math.round(value * 100) - value * 100) < 1e-9, `${symbol.key} ${value}`);
+            if (["ticket", "popcorn", "map", "ring"].includes(symbol.key)) assert.ok(pays[0] < 1, `3 ${symbol.key} soften a losing spin`);
+            assert.ok(pays.every((value, i) => i === 0 || value > pays[i - 1]), `${symbol.key} rises with the count`);
         }
+        const three = SLOTS.symbols.map((symbol) => symbol.pays[0]);
+        assert.ok(three.every((value, i) => i === 0 || value > three[i - 1]), "rarer pays more");
     });
 
-    // Every line 3 of `key` from the left, then a ticket (a popcorn, for
-    // tickets) to stop them.
-    const threeOf = (key) => gridWith(key === "ticket" ? "popcorn" : "ticket", [0, 1, 2].flatMap((reel) => [0, 1, 2].map((row) => [reel, row, key])));
+    // Every line 3 of `key` from the left, then Popcorn (the logo, for
+    // Popcorn) to stop them.
+    const threeOf = (key) => gridWith(key === "popcorn" ? "logo" : "popcorn", [0, 1, 2].flatMap((reel) => [0, 1, 2].map((row) => [reel, row, key])));
 
-    for (const [key, pay] of [["ticket", 0.6], ["popcorn", 0.7], ["map", 0.9], ["ring", 1], ["logo", 1.5]]) {
-        test(`pays are exact to the cent: 11 lines of ${pay}x`, () => {
+    for (const key of ["ticket", "popcorn", "map", "ring", "logo"]) {
+        test(`pays are exact to the cent: 11 lines of 3 ${key}`, () => {
             const result = engine.evaluate(threeOf(key), 100);
             assert.equal(result.lines.length, 11);
-            assert.ok(result.lines.every((won) => won.symbol === key && won.count === 3 && won.multiplier === pay));
-            assert.equal(result.win, Math.round(11 * pay * 100));
-            assert.equal(result.multiplier, Math.round(11 * pay * 100) / 100);
+            assert.ok(result.lines.every((won) => won.symbol === key && won.count === 3 && won.multiplier === pay(key, 3)));
+            assert.equal(result.win, Math.round(11 * pay(key, 3) * 100));
+            assert.equal(result.multiplier, Math.round(11 * pay(key, 3) * 100) / 100);
         });
     }
 
     test("a bet with cents drops only the fraction of a cent", () => {
-        // 11 x 0.7 = 7.7, which floating point would make 7.6999999...
-        assert.equal(engine.evaluate(threeOf("popcorn"), 101).win, 777); // 7.7 x 101 = 777.7
-        assert.equal(engine.evaluate(threeOf("ticket"), 101).win, 666); // 6.6 x 101 = 666.6
-        assert.equal(engine.evaluate(threeOf("map"), 33).win, 326); // 9.9 x 33 = 326.7
+        for (const [key, bet] of [["popcorn", 101], ["map", 33], ["ring", 7]]) {
+            const hundredths = Math.round(11 * pay(key, 3) * 100);
+            assert.equal(engine.evaluate(threeOf(key), bet).win, Math.floor((hundredths * bet) / 100), key);
+        }
     });
 
     test("drawing follows the weights: the bottom of the range is the first symbol, the top the last", () => {
@@ -159,47 +162,47 @@ describe("the Gauntlet link", () => {
     const summary = (reading) => reading && [reading.symbol, reading.count, reading.multiplier, reading.effect, reading.text];
 
     test("Maps and Gauntlets pay as Maps of that length, with fireworks", () => {
-        assert.deepEqual(summary(read(["map", "gauntlet", "map", "ticket", "ticket"])), ["map", 3, 0.9, "fireworks", null]);
-        assert.deepEqual(summary(read(["gauntlet", "map", "gauntlet", "map", "popcorn"])), ["map", 4, 1.5, "fireworks", null]);
-        assert.deepEqual(summary(read(["gauntlet", "gauntlet", "map", "map", "map"])), ["map", 5, 3, "fireworks", null]);
+        assert.deepEqual(summary(read(["map", "gauntlet", "map", "popcorn", "popcorn"])), ["map", 3, pay("map", 3), "fireworks", null]);
+        assert.deepEqual(summary(read(["gauntlet", "map", "gauntlet", "map", "popcorn"])), ["map", 4, pay("map", 4), "fireworks", null]);
+        assert.deepEqual(summary(read(["gauntlet", "gauntlet", "map", "map", "map"])), ["map", 5, pay("map", 5), "fireworks", null]);
     });
 
     test("Rings and Gauntlets pay as Rings of that length, with lightning", () => {
-        assert.deepEqual(summary(read(["ring", "ring", "gauntlet", "ring", "popcorn"])), ["ring", 4, 1.8, "lightning", null]);
-        assert.deepEqual(summary(read(["gauntlet", "ring", "gauntlet", "logo", "ring"])), ["ring", 3, 1, "lightning", null]);
+        assert.deepEqual(summary(read(["ring", "ring", "gauntlet", "ring", "popcorn"])), ["ring", 4, pay("ring", 4), "lightning", null]);
+        assert.deepEqual(summary(read(["gauntlet", "ring", "gauntlet", "logo", "ring"])), ["ring", 3, pay("ring", 3), "lightning", null]);
     });
 
     test("Maps without a Gauntlet are just Maps: no link, no effect", () => {
-        assert.deepEqual(summary(read(["map", "map", "map", "ticket", "ticket"])), ["map", 3, 0.9, null, null]);
-        assert.equal(read(["map", "ring", "map", "ticket", "ticket"]), null);
+        assert.deepEqual(summary(read(["map", "map", "map", "popcorn", "popcorn"])), ["map", 3, pay("map", 3), null, null]);
+        assert.equal(read(["map", "ring", "map", "popcorn", "popcorn"]), null);
     });
 
     test("Maps and Rings together flip the coin: Maps with fireworks, or Rings with lightning and a CRITICAL HIT!", () => {
-        const mixed = ["map", "gauntlet", "ring", "ticket", "ticket"];
+        const mixed = ["map", "gauntlet", "ring", "popcorn", "popcorn"];
         let flips = 0;
         const asMap = read(mixed, () => {
             flips += 1;
             return "map";
         });
-        assert.deepEqual(summary(asMap), ["map", 3, 0.9, "fireworks", null]);
+        assert.deepEqual(summary(asMap), ["map", 3, pay("map", 3), "fireworks", null]);
         assert.equal(flips, 1);
-        assert.deepEqual(summary(read(mixed, () => "ring")), ["ring", 3, 1, "lightning", "CRITICAL HIT!"]);
-        assert.deepEqual(summary(read(["ring", "map", "gauntlet", "ring", "map"], () => "ring")), ["ring", 5, 3.6, "lightning", "CRITICAL HIT!"]);
-        assert.deepEqual(summary(read(["ring", "map", "gauntlet", "ring", "map"], () => "map")), ["map", 5, 3, "fireworks", null]);
+        assert.deepEqual(summary(read(mixed, () => "ring")), ["ring", 3, pay("ring", 3), "lightning", "CRITICAL HIT!"]);
+        assert.deepEqual(summary(read(["ring", "map", "gauntlet", "ring", "map"], () => "ring")), ["ring", 5, pay("ring", 5), "lightning", "CRITICAL HIT!"]);
+        assert.deepEqual(summary(read(["ring", "map", "gauntlet", "ring", "map"], () => "map")), ["map", 5, pay("map", 5), "fireworks", null]);
     });
 
     test("Gauntlets on their own are INFINITY: their own pays, with lightning", () => {
-        assert.deepEqual(summary(read(["gauntlet", "gauntlet", "gauntlet", "ticket", "map"])), ["gauntlet", 3, 1.2, "lightning", "INFINITY"]);
-        assert.deepEqual(summary(read(["gauntlet", "gauntlet", "gauntlet", "gauntlet", "logo"])), ["gauntlet", 4, 2.4, "lightning", "INFINITY"]);
-        assert.deepEqual(summary(read(["gauntlet", "gauntlet", "gauntlet", "gauntlet", "gauntlet"])), ["gauntlet", 5, 7.2, "lightning", "INFINITY"]);
-        assert.equal(read(["gauntlet", "gauntlet", "ticket", "ticket", "ticket"]), null);
+        assert.deepEqual(summary(read(["gauntlet", "gauntlet", "gauntlet", "popcorn", "map"])), ["gauntlet", 3, pay("gauntlet", 3), "lightning", "INFINITY"]);
+        assert.deepEqual(summary(read(["gauntlet", "gauntlet", "gauntlet", "gauntlet", "logo"])), ["gauntlet", 4, pay("gauntlet", 4), "lightning", "INFINITY"]);
+        assert.deepEqual(summary(read(["gauntlet", "gauntlet", "gauntlet", "gauntlet", "gauntlet"])), ["gauntlet", 5, pay("gauntlet", 5), "lightning", "INFINITY"]);
+        assert.equal(read(["gauntlet", "gauntlet", "popcorn", "popcorn", "popcorn"]), null);
     });
 
     test("the Gauntlet never links the logo", () => {
         assert.equal(read(["gauntlet", "logo", "logo", "logo", "logo"]), null);
-        assert.equal(read(["logo", "gauntlet", "logo", "ticket", "ticket"]), null);
+        assert.equal(read(["logo", "gauntlet", "logo", "popcorn", "popcorn"]), null);
         assert.equal(read(["map", "gauntlet", "logo", "map", "map"]), null);
-        assert.deepEqual(summary(read(["logo", "logo", "logo", "gauntlet", "map"])), ["logo", 3, 1.5, null, null]);
+        assert.deepEqual(summary(read(["logo", "logo", "logo", "gauntlet", "map"])), ["logo", 3, pay("logo", 3), null, null]);
         assert.equal(read(["logo", "logo", "logo", "logo", "gauntlet"]).jackpot, false);
     });
 
@@ -213,41 +216,62 @@ describe("the Gauntlet link", () => {
     }
 
     test("a line with more than one reading pays the highest, with that reading's effect", () => {
-        // 3 Gauntlets are INFINITY (1.2x), but followed by Maps the link reads Maps.
-        assert.deepEqual(summary(read(["gauntlet", "gauntlet", "gauntlet", "map", "map"])), ["map", 5, 3, "fireworks", null]);
-        assert.deepEqual(summary(read(["gauntlet", "gauntlet", "gauntlet", "map", "ticket"])), ["map", 4, 1.5, "fireworks", null]);
-        assert.deepEqual(summary(read(["gauntlet", "gauntlet", "gauntlet", "gauntlet", "map"])), ["map", 5, 3, "fireworks", null]);
-        // 3 Rings pay 1x on their own; the mixed link beats it whichever side the coin lands.
-        assert.deepEqual(summary(read(["ring", "ring", "ring", "gauntlet", "map"], () => "map")), ["map", 5, 3, "fireworks", null]);
-        assert.deepEqual(summary(read(["ring", "ring", "ring", "gauntlet", "map"], () => "ring")), ["ring", 5, 3.6, "lightning", "CRITICAL HIT!"]);
+        // 3 Gauntlets are INFINITY, but followed by Maps the link reads Maps, which pays more.
+        assert.deepEqual(summary(read(["gauntlet", "gauntlet", "gauntlet", "map", "map"])), ["map", 5, pay("map", 5), "fireworks", null]);
+        assert.deepEqual(summary(read(["gauntlet", "gauntlet", "gauntlet", "map", "popcorn"])), ["map", 4, pay("map", 4), "fireworks", null]);
+        assert.deepEqual(summary(read(["gauntlet", "gauntlet", "gauntlet", "gauntlet", "map"])), ["map", 5, pay("map", 5), "fireworks", null]);
+        // 3 Rings on their own pay less than the mixed link, whichever side the coin lands.
+        assert.deepEqual(summary(read(["ring", "ring", "ring", "gauntlet", "map"], () => "map")), ["map", 5, pay("map", 5), "fireworks", null]);
+        assert.deepEqual(summary(read(["ring", "ring", "ring", "gauntlet", "map"], () => "ring")), ["ring", 5, pay("ring", 5), "lightning", "CRITICAL HIT!"]);
     });
 
     test("a winning line says where its Gauntlets are, and each mixed line flips its own coin", () => {
         // The top and bottom rows are mixed links; nothing else wins.
         const grid = [
-            ["map", "ticket", "ring"],
+            ["map", "popcorn", "ring"],
             ["gauntlet", "logo", "gauntlet"],
             ["ring", "popcorn", "map"],
-            ["ticket", "logo", "ticket"],
-            ["logo", "ticket", "popcorn"],
+            ["popcorn", "logo", "logo"],
+            ["logo", "map", "popcorn"],
         ];
         const sides = ["map", "ring"];
         const result = engine.evaluate(grid, 100, () => sides.shift());
         assert.equal(sides.length, 0);
         assert.deepEqual(result.lines.map((won) => SLOTS.paylines[won.line].key), ["top", "bottom"]);
         assert.deepEqual(lineNamed(result, "top"), {
-            line: 0, symbol: "map", count: 3, multiplier: 0.9, cells: [[0, 0], [1, 0], [2, 0]], effect: "fireworks", text: null, gauntlets: [[1, 0]],
+            line: 0, direction: "ltr", symbol: "map", count: 3, multiplier: pay("map", 3), cells: [[0, 0], [1, 0], [2, 0]], effect: "fireworks", text: null, gauntlets: [[1, 0]],
         });
         assert.deepEqual(lineNamed(result, "bottom"), {
-            line: 2, symbol: "ring", count: 3, multiplier: 1, cells: [[0, 2], [1, 2], [2, 2]], effect: "lightning", text: "CRITICAL HIT!", gauntlets: [[1, 2]],
+            line: 2, direction: "ltr", symbol: "ring", count: 3, multiplier: pay("ring", 3), cells: [[0, 2], [1, 2], [2, 2]], effect: "lightning", text: "CRITICAL HIT!", gauntlets: [[1, 2]],
         });
-        assert.equal(result.win, 190);
+        assert.equal(result.win, Math.round((pay("map", 3) + pay("ring", 3)) * 100));
+    });
+
+    test("lines pay right to left too: 3 or more from the rightmost reel", () => {
+        const grid = LOSING.map((reel) => [...reel]);
+        for (const reel of [2, 3, 4]) grid[reel][0] = "popcorn";
+        const top = engine.evaluate(grid, 100).lines.filter((won) => SLOTS.paylines[won.line].key === "top");
+        assert.deepEqual(top, [
+            { line: 0, direction: "rtl", symbol: "popcorn", count: 3, multiplier: pay("popcorn", 3), cells: [[2, 0], [3, 0], [4, 0]], effect: null, text: null, gauntlets: [] },
+        ]);
+        assert.deepEqual(
+            engine.readBothWays(["popcorn", "logo", "ring", "gauntlet", "map"], () => "map").map(({ direction, symbol, count }) => [direction, symbol, count]),
+            [["rtl", "map", 3]],
+            "the Gauntlet link from the right"
+        );
+    });
+
+    test("five in a row is the same line both ways: paid once", () => {
+        const result = engine.evaluate(fill("popcorn"), 100);
+        assert.equal(result.lines.length, SLOTS.paylines.length);
+        assert.ok(result.lines.every((won) => won.direction === "ltr" && won.count === 5));
+        assert.deepEqual(engine.readBothWays(Array(5).fill("logo")).map((reading) => reading.jackpot), [true], "one jackpot");
     });
 
     test("a plain win has no effect, no text and no Gauntlets", () => {
-        const won = engine.evaluate(fill("ticket"), 100).lines[0];
+        const won = engine.evaluate(fill("popcorn"), 100).lines[0];
         assert.deepEqual([won.effect, won.text, won.gauntlets], [null, null, []]);
-        const infinity = lineNamed(engine.evaluate(gridWith("ticket", [0, 1, 2].map((reel) => [reel, 0, "gauntlet"])), 100), "top");
+        const infinity = lineNamed(engine.evaluate(gridWith("popcorn", [0, 1, 2].map((reel) => [reel, 0, "gauntlet"])), 100), "top");
         assert.deepEqual([infinity.effect, infinity.text, infinity.gauntlets], ["lightning", "INFINITY", [[0, 0], [1, 0], [2, 0]]]);
     });
 });
@@ -255,24 +279,25 @@ describe("the Gauntlet link", () => {
 describe("the exact RTP", () => {
     const keys = SLOTS.symbols.map((symbol) => symbol.key);
 
-    test("with no Gauntlet it matches the old closed form (no link can happen)", () => {
+    test("with no Gauntlet it matches the closed form, both ways (no link can happen; five in a row pays once)", () => {
         const weights = { ...BASE_WEIGHTS, gauntlet: 1e-15 };
         const total = keys.reduce((sum, key) => sum + weights[key], 0);
         let line = 0;
         for (const key of keys) {
             const q = weights[key] / total;
-            for (let n = 3; n < 5; n++) line += q ** n * (1 - q) * engine.multiplierFor(key, n);
+            for (let n = 3; n < 5; n++) line += 2 * q ** n * (1 - q) * engine.multiplierFor(key, n);
             line += q ** 5 * engine.multiplierFor(key, 5);
         }
         assert.ok(Math.abs(rtpOf(weights) - SLOTS.paylines.length * line) < 1e-9);
     });
 
-    test("reading every possible line by brute force gives the same RTP", () => {
+    test("reading every possible line both ways by brute force gives the same RTP", () => {
         const q = keys.map((key) => BASE_WEIGHTS[key]);
         let line = 0;
         for (const a of keys.keys()) for (const b of keys.keys()) for (const c of keys.keys()) for (const d of keys.keys()) for (const e of keys.keys()) {
             const symbols = [a, b, c, d, e].map((i) => keys[i]);
-            const pay = ((engine.readLine(symbols, () => "map")?.multiplier ?? 0) + (engine.readLine(symbols, () => "ring")?.multiplier ?? 0)) / 2;
+            const both = (side) => engine.readBothWays(symbols, () => side).reduce((sum, reading) => sum + reading.multiplier, 0);
+            const pay = (both("map") + both("ring")) / 2;
             if (pay) line += pay * q[a] * q[b] * q[c] * q[d] * q[e];
         }
         assert.ok(Math.abs(rtpOf(BASE_WEIGHTS) - SLOTS.paylines.length * line) < 1e-12);
@@ -280,6 +305,8 @@ describe("the exact RTP", () => {
 
     // Without the Clapperboard, the base table is where the tuning path
     // (scripts/tune-slots.js) starts: the bottom of its dip.
+    // Lines pay both ways (engine.js readBothWays), six symbols. The base
+    // table sits just past the bottom of the RTP's dip.
     test("the base table is about 90.7%", () => {
         assert.ok(Math.abs(rtpOf(BASE_WEIGHTS) - 0.907) < 0.002, `${rtpOf(BASE_WEIGHTS)}`);
     });
@@ -314,8 +341,8 @@ describe("weight tables and luck", () => {
         assert.deepEqual(rarityOrder(BASE_WEIGHTS), ["ticket", "popcorn", "map", "ring", "gauntlet", "logo"]);
     });
 
-    test("there's a table for every 1% from 93% to 120%, covering every RTP the luck gives", () => {
-        assert.deepEqual(BUCKETS, Array.from({ length: 28 }, (_, i) => 93 + i));
+    test("there's a table for every 1% from 93% to 120%, covering every RTP the luck gives, and the slot boost's 162%", () => {
+        assert.deepEqual(BUCKETS, [...Array.from({ length: 28 }, (_, i) => 93 + i), 162]);
         for (const rtp of [LUCK.richestRtp, LUCK.poorestRtp, LUCK.soloRtp, LUCK.inactiveRtp]) {
             assert.equal(tableFor(rtp).bucket, Math.round(rtp * 100));
         }
@@ -351,7 +378,8 @@ describe("weight tables and luck", () => {
         assert.equal(tableFor(0.956).bucket, 96);
         assert.equal(tableFor(1.0349).bucket, 103);
         assert.equal(tableFor(0.5).bucket, 93);
-        assert.equal(tableFor(2).bucket, 120);
+        assert.equal(tableFor(1.3).bucket, 120);
+        assert.equal(tableFor(2).bucket, 162, "past 120%, the slot boost's");
         assert.equal(tableFor(1.03).weights, TABLES[103]);
     });
 });
@@ -512,8 +540,8 @@ describe("the slot routes", { skip: !uri ? "set MONGO_TEST_URI to run these" : !
         assert.ok(keys.every((key, i) => lows[i] < highs[i]));
         return Object.fromEntries(keys.map((key, i) => [key, (lows[i] + highs[i]) / 2]));
     })();
-    // 5 tickets on every line, as a multiple of the bet.
-    const ALL_TICKETS = SLOTS.paylines.length * SYMBOL_BY_KEY.ticket.pays[2];
+    // 5 Popcorns on every line, as a multiple of the bet.
+    const ALL_TICKETS = SLOTS.paylines.length * SYMBOL_BY_KEY.popcorn.pays[2];
     const everywhere = (key) => (max) => Math.floor(max * INSIDE[key]);
     function landing(grid) {
         const cells = grid.flat();
@@ -552,11 +580,11 @@ describe("the slot routes", { skip: !uri ? "set MONGO_TEST_URI to run these" : !
     routeTest("a spin: the bet comes off PP first, wins go on as P-PP, and the answer carries no luck", async () => {
         const user = await member(10, 10);
         await call(user, "POST", "/credits", { amount: 20 });
-        slots.useRandomSource(everywhere("ticket"));
+        slots.useRandomSource(everywhere("popcorn"));
 
         const { status, body } = await spinOf(user, 15);
         assert.equal(status, 200);
-        assert.deepEqual(body.grid, fill("ticket"));
+        assert.deepEqual(body.grid, fill("popcorn"));
         assert.equal(body.lines.length, SLOTS.paylines.length);
         assert.ok(body.lines.every((won) => won.effect === null && won.text === null && won.gauntlets.length === 0));
         assert.equal(body.win, 15 * ALL_TICKETS);
@@ -600,10 +628,10 @@ describe("the slot routes", { skip: !uri ? "set MONGO_TEST_URI to run these" : !
         const day = slots.slotDay();
 
         // The roll lands (under 75): the losing first draw is drawn again until it wins.
-        slots.useRandomSource(inTurn([LOSING, fill("ticket")]), null, () => 0);
+        slots.useRandomSource(inTurn([LOSING, fill("popcorn")]), null, () => 0);
         const helped = await allIn(user, 10);
         assert.equal(helped.status, 200);
-        assert.deepEqual(helped.body.grid, fill("ticket"));
+        assert.deepEqual(helped.body.grid, fill("popcorn"));
         assert.ok(helped.body.win > 0);
         assert.doesNotMatch(JSON.stringify(helped.body), /chance|rtp|bucket|weight|luck/i);
         const marked = await lastChanceOf(helped.body.spinId);
@@ -613,19 +641,19 @@ describe("the slot routes", { skip: !uri ? "set MONGO_TEST_URI to run these" : !
         assert.equal((await call(user, "POST", "/cash-out")).status, 200);
 
         // The roll misses (75 and over): an ordinary spin, still one of the 3.
-        slots.useRandomSource(inTurn([LOSING, fill("ticket")]), null, () => 75);
+        slots.useRandomSource(inTurn([LOSING, fill("popcorn")]), null, () => 75);
         const missed = await allIn(user, 10);
         assert.deepEqual([missed.body.grid, missed.body.win], [LOSING, 0]);
         assert.deepEqual([(await lastChanceOf(missed.body.spinId)).lastChanceDay, (await lastChanceOf(missed.body.spinId)).lastChanceWon], [day, false]);
 
-        slots.useRandomSource(inTurn([LOSING, fill("ticket")]), null, () => 0);
+        slots.useRandomSource(inTurn([LOSING, fill("popcorn")]), null, () => 0);
         const third = await allIn(user, 10);
         assert.ok(third.body.win > 0);
         assert.equal((await lastChanceOf(third.body.spinId)).lastChanceWon, true);
         assert.equal((await call(user, "POST", "/cash-out")).status, 200);
 
         // The fourth today: no last chance, whatever the roll.
-        slots.useRandomSource(inTurn([LOSING, fill("ticket")]), null, () => 0);
+        slots.useRandomSource(inTurn([LOSING, fill("popcorn")]), null, () => 0);
         const fourth = await allIn(user, 10);
         assert.deepEqual([fourth.body.grid, fourth.body.win], [LOSING, 0]);
         assert.equal((await lastChanceOf(fourth.body.spinId)).lastChanceDay, undefined);
@@ -635,7 +663,7 @@ describe("the slot routes", { skip: !uri ? "set MONGO_TEST_URI to run these" : !
     routeTest("no last chance with anything left in the wallet, or a bet short of everything in the machine", async () => {
         const user = await member(11, 0);
         await call(user, "POST", "/credits", { amount: 10 });
-        slots.useRandomSource(inTurn([LOSING, fill("ticket")]), null, () => 0);
+        slots.useRandomSource(inTurn([LOSING, fill("popcorn")]), null, () => 0);
         const walletLeft = await spinOf(user, 10);
         assert.deepEqual([walletLeft.body.grid, walletLeft.body.win], [LOSING, 0], "1 PP still in the wallet");
         assert.equal((await lastChanceOf(walletLeft.body.spinId)).lastChanceDay, undefined);
@@ -643,7 +671,7 @@ describe("the slot routes", { skip: !uri ? "set MONGO_TEST_URI to run these" : !
         await User.updateOne({ _id: user._id }, { $set: { "wallet.pp": 10 } });
         await call(user, "POST", "/credits", { amount: 10 });
         assert.deepEqual(await walletOf(user), { pp: 0, ppp: 0 });
-        slots.useRandomSource(inTurn([LOSING, fill("ticket")]), null, () => 0);
+        slots.useRandomSource(inTurn([LOSING, fill("popcorn")]), null, () => 0);
         const short = await spinOf(user, 5);
         assert.deepEqual([short.body.grid, short.body.win], [LOSING, 0], "5 of the 10 in the machine");
         assert.equal((await lastChanceOf(short.body.spinId)).lastChanceDay, undefined);
@@ -654,11 +682,11 @@ describe("the slot routes", { skip: !uri ? "set MONGO_TEST_URI to run these" : !
         await call(user, "POST", "/credits", { amount: 10 });
         // The top and bottom rows are mixed links; the coin always lands Rings.
         const grid = [
-            ["map", "ticket", "ring"],
+            ["map", "popcorn", "ring"],
             ["gauntlet", "logo", "gauntlet"],
             ["ring", "popcorn", "map"],
-            ["ticket", "logo", "ticket"],
-            ["logo", "ticket", "popcorn"],
+            ["popcorn", "logo", "logo"],
+            ["logo", "map", "popcorn"],
         ];
         slots.useRandomSource(landing(grid), () => 1);
 
@@ -724,7 +752,7 @@ describe("the slot routes", { skip: !uri ? "set MONGO_TEST_URI to run these" : !
         const player = await member(10);
         await member();
         await call(player, "POST", "/credits", { amount: 10 });
-        slots.useRandomSource(everywhere("ticket"));
+        slots.useRandomSource(everywhere("popcorn"));
 
         // 2 on 5 Tickets everywhere: 9 left of the 10 and 26.4 won, past 30.
         await spinOf(player, 2);

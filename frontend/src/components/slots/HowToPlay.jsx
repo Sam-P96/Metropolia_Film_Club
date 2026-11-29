@@ -27,6 +27,10 @@ export default function HowToPlay() {
             go.
           </li>
           <li>
+            <span className="font-semibold text-white">Auto</span>, under the lever, plays for you at the bet you set, spin after spin,
+            until you tap it again. It stops by itself when the credits run out.
+          </li>
+          <li>
             <span className="font-semibold text-white">Cash out</span> sends your credits back to your wallet: PP as PP, and your winnings as
             P-PP, in whole points. P-PP you can cash out each day is capped at {SLOTS.cashOutCapMultiple} times what the richest member held at
             12:00, on top of whatever P-PP you put in that day. The cap resets at 12:00.
@@ -42,8 +46,8 @@ export default function HowToPlay() {
       <section className={GLASS}>
         <h2 className="font-['Bebas_Neue'] text-2xl tracking-wide text-brand-gold">The {SLOTS.paylines.length} lines</h2>
         <p className="mt-1 mb-3">
-          A line pays when it starts on the leftmost reel with 3, 4 or 5 of the same symbol in a row. Every line is paid on its own, and wins on
-          several lines add up.
+          A line pays when it starts on the leftmost reel or the rightmost with 3, 4 or 5 of the same symbol in a row, and it pays both ways
+          (five in a row pays once). Every line is paid on its own, and wins on several lines add up.
         </p>
         <Paylines />
       </section>

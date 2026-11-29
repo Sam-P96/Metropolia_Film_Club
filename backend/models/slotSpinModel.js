@@ -22,6 +22,8 @@ const slotSpinSchema = new Schema({
             new Schema(
                 {
                     line: Number,
+                    // Which way it was read: "ltr" (from the leftmost reel) or "rtl".
+                    direction: {type: String, default: "ltr"},
                     // What it paid as (a Gauntlet link pays as Maps or Rings).
                     symbol: String,
                     count: Number,

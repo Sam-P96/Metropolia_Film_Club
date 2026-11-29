@@ -133,31 +133,44 @@ function readLine(symbols, flip = fairFlip) {
     return best;
 }
 
+// A line read both ways: from the leftmost reel (readLine) and again from
+// the rightmost, each paid on its own. Five in a row is the same line
+// either way, so it's paid once. Returns the readings that pay, each with
+// `direction`: "ltr" or "rtl".
+function readBothWays(symbols, flip = fairFlip) {
+    const left = readLine(symbols, flip);
+    if (left && left.count === symbols.length) return [{ ...left, direction: "ltr" }];
+    const right = readLine([...symbols].reverse(), flip);
+    return [left && { ...left, direction: "ltr" }, right && { ...right, direction: "rtl" }].filter(Boolean);
+}
+
 // What `grid` pays on a bet of `betCents`, flipping a coin of its own for
-// each mixed link line (`flip`): each winning line ({ line, symbol, count,
-// multiplier, cells: [[reel, row], ...], effect, text, gauntlets: the
-// Gauntlet cells among them }), the total multiple of the bet, the total
-// win in cents, and whether any line hit the jackpot.
+// each mixed link line (`flip`): each winning line ({ line, direction:
+// "ltr" or "rtl", symbol, count, multiplier, cells: [[reel, row], ...],
+// effect, text, gauntlets: the Gauntlet cells among them }; a line can win
+// both ways), the total multiple of the bet, the total win in cents, and
+// whether any line hit the jackpot.
 function evaluate(grid, betCents, flip = fairFlip) {
     const lines = [];
 
     SLOTS.paylines.forEach((payline, line) => {
         const symbols = payline.rows.map((row, reel) => grid[reel][row]);
-        const reading = readLine(symbols, flip);
-        if (!reading) return;
-
-        const cells = payline.rows.slice(0, reading.count).map((row, reel) => [reel, row]);
-        lines.push({
-            line,
-            symbol: reading.symbol,
-            count: reading.count,
-            multiplier: reading.multiplier,
-            cells,
-            effect: reading.effect,
-            text: reading.text,
-            gauntlets: cells.filter(([reel, row]) => grid[reel][row] === GAUNTLET),
-            jackpot: reading.jackpot,
-        });
+        for (const reading of readBothWays(symbols, flip)) {
+            const all = payline.rows.map((row, reel) => [reel, row]);
+            const cells = reading.direction === "ltr" ? all.slice(0, reading.count) : all.slice(all.length - reading.count);
+            lines.push({
+                line,
+                direction: reading.direction,
+                symbol: reading.symbol,
+                count: reading.count,
+                multiplier: reading.multiplier,
+                cells,
+                effect: reading.effect,
+                text: reading.text,
+                gauntlets: cells.filter(([reel, row]) => grid[reel][row] === GAUNTLET),
+                jackpot: reading.jackpot,
+            });
+        }
     });
 
     const scaled = lines.reduce((sum, won) => sum + Math.round(won.multiplier * PAY_SCALE), 0);
@@ -213,6 +226,7 @@ module.exports = {
     multiplierFor,
     fairFlip,
     readLine,
+    readBothWays,
     evaluate,
     splitBet,
     checkBet,

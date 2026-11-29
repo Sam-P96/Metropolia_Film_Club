@@ -332,9 +332,18 @@ async function liveCare(kind){
 // A visit to the Room Room: the pets in it (yours and 6 others), picked again every time, and the weather.
 async function roomLive(){
   if(!LIVE)return;
-  const d=await cfx('/room?map='+encodeURIComponent(RM.room)).catch(e=>{toast(e.message);return null;});if(!d)return;
+  // Opening Explore, the server picks the map (the School half the time; a sad cat, the graveyard mostly); then the one picked.
+  const d=await cfx('/room?map='+(RM.picked?encodeURIComponent(RM.room):'')).catch(e=>{toast(e.message);return null;});if(!d)return;
+  if(!RM.picked||d.map!==RM.room){RM.room=d.map;[...$('roomSeg').children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===RM.room));}RM.picked=true;
   LV.room=d;RM.weather=d.weather[RM.room]||'sunny';RM.drops=[];RM.splashes=[];syncRoomWx();roomSync();
 }
+// Explore's coin (shared/catflix/rules.js coins): on 3 maps a day, the same spot for everyone; tap it for half your daily PP.
+function roomCoin(){const c=LIVE&&LV.room&&LV.room.map===RM.room?LV.room.coin:null;if(!c)return null;const F=ROOM.floor;
+  return {x:F.left+60+c.x*(F.right-F.left-120),y:F.back+40+c.y*(F.front-F.back-80),r:26};}
+async function takeCoin(){const map=RM.room,room=LV.room;if(!room||!room.coin)return;room.coin=null;R.coinFx={...R.coinAt,t:performance.now()};
+  try{const r=await cfx('/explore/coin',{method:'POST',body:{map}});LV.points=r.points;toast(r.pp>0?`🪙 A coin! +${fmt(r.pp)} PP`:'🪙 A coin! Write a review to earn daily PP and it’s worth more');
+    if(window.parent!==window)window.parent.postMessage({catflix:'wallet'},location.origin);}
+  catch(e){toast(e.message);if(e.status!==409&&e.status!==404)roomLive();}}
 // A pet's answer from a care or a Room action, taken in.
 function livePet(view){if(!view)return;const doc=toPetDoc(view);petDocs.set(String(view._id),doc);if(view.mine)PR.id=String(view._id);onPetsChange();liveSyncPoop();visitUi();}
 const SANDBOX_KEY='forge.sandbox';
@@ -938,6 +947,15 @@ function roomDraw(now){
   // floor click markers
   R.marks=R.marks.filter(m=>now-m.t<650);
   for(const m of R.marks){const t=(now-m.t)/650;g.save();g.globalAlpha=1-t;g.strokeStyle='#ffd27a';g.lineWidth=3;g.beginPath();g.ellipse(m.x,m.y,14+30*t,(14+30*t)*.35,0,0,Math.PI*2);g.stroke();g.restore();}
+  // today's coin, spinning and bobbing on the floor; once taken, it flies up and fades
+  R.coinAt=roomCoin();
+  if(R.coinAt){const c=R.coinAt,bob=Math.sin(now/300)*6,spin=Math.abs(Math.cos(now/420)),w=Math.max(.12,spin)*c.r;
+    g.save();g.globalAlpha=.3;g.fillStyle='#000';g.beginPath();g.ellipse(c.x,c.y+c.r*.9,c.r*.8,c.r*.25,0,0,Math.PI*2);g.fill();g.restore();
+    g.save();g.shadowColor='#ffd75e';g.shadowBlur=18;g.fillStyle='#f2b81f';g.beginPath();g.ellipse(c.x,c.y-c.r+bob,w,c.r,0,0,Math.PI*2);g.fill();
+    g.shadowBlur=0;g.fillStyle='#ffe27a';g.beginPath();g.ellipse(c.x,c.y-c.r+bob,w*.68,c.r*.68,0,0,Math.PI*2);g.fill();
+    g.lineWidth=3;g.strokeStyle='#a8730b';g.beginPath();g.ellipse(c.x,c.y-c.r+bob,w,c.r,0,0,Math.PI*2);g.stroke();g.restore();}
+  if(R.coinFx){const f=R.coinFx,t=(now-f.t)/700;if(t>=1||!f.x)R.coinFx=null;else{g.save();g.globalAlpha=1-t;g.fillStyle='#ffe27a';g.shadowColor='#ffd75e';g.shadowBlur=20;
+    g.beginPath();g.ellipse(f.x,f.y-f.r-t*120,f.r*(1-t*.5),f.r*(1-t*.5),0,0,Math.PI*2);g.fill();g.restore();}}
   const order=[...R.cats].sort((a,b)=>a.y-b.y);
   // shadows + your ring first so sprites sit on top
   for(const c of order){const b=c.box();g.save();g.globalAlpha=Math.max(.12,.32-b.lift/(60*b.P)*.2);g.fillStyle='#000';g.beginPath();g.ellipse(c.x,c.y+b.P*.5,b.w*.3,b.P*2,0,0,Math.PI*2);g.fill();g.restore();
@@ -984,7 +1002,7 @@ function roomStop(){R.running=false;closeMenu();}
    =================================================================== */
 const RMAP={S:314,K:4};
 const ROOMS={theatre:{name:'Theatre',icon:'🎬',indoor:true},graveyard:{name:'Graveyard',icon:'🪦'},catpark:{name:'Cat park',icon:'🐈'},school:{name:'School',icon:'🏫'},cafeteria:{name:'Cafeteria',icon:'🍽️',indoor:true},christmas:{name:'Christmas',icon:'🎄',wx:['sunny','snow']}};
-const RM={room:LIVE?'school':(()=>{try{let v=localStorage.getItem('forge.room');if(v==='dogpark')v='catpark';return ROOMS[v]?v:'theatre';}catch(e){return 'theatre';}})(),   // the game always opens at the School
+const RM={room:LIVE?'school':(()=>{try{let v=localStorage.getItem('forge.room');if(v==='dogpark')v='catpark';return ROOMS[v]?v:'theatre';}catch(e){return 'theatre';}})(),   // the game: the School until the server picks where Explore opens (roomLive)
   weather:(()=>{try{const v=localStorage.getItem('forge.roomWeather');return ['sunny','rain','thunder','snow'].includes(v)?v:'sunny';}catch(e){return 'sunny';}})(),
   bgs:{},drops:[],splashes:[],flash:null,nextFlash:0};
 // each room lists the weathers it supports (default: clear / rain / thunder); unsupported picks fall back sensibly
@@ -1373,7 +1391,7 @@ function syncRoomWx(){const indoor=!!ROOMS[RM.room].indoor,L=roomWxList(),cur=ro
   [...$('roomWxSeg').children].forEach(b=>{const v=b.dataset.v;b.hidden=!indoor&&!L.includes(v)||indoor&&v==='snow';b.disabled=indoor;b.setAttribute('aria-pressed',v===cur);});
   $('roomWxSeg').style.opacity=indoor?.4:1;$('roomWxSeg').title=indoor?'Indoors — no weather here':'';}
 syncRoomWx();
-seg('roomSeg',v=>{RM.room=v;RM.drops=[];RM.splashes=[];if(LIVE){RM.weather=(LV.room&&LV.room.weather[v])||'sunny';syncRoomWx();roomLive();return;}syncRoomWx();try{localStorage.setItem('forge.room',v);}catch(e){}});
+seg('roomSeg',v=>{RM.room=v;RM.picked=true;RM.drops=[];RM.splashes=[];if(LIVE){RM.weather=(LV.room&&LV.room.weather[v])||'sunny';syncRoomWx();roomLive();return;}syncRoomWx();try{localStorage.setItem('forge.room',v);}catch(e){}});
 seg('roomWxSeg',v=>{RM.weather=v;RM.drops=[];RM.splashes=[];syncRoomWx();try{localStorage.setItem('forge.roomWeather',v);}catch(e){}});
 
 /* ---------- input ---------- */
@@ -1388,6 +1406,7 @@ function catAt(p){ // pixel-accurate: topmost (front-most) pet whose visible pix
   return null;
 }
 R.canvas.addEventListener('pointerdown',e=>{
+  const c=R.coinAt;if(c){const p=toWorld(e);if(Math.hypot(p.x-c.x,p.y-(c.y-c.r))<c.r*1.8){takeCoin();return;}}
   if(!R.mine)return;const p=toWorld(e);const hit=catAt(p);
   if(hit&&hit!==R.mine){openMenu(hit);return;}
   closeMenu();if(hit===R.mine){R.mine.emote(R.mine.state==='walk'?'idle':R.mine.state,900,'✨');return;}
@@ -1410,7 +1429,7 @@ $('roomMenu').addEventListener('click',async e=>{const b=e.target.closest('butto
   if(!R.mine){closeMenu();toast(LIVE?'Hatch your egg first: it’s in the Pet tab':'Pick who you are first');return;}
   const target=R.menu,me=R.mine,kind=b.dataset.act;closeMenu();
   if(kind==='date'){startPlayDate(target);return;}
-  // In the game the server decides first (once an hour each); the pets only act it out if it agrees.
+  // In the game the server decides first (bullying once an hour); the pets only act it out if it agrees.
   if(LIVE){const r=await liveCall('/room/act',{targetId:target.id,action:kind});if(!r)return;livePet(r.mine);livePet(r.theirs);
     me.low=lowMood(r.mine&&r.mine.meters);target.low=lowMood(r.theirs&&r.theirs.meters);
     toast(kind==='play'?`${me.name} and ${target.name} played: both happier`:kind==='pet'?`${target.name} loved that: happier, and a little braver`
@@ -2649,7 +2668,7 @@ function raceLiveRender(){
       :'<p class="note">No friends’ races open right now.</p>';
     const onNow=d.live||[];
     if(onNow.length)html+=`<h3 style="margin:4px 0 0">Races on now</h3><ul>${onNow.map(r=>`<li><span>${esc(hostName(r))}’s race <em>${esc(trackName(r.map))} · ${r.solo?'against house cats':`${r.entries.length} racing`}</em></span><button class="btn" data-watch="${esc(r.id)}">👀 Watch</button></li>`).join('')}</ul>`;}
-  html+=`<p class="note">${R.racers} cats race for about a minute, on a track picked at random, and every cat has the same chance. Bet up to ${fmt(R.maxBet)} PP on yours: if it wins you get ${R.pays} times your bet (your bet back, the rest in P-PP). Most of what’s lost goes to the Box Office Scratch jackpots. After the finish, 1st is happy, 2nd to 5th are angry, 6th to 10th are sad.</p>
+  html+=`<p class="note">${R.racers} cats race for about a minute, on a track picked at random, and every cat has the same chance. Bet up to ${fmt(R.maxBet)} PP on yours: if it wins you get ${R.pays[0]} times your bet racing alone, ${R.pays[1]} times with two of you, ${R.pays[2]} with three or four, ${R.pays[R.pays.length-1]} with five or more (your bet back, the rest in P-PP). Most of what’s lost goes to the Box Office Scratch jackpots. After the finish, 1st is happy, 2nd to 5th are angry, 6th to 10th are sad.</p>
     <p class="note">Cheat items: open the cheat box under the race to throw TNT or a Banana Peel (from the Shop) at a cat, one a race. Before the last 15 seconds it knocks the cat out 4 times in 5, and if that cat was going to win, the next in line wins (even yours). Later, it always misses. House cats throw them too. Watching someone’s race, you can only throw at cats whose owners have PvP on.</p>`;
   el.innerHTML=html;
   const seg=$('raceBetSeg');if(seg)seg.onclick=e=>{const b=e.target.closest('button');if(!b)return;
@@ -3268,7 +3287,7 @@ function castDrawHi(G,k,now){ // the card itself + the flash (full resolution)
 /* ================= Gacha shop: buy booster packs, open them, flip cards to reveal ================= */
 const GACHA={startPP:500000,testPP:100000,
   packs:{single:{l:'Single Pack',n:1,price:100000},triple:{l:'Triple Pack',n:3,price:200000},blackGold:{l:'Black & Gold Pack',n:7,price:400000}},
-  odds:[['common',40],['uncommon',30],['rare',19],['epic',10],['legendary',1]]};   // % per card
+  odds:[['common',70],['uncommon',20],['rare',7],['epic',2.5],['legendary',0.5]]};   // % per card
 const playerDocs=new Map();
 const ME=()=>{const d=playerDocs.get('me')||{};return {pp:Number.isFinite(d.pp)?d.pp:GACHA.startPP,cards:{...(d.cards||{})},packs:{single:0,triple:0,blackGold:0,...(d.packs||{})},pending:d.pending||null,auras:{...(d.auras||{})},profile:{...(d.profile||{})},egg:d.egg||null,food:Number.isFinite(d.food)?d.food:0,balls:{...(d.balls||{})},cheats:{tnt:0,banana:0,...(d.cheats||{})}};};
 const fmtPP=n=>Math.round(n).toLocaleString('en-US');
@@ -3318,6 +3337,8 @@ function paintPack(cv,kind,k=3){cv.width=PACK.W*k;cv.height=PACK.H*k;const g=cv.
 /* ---------- toys: balls (shared/catflix/rules.js toys; in the game the server counts the knocks: backend/utils/catflix/toys.js) ---------- */
 // What each costs and how many knocks it lasts, the happiness a knock gives, and the love for you a knock by someone
 // else's pet gives (a Play Date), as the server has them. `i`: its picker emoji.
+// Pet food: a bag's price in PP and its servings (shared/catflix/rules.js food; in the game the server charges it).
+const FOOD={price:3,servings:3};
 const TOYS={happiness:5,loveForVisitor:1,balls:{beach:{l:'Beach ball',i:'🏐',price:1000,dur:10},soccer:{l:'Soccer ball',i:'⚽',price:2000,dur:20},
   basketball:{l:'Basketball',i:'🏀',price:3000,dur:30},yarn:{l:'Yarn ball',i:'🧶',price:10000,dur:100}}};
 // Each ball as 7×7 pixel art, with a second frame for rolling.
@@ -3366,7 +3387,7 @@ $('shopCheats').addEventListener('click',async e=>{const b=e.target.closest('[da
 /* ---------- shop page ---------- */
 function renderShop(){
   if(!$('shop'))return;const me=ME();renderCrystals();renderToys();renderCheats();
-  $('foodHave').textContent=me.food;$('foodBuy').disabled=me.pp<100;
+  $('foodHave').textContent=me.food;$('foodBuy').textContent=`Buy · ${fmt(FOOD.price)} PP`;$('foodBuy').disabled=me.pp<FOOD.price;
   if(!renderShop.icon){renderShop.icon=1;const cv=$('foodIcon'),spr=runSprites().food;cv.width=spr.width*4;cv.height=spr.height*4;const g=cv.getContext('2d');g.imageSmoothingEnabled=false;g.drawImage(spr,0,0,cv.width,cv.height);}
   $('ppBal').textContent=fmtPP(me.pp);
   $('shopOffers').innerHTML=Object.entries(GACHA.packs).map(([k,p])=>`<div class="offer"><button class="packbtn" data-buy="${k}" ${me.pp<p.price?'disabled':''} title="Buy a ${p.l}"><canvas data-pack="${k}"></canvas></button>
@@ -3385,7 +3406,7 @@ $('shopOffers').addEventListener('click',async e=>{const b=e.target.closest('[da
   if(me.pp<P.price)return toast('Not enough PP');if(!petSkins().length)return toast('Register a form in the Studio first — packs are filled from registered forms');
   me.pp-=P.price;me.packs[k]++;try{await savePlayer(me);toast(`${P.l} added to your packs — click it to open`);}catch(_){toast('Could not buy (do you have edit access?)');}});
 $('foodBuy').onclick=async()=>{const me=ME();
-  if(LIVE){if(await liveCall('/shop/buy',{item:'food'},'+3 pet food'))await liveRefresh();return;}if(me.pp<100)return toast('Not enough PP');me.pp-=100;me.food+=3;try{await savePlayer(me);toast('+3 pet food');}catch(_){toast('Could not buy (do you have edit access?)');}};
+  if(LIVE){if(await liveCall('/shop/buy',{item:'food'},'+3 pet food'))await liveRefresh();return;}if(me.pp<FOOD.price)return toast('Not enough PP');me.pp-=FOOD.price;me.food+=FOOD.servings;try{await savePlayer(me);toast('+3 pet food');}catch(_){toast('Could not buy (do you have edit access?)');}};
 $('ppAdd').onclick=async()=>{const me=ME();me.pp+=GACHA.testPP;try{await savePlayer(me);}catch(_){toast('Could not save');}};
 $('myPacks').addEventListener('click',e=>{const b=e.target.closest('[data-open]');if(b)packStage(b.dataset.open);});
 
@@ -3953,11 +3974,11 @@ function petStroke(x,y){
     petPix(T.fx[S.n%T.fx.length],x+rnd(-4,4),y+rnd(-4,1),850+rnd(0,250));
     if(PR.tool==='brush'||S.n%2)petSparkle(x,y,T.col);}
   if(S.love>=STROKE.toLove&&!PR.pending&&!(PR.react&&PR.actor&&PR.actor.state==='love')){S.love=0;petReact('love',PET.reactDelay);
-    // In the game a good brushing counts with the server: yours every few seconds, a visit's once an hour.
-    if(LIVE&&PR.tool==='brush'&&Date.now()>(LV.brushQuiet||0)){LV.brushQuiet=Date.now()+(PR.visit?60000:4000);liveCare('brush');}}
+    // In the game a good brushing counts with the server, every few seconds (yours or a visit's).
+    if(LIVE&&PR.tool==='brush'&&Date.now()>(LV.brushQuiet||0)){LV.brushQuiet=Date.now()+4000;liveCare('brush');}}
 }
 function placeFood(x,y){
-  const me=ME();if(me.food<=0){toast('Out of pet food — buy more in the Shop (100 PP for 3)');return;}   // food is limited: one serving per drop
+  const me=ME();if(me.food<=0){toast(`Out of pet food — buy more in the Shop (${fmt(FOOD.price)} PP for ${FOOD.servings})`);return;}   // food is limited: one serving per drop
   if(LIVE){liveCare('feed').then(ok=>{if(ok)dropFood(x,y);});return;}   // the server feeds them (and uses your food) first
   me.food--;savePlayer(me).catch(()=>{});
   dropFood(x,y);

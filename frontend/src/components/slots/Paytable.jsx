@@ -110,7 +110,7 @@ export function CompactPaytable() {
         </tbody>
       </table>
       <p className="text-center text-[0.7rem] leading-snug text-white/55">
-        Pays left to right on {SLOTS.paylines.length} lines, times your bet. 5 logos: {times(SLOTS.jackpotMultiplier)}. The Gauntlet links
+        Pays both ways, left to right and right to left, on {SLOTS.paylines.length} lines, times your bet. 5 logos: {times(SLOTS.jackpotMultiplier)}. The Gauntlet links
         Maps and Rings (both: a CRITICAL HIT! when it pays as Rings); 3+ Gauntlets alone: INFINITY.
       </p>
       <Paylines width={36} named={false} className="gap-x-2.5 gap-y-1.5" />

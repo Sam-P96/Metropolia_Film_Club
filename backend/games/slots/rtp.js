@@ -1,5 +1,5 @@
 const { SLOTS } = require("../../../shared/slots/config.js");
-const { readLine } = require("./engine");
+const { readBothWays } = require("./engine");
 
 // The exact return to player (RTP) of a weight table: what a spin pays back
 // on average, as a share of the bet (1.01 is 101%). Worked out, not
@@ -7,7 +7,8 @@ const { readLine } = require("./engine");
 //
 // Every cell is drawn on its own, so one line is 5 symbols drawn on their
 // own: 8^5 = 32,768 possible lines. Each is read exactly as a spin reads it
-// (engine.js readLine, Gauntlet link included), and weighted by its chance,
+// (engine.js readBothWays: from the left and from the right, Gauntlet link
+// included), and weighted by its chance,
 // the product of its symbols' chances. A mixed link line is paid as Maps or
 // as Rings on a fair coin, so it counts as the average of the two. The RTP
 // is a line's average pay times the number of lines: averages add up
@@ -27,11 +28,13 @@ const PAYING = (() => {
             symbols.push(rest % KEYS.length);
         }
         const keys = symbols.map((index) => KEYS[index]);
-        const asMap = readLine(keys, () => SLOTS.link.links[0]);
-        const asRing = readLine(keys, () => SLOTS.link.links[1]);
-        const pay = ((asMap?.multiplier ?? 0) + (asRing?.multiplier ?? 0)) / 2;
+        // Every reading both ways, paid as Maps and as Rings (a mixed link: half each).
+        const asMap = readBothWays(keys, () => SLOTS.link.links[0]);
+        const asRing = readBothWays(keys, () => SLOTS.link.links[1]);
+        const sum = (readings, only = () => true) => readings.filter(only).reduce((total, reading) => total + reading.multiplier, 0);
+        const pay = (sum(asMap) + sum(asRing)) / 2;
         if (pay > 0) {
-            const jackpot = ((asMap?.jackpot ? asMap.multiplier : 0) + (asRing?.jackpot ? asRing.multiplier : 0)) / 2;
+            const jackpot = (sum(asMap, (reading) => reading.jackpot) + sum(asRing, (reading) => reading.jackpot)) / 2;
             paying.push({ symbols, pay, jackpot, asMap, asRing });
         }
     }
@@ -73,9 +76,7 @@ function lineOdds(weights) {
     for (const line of PAYING) {
         const chance = chanceOf(line, q);
         win += chance;
-        for (const reading of [line.asMap, line.asRing]) {
-            if (reading) bySymbol[reading.symbol] += chance / 2;
-        }
+        for (const reading of [...line.asMap, ...line.asRing]) bySymbol[reading.symbol] += chance / 2;
     }
     return { win, bySymbol };
 }

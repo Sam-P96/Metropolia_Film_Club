@@ -55,6 +55,7 @@ const REASONS = {
   kittyRaceBet: 'Kitty Race bet',
   kittyRaceWin: 'Kitty Race: your cat won!',
   kittyRaceRefund: 'Kitty Race: bet back',
+  catflixCoin: 'Catflix No Chill: a coin found in Explore',
   quizPrize: 'Daily Quiz: won the weekly draw!',
   quizStreak: 'Daily Quiz: 7 day streak bonus',
 }
@@ -67,7 +68,7 @@ function labelFor(row) {
   if (row.reason === 'loanBorrow') return `Borrowed from ${name}`
   if (row.reason === 'loanRepay') return `Paid ${name} back`
   if (row.reason === 'loanRepaid') return `${name} paid you back`
-  if (row.reason === 'catflixGift') return `Catflix No Chill: ${name}’s cat stole this for you`
+  if (row.reason === 'catflixGift') return `Catflix No Chill: a gift from ${name}’s cat`
   if (row.reason === 'catflixStolen') return `Catflix No Chill: your cat gave this to ${name}`
   if (row.reason === 'catflixTrade') return row.pp + row.ppp < 0 ? `Trade Spell: put into a trade with ${name}` : `Trade Spell: from ${name}, trade done`
   if (row.reason === 'catflixTradeBack') return `Trade Spell: back from a trade with ${name} that didn't happen`

@@ -48,6 +48,8 @@ const Schema = mongoose.Schema;
 //   gomokuBet        a stake put up (PP first, then P-PP)
 //   gomokuWin        a win: both stakes, in P-PP
 //   gomokuRefund     a stake handed back: a draw, or a game that never got going
+//                    (against Clanker too, utils/gomokuClanker.js, where a
+//                    win pays 150% or 200% of the stake)
 //   gomokuShop       a piece, shockwave, board or grid bought (PP first, then P-PP)
 // 8 Ball Pool (utils/pool.js, utils/poolBets.js), with the game in `pool`:
 //   poolBet          a stake put up (PP first, then P-PP)
@@ -90,15 +92,17 @@ const Schema = mongoose.Schema;
 //   ruinRunCashOut   a Ruin Run cashed out: the bet back in its own coins,
 //                    the rest in P-PP (less than the bet: split like it)
 //   kittyRaceBet     a Kitty Race bet (PP first, then P-PP; kittyRace.js)
-//   kittyRaceWin     their cat won: 10 times the bet, the bet back in its
+//   kittyRaceWin     their cat won: 10 to 25 times the bet (more racing), the bet back in its
 //                    own coins and the rest in P-PP
 //   kittyRaceRefund  a bet back: they left before the start, or the host did
-//   catflixGift      a friend's cat that loves them stole this from its
-//                    owner (`other`) for them, in P-PP (gifts.js)
-//   catflixStolen    their cat stole this PP from them for a friend (`other`)
+//   catflixGift      a gift from a friend's cat that loves them, in P-PP:
+//                    new points, its owner (`other`) loses nothing (gifts.js)
+//   catflixStolen    (no longer made) their cat took this PP from them for a
+//                    friend (`other`), when gifts came out of the owner's PP
 //   catflixTrade     points put into a Trade Spell trade with `other`, or
 //                    `other`'s points from one that was taken (trades.js)
 //   catflixTradeBack points held in a trade that didn't happen, back
+//   catflixCoin      a coin picked up in Explore: half their daily PP (coins.js)
 const walletTxSchema = new Schema({
     user: {type: Schema.Types.ObjectId, ref: "User", required: true},
     reason: {
@@ -113,7 +117,7 @@ const walletTxSchema = new Schema({
             "pokerBuyIn", "pokerCashOut",
             "loanSharkBorrow", "loanSharkRepay", "loanOffer", "loanOfferBack", "loanBorrow", "loanRepay", "loanRepaid", "loanCollector", "blackMarket",
             "gomokuBet", "gomokuWin", "gomokuRefund", "gomokuShop",
-            "catflixShop", "ruinRunEntry", "ruinRunCashOut", "kittyRaceBet", "kittyRaceWin", "kittyRaceRefund", "catflixGift", "catflixStolen", "catflixTrade", "catflixTradeBack",
+            "catflixShop", "ruinRunEntry", "ruinRunCashOut", "kittyRaceBet", "kittyRaceWin", "kittyRaceRefund", "catflixGift", "catflixStolen", "catflixTrade", "catflixTradeBack", "catflixCoin",
             "poolBet", "poolWin", "poolRefund", "poolSideBet", "poolSideWin", "poolSideRefund", "poolShop",
             "crashBet", "crashWin", "crashRefund", "crashProtect", "forrestEntry", "forrestCashOut", "orcaBeg", "orcaForgive",
             "quizPrize", "quizStreak", "adminGrant",

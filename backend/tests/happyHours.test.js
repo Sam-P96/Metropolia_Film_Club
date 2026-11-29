@@ -224,3 +224,33 @@ describe("Clanker: busts on its third roll, four hours a day between 11:00 and 2
         assert.deepEqual([normal.lastTurns.at(-1).result, normal.scores[0]], ["bank", 1150]);
     });
 });
+
+describe("the slot boost: one hour between 10:00 and 23:00, every player's RTP 162%", () => {
+    const days = ["2026-01-15", "2026-03-29", "2026-07-04", "2026-10-25", "2026-11-29"];
+
+    test("one window a day, an hour long, inside 10:00 to 23:00, at a different time on different days", () => {
+        const starts = new Set();
+        for (const day of days) {
+            const windows = windowsFor("slotsBoost", day, SECRET);
+            assert.equal(windows.length, 1);
+            const [{ from, to }] = windows;
+            assert.equal(to - from, 60);
+            assert.ok(from >= 10 * 60 && to <= 23 * 60, `${day}: ${from} to ${to}`);
+            starts.add(from);
+        }
+        assert.ok(starts.size > 1, "not the same time every day");
+    });
+
+    test("in it, everyone gets 162%, richest, poorest, solo or inactive, from the 162% table; outside it, the usual numbers", () => {
+        for (const day of days) {
+            const [window] = windowsFor("slotsBoost", day, SECRET);
+            const luck = slotLuck(LUCK, on(day, window.from + 30), SECRET);
+            for (const rank of [1, 5, 10]) assert.equal(targetRtp({ active: true, rank, count: 10 }, luck), 1.62);
+            assert.equal(targetRtp({ active: true, rank: 1, count: 1 }, luck), 1.62);
+            assert.equal(targetRtp({ active: false }, luck), 1.62);
+            assert.equal(tableFor(1.62).bucket, 162);
+            const after = slotLuck(LUCK, on(day, window.to), SECRET);
+            if (!happyHour("slots", on(day, window.to), SECRET)) assert.equal(after, LUCK);
+        }
+    });
+});

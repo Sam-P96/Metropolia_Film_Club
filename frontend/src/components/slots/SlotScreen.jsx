@@ -38,6 +38,11 @@ const ROOM_BELOW = 0.06
 // after this long.
 const LEVER_TOP_FALLBACK_MS = 700
 
+// Auto: how long it waits after the reels land before pulling again (longer
+// after a win, so its effects play out).
+const AUTO_PAUSE_MS = 700
+const AUTO_WIN_PAUSE_MS = 1600
+
 // The symbols lightning shoots from: the Gauntlet and the Ring.
 const SPARKS = new Set([SLOTS.link.by, SLOTS.link.links[1]])
 
@@ -125,6 +130,9 @@ export default function SlotScreen() {
   // CRITICAL HIT! or INFINITY over the reels (EffectText).
   const [burst, setBurst] = useState(null)
   const [effectText, setEffectText] = useState(null)
+  // Auto: the lever pulls itself at the bet they set, spin after spin,
+  // until they tap Auto again (or the credits run out, or a spin fails).
+  const [auto, setAuto] = useState(false)
 
   const machine = game.machine
   const balance = machine?.balance ?? 0
@@ -188,11 +196,13 @@ export default function SlotScreen() {
     allInNext.current = false
 
     if (balance <= 0) {
+      setAuto(false)
       say('Add credits first', 'alert')
       nudgeBank()
       return
     }
     if (amount > balance) {
+      setAuto(false)
       say('Lower your bet', 'alert')
       nudgeBank()
       return
@@ -228,6 +238,7 @@ export default function SlotScreen() {
       setDuring(null)
       spinningNow.current = false
       setSpinning(false)
+      setAuto(false)
       say(err instanceof ApiError ? err.message : "Couldn't reach the machine. Try again.", 'alert')
       game.reload()
       return
@@ -245,6 +256,7 @@ export default function SlotScreen() {
     } else {
       say(result.balance > 0 ? 'No win. Pull again' : 'Out of credits', result.balance > 0 ? '' : 'alert')
     }
+    if (result.balance <= 0) setAuto(false)
 
     spinningNow.current = false
     setSpinning(false)
@@ -323,6 +335,31 @@ export default function SlotScreen() {
       const next = up ? Math.floor(now) + 1 : Math.ceil(now) - 1
       return Math.min(Math.max(SLOTS.minBet, Math.floor(balance)), Math.max(SLOTS.minBet, next))
     })
+  }
+
+  // Auto's next pull: once the reels have landed (and any jackpot
+  // celebration is closed, and no sheet is open), after a pause.
+  const lastWin = machine?.lastWin ?? 0
+  useEffect(() => {
+    if (!auto || spinning || !machine || balance <= 0 || jackpot || sheet) return
+    const timer = setTimeout(() => lever.current?.autoPull(), lastWin > 0 ? AUTO_WIN_PAUSE_MS : AUTO_PAUSE_MS)
+    return () => clearTimeout(timer)
+  }, [auto, spinning, machine, balance, jackpot, sheet, lastWin])
+
+  const toggleAuto = () => {
+    if (auto) {
+      setAuto(false)
+      say('Auto stopped')
+      return
+    }
+    if (balance <= 0) {
+      say('Add credits first', 'alert')
+      nudgeBank()
+      return
+    }
+    SOUNDS.step(true)
+    setAuto(true)
+    say(`Auto: spinning at ${formatPoints(bet)}`)
   }
 
   // MAX: everything in the machine, cents and all, and pull.
@@ -428,7 +465,10 @@ export default function SlotScreen() {
                     <button
                       type="button"
                       disabled={spinning || !machine}
-                      onClick={() => setSheet('credits')}
+                      onClick={() => {
+                        setAuto(false)
+                        setSheet('credits')
+                      }}
                       className="cursor-pointer px-1.5 py-2.5 text-sm font-semibold transition-colors active:bg-white/10 disabled:cursor-default disabled:opacity-40"
                     >
                       + Add credits
@@ -442,6 +482,7 @@ export default function SlotScreen() {
                           nudgeBank()
                           return
                         }
+                        setAuto(false)
                         setSheet('cashout')
                       }}
                       className="cursor-pointer border-l border-(--slot-gold-dim) px-1.5 py-2.5 text-sm font-semibold transition-colors active:bg-white/10 disabled:cursor-default disabled:opacity-40"
@@ -484,6 +525,9 @@ export default function SlotScreen() {
                 onPull={startSpin}
                 onTop={() => leverAtTop.current?.()}
                 onShortPull={() => say('Pull it all the way down')}
+                auto={auto}
+                onAuto={toggleAuto}
+                autoDisabled={!machine}
               />
             </section>
 

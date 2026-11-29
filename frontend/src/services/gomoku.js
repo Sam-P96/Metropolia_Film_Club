@@ -90,3 +90,24 @@ export function devForgetReplay(id) {
 export function devRefundShop() {
   return api('/gomoku/dev/shop/refund', { method: 'POST' })
 }
+
+// Against Clanker for PP (backend/utils/gomokuClanker.js). Each resolves to
+// { game, points }: the game ({ _id, status, version, stake, prize,
+// firstRoll, clankerSeat, mySeat, clankerLook, moves, current, winner,
+// winLine, endedBy, outcome, forfeitAt }, or null when none is going) and
+// their PP and P-PP together. A move comes back with Clanker's answer in it.
+export function getGomokuClankerGame() {
+  return api('/gomoku/clanker')
+}
+
+export function startGomokuClankerGame(stake) {
+  return api('/gomoku/clanker', { method: 'POST', body: { stake } })
+}
+
+export function sendGomokuClankerMove({ x, y, version }) {
+  return api('/gomoku/clanker/move', { method: 'POST', body: { x, y, version } })
+}
+
+export function giveUpGomokuClankerGame() {
+  return api('/gomoku/clanker/give-up', { method: 'POST' })
+}

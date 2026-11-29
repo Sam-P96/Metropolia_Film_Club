@@ -10,6 +10,9 @@ const JACKPOT_FEED = {
     // Of a stake (PP and P-PP) lost to Clanker at Kino Farkle, however the
     // game was lost: beaten, resigned, left or timed out.
     farkleClanker: 0.75,
+    // Of a stake lost to Clanker at Infinite Gomoku, however the game was
+    // lost: five in a row, given up or timed out.
+    gomokuClanker: 0.9,
 
     // Of everything King Loan Shark takes (PP and P-PP): what members pay
     // him back, and what Kaveri collects.

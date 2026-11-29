@@ -24,6 +24,10 @@ const crypto = require("crypto");
 //               richest active player, and from 110% (the second richest) to
 //               120% (the poorest) for everyone else; inactive players 99%
 //               (utils/slots.js, games/slots/luck.js).
+//   slotsBoost  one window a day between 10:00 and 23:00. Every player's
+//               RTP is `rtp` (162%, about what the machine paid when lines
+//               first paid both ways), richest, poorest or inactive alike.
+//               It wins over the slots happy hour if the two meet.
 //
 // Each `spans` entry is a stretch of the day and how many windows fall in
 // it, never overlapping, each `minutes` long and wholly inside it. Where
@@ -56,6 +60,12 @@ const HAPPY_HOURS = {
         minutes: 60,
         spans: [{ from: "12:00", to: "20:00", count: 1 }],
         luck: { topRtp: 0.95, richestRtp: 1.1, poorestRtp: 1.2, soloRtp: 1.04, inactiveRtp: 0.99 },
+    },
+    slotsBoost: {
+        minutes: 60,
+        spans: [{ from: "10:00", to: "23:00", count: 1 }],
+        // Its weight table is made by scripts/tune-slots.js (BOOST).
+        rtp: 1.62,
     },
 };
 
@@ -149,8 +159,14 @@ function goldenTicketOneIn(normal, now = new Date(), secret = secretOf()) {
 }
 
 // The slot machine's luck numbers at `now`: `normal` (games/slots/luck.js
-// LUCK), or kinder ones in its happy hour.
+// LUCK), or kinder ones in its happy hour, or in its boost hour everyone's
+// RTP the boost's (that wins if they meet).
 function slotLuck(normal, now = new Date(), secret = secretOf()) {
+    if (happyHour("slotsBoost", now, secret)) {
+        const { rtp } = HAPPY_HOURS.slotsBoost;
+        const { topRtp, ...rest } = normal;
+        return { ...rest, richestRtp: rtp, poorestRtp: rtp, soloRtp: rtp, inactiveRtp: rtp };
+    }
     return happyHour("slots", now, secret) ? { ...normal, ...HAPPY_HOURS.slots.luck } : normal;
 }
 
