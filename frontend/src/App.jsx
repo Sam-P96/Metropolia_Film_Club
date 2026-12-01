@@ -80,6 +80,7 @@ const Crash = lazy(() => import("./pages/Crash"));
 const ForrestBounce = lazy(() => import("./pages/ForrestBounce"));
 const ForrestPlay = lazy(() => import("./pages/ForrestPlay"));
 const Catflix = lazy(() => import("./pages/Catflix"));
+const AllCats = lazy(() => import("./pages/AllCats"));
 const LordGangOrca = lazy(() => import("./pages/LordGangOrca"));
 const DailyQuiz = lazy(() => import("./pages/DailyQuiz"));
 const QuizQuestions = lazy(() => import("./pages/QuizQuestions"));
@@ -284,6 +285,10 @@ function App() {
             {/* Catflix No Chill: the pet game, its own page in a frame (pages/Catflix.jsx). */}
             <Route path="/games/catflix" element={
               isAuthenticated ? (<Catflix />) : (<Navigate to="/login" state={{ from: location.pathname }} />)
+            } />
+            {/* Catflix No Chill's All Spell Cards, from the shop's Show All Skins (pages/AllCats.jsx). */}
+            <Route path="/AllCats" element={
+              isAuthenticated ? (<AllCats />) : (<Navigate to="/login" state={{ from: location.pathname }} />)
             } />
             <Route path="/games/scratch" element={
               isAuthenticated ? (<ScratchGame />) : (<Navigate to="/login" state={{ from: location.pathname }} />)

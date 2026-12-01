@@ -139,11 +139,15 @@ function PlayPanel({ game, reveal, busy, offset, onThrow }) {
 // How their game ended, until they press Done.
 function ResultPanel({ result, onDone }) {
   const went = result.results.map((r) => LETTER[r]).join(', ')
-  const looks = {
-    win: { title: 'You won!', className: 'border-emerald-400/60 bg-emerald-500/10', titleClass: 'text-emerald-300' },
-    ban: { title: 'The Ban List', className: 'border-brand-red/60 bg-brand-red/10', titleClass: 'text-red-300' },
-    wait: { title: 'The Waiting List', className: 'border-dashed border-brand-gold/60 bg-brand-gold/5', titleClass: 'text-brand-gold' },
-  }[result.outcome]
+  // A ban or a wait before the bonus pot's in play puts nobody on a list.
+  const unlisted = result.outcome !== 'win' && result.listed === false
+  const looks = unlisted
+    ? { title: 'No luck this time', className: 'border-white/20 bg-white/5', titleClass: 'text-white' }
+    : {
+        win: { title: 'You won!', className: 'border-emerald-400/60 bg-emerald-500/10', titleClass: 'text-emerald-300' },
+        ban: { title: 'The Ban List', className: 'border-brand-red/60 bg-brand-red/10', titleClass: 'text-red-300' },
+        wait: { title: 'The Waiting List', className: 'border-dashed border-brand-gold/60 bg-brand-gold/5', titleClass: 'text-brand-gold' },
+      }[result.outcome]
 
   return (
     <motion.div
@@ -168,9 +172,13 @@ function ResultPanel({ result, onDone }) {
             . The pot is back to {formatPoints(result.newBet)}.
           </>
         )}
-        {result.outcome === 'ban' &&
+        {unlisted &&
+          `Your bet stays in the pot, which is now ${formatPoints(result.newBet)}. The bonus pot wasn't in play, so you can go again straight away.`}
+        {!unlisted &&
+          result.outcome === 'ban' &&
           `Your bet stays in the pot, which is now ${formatPoints(result.newBet)}. You're out until someone wins it, or the Monday 12:00 reset.`}
-        {result.outcome === 'wait' &&
+        {!unlisted &&
+          result.outcome === 'wait' &&
           `Your bet stays in the pot, which is now ${formatPoints(result.newBet)}. You sit out one turn: you're back as soon as someone else plays.`}
       </p>
       <button

@@ -8,7 +8,8 @@ const PetForm = require("../../models/petFormModel");
 const { WalletError, changeWallet, spend } = require("../wallet");
 const { splitPayout } = require("../forrest");
 const { feedFromKittyRace } = require("../jackpotFeed");
-const { CatflixError, friendIdsOf } = require("./pets");
+const { CatflixError } = require("./pets");
+const { noteKittyRaceInvite, forgetKittyRaceInvites } = require("../notify");
 const { CATFLIX, kittyRacePays, weatherFor, weatherSlot } = require("../../../shared/catflix/rules.js");
 
 // Nekomusume: Kitty Race (shared/catflix/rules.js kittyRace). Ten cats race;
@@ -27,11 +28,12 @@ const { CATFLIX, kittyRacePays, weatherFor, weatherSlot } = require("../../../sh
 // in, the rest in P-PP. Of every bet lost, a share goes to the Box Office
 // Scratch jackpots (config/jackpotFeed.js). Anyone can watch a race.
 //
-// Alone: a race with 9 house cats, started at once. With friends: the host
-// opens it, friends (members who follow each other with the host) join with
-// their own bets, and it starts when the host says, or by itself after
-// `lobbyMinutes`. Bets are taken as members join, and given back to anyone
-// who leaves before the start (the host leaving calls it off for everyone).
+// Alone: a race with 9 house cats, started at once. With others: the host
+// opens it, every other member is invited (a kittyRaceInvite notification),
+// any of them can join with their own bet, and it starts when the host
+// says, or by itself after `lobbyMinutes`. Bets are taken as members join,
+// and given back to anyone who leaves before the start (the host leaving
+// calls it off for everyone).
 
 const RULES = CATFLIX.kittyRace;
 const CHEATS = RULES.cheats;
@@ -114,7 +116,8 @@ async function enter(userId, raceId, bet) {
 }
 
 // Opens a race: alone (`solo`: started at once, against house cats) or for
-// friends to join, on a track picked at random. Resolves to the race.
+// others to join (every other member's invited), on a track picked at
+// random. Resolves to the race.
 async function openRace(userId, { bet, solo = false } = {}, options = {}) {
     checkBet(bet);
     if (await currentRaceOf(userId)) throw new CatflixError("You're in a race already.", 409);
@@ -131,10 +134,11 @@ async function openRace(userId, { bet, solo = false } = {}, options = {}) {
         throw error;
     }
     if (solo) return startRace(race._id, { by: userId, ...options });
+    noteKittyRaceInvite(userId, race._id).catch((error) => console.error("Kitty Race couldn't send its invites:", error));
     return race.toObject();
 }
 
-// Joins a friend's open race with `bet`.
+// Joins someone's open race with `bet`.
 async function joinRace(userId, raceId, bet) {
     checkBet(bet);
     if (!isId(raceId)) throw new CatflixError("That race isn't open.", 404);
@@ -142,8 +146,6 @@ async function joinRace(userId, raceId, bet) {
     if (!race || race.status !== "open" || race.solo) throw new CatflixError("That race isn't open any more.", 409);
     if (race.entries.some((entry) => same(entry.user, userId))) throw new CatflixError("You're in it already.", 409);
     if (race.entries.length >= RULES.racers) throw new CatflixError("That race is full.", 409);
-    const friends = await friendIdsOf(race.host);
-    if (!friends.some((id) => same(id, userId))) throw new CatflixError("Only the host's friends (members who follow each other) can join.", 403);
     if (await currentRaceOf(userId)) throw new CatflixError("You're in a race already.", 409);
 
     const entry = await enter(userId, race._id, bet);
@@ -168,6 +170,7 @@ async function leaveRace(userId, raceId) {
     if (same(race.host, userId)) {
         const cancelled = await CatflixRace.findOneAndUpdate({ _id: race._id, status: "open" }, { $set: { status: "cancelled" }, $inc: { version: 1 } }, { new: true }).lean();
         if (!cancelled) throw new CatflixError("That race has started: no leaving now.", 409);
+        forgetKittyRaceInvites(race._id).catch((error) => console.error("Kitty Race couldn't take its invites back:", error));
         for (const entry of cancelled.entries) await refund(entry.user, entry.paid, race._id);
         return cancelled;
     }
@@ -339,6 +342,7 @@ async function startRace(raceId, { by = null, random = crypto.randomInt, now = n
             { returnDocument: "after" }
         ).lean();
         if (!started) continue; // someone joined or left in between: again
+        if (!race.solo) forgetKittyRaceInvites(race._id).catch((error) => console.error("Kitty Race couldn't take its invites back:", error));
         return started;
     }
     throw new CatflixError("That race is busy: try again.", 409);
@@ -437,18 +441,15 @@ async function startDue(now = new Date()) {
 }
 
 // What the page shows: { mine: the race they're in (open, playing, or
-// finished in the last minute), open: their friends' open races they could
-// join, live: races on now that they could watch (anyone's) }.
+// finished in the last minute), open: anyone's open races they could join,
+// live: races on now that they could watch (anyone's) }.
 async function racesFor(userId, now = new Date()) {
     await startDue(now);
     await settleDue(now);
-    const [mine, friends] = await Promise.all([
-        CatflixRace.findOne({ "entries.user": userId, $or: [{ status: "open" }, { status: "started", endsAt: { $gt: new Date(now.getTime() - SHOW_AFTER_MS) } }] })
-            .sort({ createdAt: -1 })
-            .lean(),
-        friendIdsOf(userId),
-    ]);
-    const open = await CatflixRace.find({ status: "open", solo: false, host: { $in: friends }, "entries.user": { $ne: userId } })
+    const mine = await CatflixRace.findOne({ "entries.user": userId, $or: [{ status: "open" }, { status: "started", endsAt: { $gt: new Date(now.getTime() - SHOW_AFTER_MS) } }] })
+        .sort({ createdAt: -1 })
+        .lean();
+    const open = await CatflixRace.find({ status: "open", solo: false, "entries.user": { $ne: userId } })
         .sort({ createdAt: -1 })
         .limit(10)
         .lean();

@@ -5,7 +5,9 @@
 export const DOUBLE = {
   // Rock, paper, scissors against the house: up to 3 rounds. 2 wins wins
   // the game, 2 draws puts you on the Waiting List, any loss before 2 wins
-  // puts you on the Ban List.
+  // puts you on the Ban List: but only once the bonus pot's in play (the
+  // bet at least `bonus.betMultiple` times the week's seed). Before that,
+  // the pot still doubles, and you can play again straight away.
   throws: ['rock', 'paper', 'scissors'],
   rounds: 3,
   winsNeeded: 2,
@@ -25,7 +27,7 @@ export const DOUBLE = {
   // it grows by `daily` on its own every day at the reset's hour (12:00,
   // Helsinki), up to the cap too. Won along with a win when the bet is at
   // least `betMultiple` times the week's seed.
-  bonus: { share: 1, cap: 95000, betMultiple: 4, daily: 500 },
+  bonus: { share: 1, cap: 300000, betMultiple: 4, daily: 1000 },
 
   // When the pot starts over: every Monday at 12:00, Helsinki time.
   reset: { weekday: 1, hour: 12, zone: 'Europe/Helsinki' },

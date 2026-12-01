@@ -6,7 +6,9 @@ const { JACKPOT_FEED } = require("../config/jackpotFeed");
 // (utils/loanShark/), from Box Office Crash rounds (utils/crash.js), from
 // Forrest Bounce runs (utils/forrest.js), and from Catflix No Chill's Ruin
 // Runs and Kitty Races (utils/catflix/). The pools themselves are
-// utils/scratch.js's.
+// utils/scratch.js's. For Box Office Crash and Kino Farkle against Clanker,
+// the rest of what was lost goes to Double or Nothing's bonus pot
+// (utils/double.js feedBonusPot): half to each.
 
 // `share` (0.75) of `amount`, rounded up to a whole point, without floating
 // point surprises.
@@ -32,8 +34,32 @@ async function feed(amount, from) {
     }
 }
 
+// The rest of `lost` (what didn't go to the jackpots: `toJackpots`) into
+// Double or Nothing's bonus pot. Never throws, like feed.
+async function feedDoubleBonus(lost, toJackpots, from) {
+    const amount = lost - toJackpots;
+    if (!(amount > 0)) return 0;
+    try {
+        // Here, not at the top, like utils/scratch.js.
+        const { feedBonusPot } = require("./double");
+        return await feedBonusPot(amount);
+    } catch (error) {
+        console.error(`Couldn't feed Double or Nothing's bonus pot from ${from}:`, error.message);
+        return 0;
+    }
+}
+
+// `lost` points, split: `key`'s share (config/jackpotFeed.js) to the
+// jackpots, the rest to Double or Nothing's bonus pot. Resolves to the
+// jackpots' shares, like feed.
+async function feedSplit(lost, key, from) {
+    const toJackpots = feedShare(lost, JACKPOT_FEED[key]);
+    const [fed] = await Promise.all([feed(toJackpots, from), JACKPOT_FEED.doubleBonus.includes(key) ? feedDoubleBonus(lost, toJackpots, from) : null]);
+    return fed;
+}
+
 // A stake of `stake` points was lost to Clanker.
-const feedFromClanker = (stake) => feed(feedShare(stake, JACKPOT_FEED.farkleClanker), "Kino Farkle");
+const feedFromClanker = (stake) => feedSplit(stake, "farkleClanker", "Kino Farkle");
 
 // A stake of `stake` points was lost to Clanker at Infinite Gomoku (utils/gomokuClanker.js).
 const feedFromGomokuClanker = (stake) => feed(feedShare(stake, JACKPOT_FEED.gomokuClanker), "Infinite Gomoku");
@@ -42,7 +68,7 @@ const feedFromGomokuClanker = (stake) => feed(feedShare(stake, JACKPOT_FEED.gomo
 const feedFromLoanShark = (taken) => feed(feedShare(taken, JACKPOT_FEED.loanShark), "Loan Shark");
 
 // A Box Office Crash round lost `lost` points, all its players together.
-const feedFromCrash = (lost) => feed(feedShare(lost, JACKPOT_FEED.crash), "Box Office Crash");
+const feedFromCrash = (lost) => feedSplit(lost, "crash", "Box Office Crash");
 
 // A Forrest Bounce run lost `lost` points.
 const feedFromForrest = (lost) => feed(feedShare(lost, JACKPOT_FEED.forrest), "Forrest Bounce");

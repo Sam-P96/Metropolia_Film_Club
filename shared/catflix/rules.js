@@ -14,9 +14,9 @@ export const CATFLIX = {
   // Booster packs: each card is rolled on its own (odds below) from the
   // registered forms. A rarity with no forms yet gives a common instead.
   packs: {
-    single: { name: 'Single Pack', cards: 1, price: 100000 },
-    triple: { name: 'Triple Pack', cards: 3, price: 200000 },
-    blackGold: { name: 'Black & Gold Pack', cards: 7, price: 400000 },
+    single: { name: 'Single Pack', cards: 1, price: 75000 },
+    triple: { name: 'Triple Pack', cards: 3, price: 150000 },
+    blackGold: { name: 'Black & Gold Pack', cards: 7, price: 300000 },
   },
   // % a card, by rarity.
   odds: [
@@ -183,8 +183,8 @@ export const CATFLIX = {
   // chance; if yours wins you get `pays` times your bet (the bet back in
   // the coins it was paid in, the rest in P-PP), by how many members race:
   // alone 10x, two 15x, three or four 20x, five or more 25x (kittyRacePays). Race alone, against 9
-  // house cats, or open a race your friends (members you follow who follow
-  // you) can join, up to `racers` of you; house cats fill the rest. It
+  // house cats, or open a race any member can join (they're all invited),
+  // up to `racers` of you; house cats fill the rest. It
   // starts when the host says, or by itself `lobbyMinutes` after it opened.
   // Every race is on one of the `maps`, picked at random.
   // A share of every bet lost goes to the Box Office Scratch jackpots

@@ -23,7 +23,7 @@ export const QUIZ = {
   // Each question has this chance of being the next one in the queue of
   // questions moderators and admins have written, if there is one, instead
   // of a film question made up from the club's films.
-  customChance: 0.5,
+  customChance: 0.8,
 
   // Quiz points: one for playing, one more for each right answer.
   points: { played: 1, perCorrect: 1 },

@@ -98,7 +98,7 @@ function Bulk({ onAdded }) {
 
 // For moderators and admins, on the Daily Quiz page: Add Questions (one,
 // or many from JSON) to the queue, and View All Questions. Each question
-// in the queue has a 50% chance of taking one of a day's places, in order;
+// in the queue has an 80% chance of taking one of a day's places, in order;
 // whoever wrote it gets a film question instead that day.
 export default function AddQuestions({ startOpen = false }) {
   const [open, setOpen] = useState(startOpen)

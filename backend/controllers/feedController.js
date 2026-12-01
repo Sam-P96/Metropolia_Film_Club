@@ -49,7 +49,7 @@ const FEED_FILTERS = {
     events: ["event", ...Object.values(Notification.EVENT_RSVP_TYPES)],
     reviews: ["like", "dislike", "review", "trending", "reply", "pvp"],
     cuts: ["cut", "cutReply"],
-    games: ["payout", "gift", "adminGrant", "scratchWin", "scratchJackpot", "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...Notification.FARKLE_TYPES, ...Notification.GOMOKU_TYPES, ...Notification.POOL_TYPES, ...Notification.STEAL_TYPES, ...Notification.LOAN_TYPES, ...Notification.QUIZ_TYPES, ...Notification.SITE_EVENT_TYPES, ...Notification.CRASH_TYPES, ...Notification.FORREST_TYPES, ...Notification.RUIN_TYPES, ...Notification.TRADE_TYPES, ...Notification.CATFLIX_TYPES, ...Notification.PACK_AWARD_TYPES, ...Notification.SCRATCH_RUSH_TYPES],
+    games: ["payout", "gift", "adminGrant", "scratchWin", "scratchJackpot", "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...Notification.FARKLE_TYPES, ...Notification.GOMOKU_TYPES, ...Notification.POOL_TYPES, ...Notification.STEAL_TYPES, ...Notification.LOAN_TYPES, ...Notification.QUIZ_TYPES, ...Notification.SITE_EVENT_TYPES, ...Notification.CRASH_TYPES, ...Notification.FORREST_TYPES, ...Notification.RUIN_TYPES, ...Notification.TRADE_TYPES, ...Notification.CATFLIX_TYPES, ...Notification.PACK_AWARD_TYPES, ...Notification.KITTY_RACE_TYPES, ...Notification.SCRATCH_RUSH_TYPES],
 };
 // What Reviews, Cuts and Games show whatever else they leave out: club
 // events, and big news (a trending review, a jackpot, a Double or Nothing
@@ -203,6 +203,15 @@ async function hydrate(rows, viewer) {
         for (const view of await tradeViews(found, viewer._id)) tradeBy.set(view.id, view);
     }
     const packs = rows.some((row) => row.type === "packAward") ? ((await CatflixPlayer.findOne({ user: viewer._id }).select("packs").lean())?.packs ?? {}) : {};
+    // Kitty Race invites: each race as it is now (one that's started or been
+    // called off: nothing to show).
+    const raceRows = rows.filter((row) => row.type === "kittyRaceInvite" && row.race);
+    const raceBy = new Map();
+    if (raceRows.length) {
+        const CatflixRace = require("../models/catflixRaceModel");
+        const found = await CatflixRace.find({ _id: { $in: raceRows.map((row) => row.race) }, status: "open" }).select("entries.user entries.username entries.name entries.skinId createdAt").lean();
+        for (const race of found) raceBy.set(String(race._id), race);
+    }
 
     return rows.flatMap((row) => {
         const review = reviewById.get(String(row.review));
@@ -384,6 +393,32 @@ async function hydrate(rows, viewer) {
             return [{ _id: row._id, type: row.type, at: row.at, actors: members, pack: { kind, unopened: packs[kind] ?? 0 }, eventTitle: row.note ?? null }];
         }
 
+        // Nekomusume: Kitty Race: someone opened a race. Who's in it so far
+        // (a spot each, up to `racers`), what it pays now and what it would
+        // if they joined, and when it starts by itself.
+        if (row.type === "kittyRaceInvite") {
+            const race = raceBy.get(String(row.race));
+            if (!race || !members.length) return [];
+            const { CATFLIX, kittyRacePays } = require("../../shared/catflix/rules.js");
+            const rules = CATFLIX.kittyRace;
+            const entries = race.entries.map((entry) => ({ user: String(entry.user), username: entry.username, name: entry.name, skinId: entry.skinId ?? null }));
+            return [{
+                _id: row._id,
+                type: row.type,
+                at: row.at,
+                actors: members,
+                race: {
+                    id: String(race._id),
+                    entries,
+                    spots: rules.racers,
+                    joined: entries.some((entry) => entry.user === String(viewer._id)),
+                    paysNow: kittyRacePays(entries.length),
+                    paysIfJoined: kittyRacePays(entries.length + 1),
+                    startsAt: new Date(race.createdAt.getTime() + rules.lobbyMinutes * 60 * 1000),
+                },
+            }];
+        }
+
         // Catflix No Chill: a friend's cat stole for them, or theirs for a friend.
         if (Notification.CATFLIX_TYPES.includes(row.type)) {
             if (!members.length) return [];
@@ -425,6 +460,9 @@ async function hydrate(rows, viewer) {
                     payout: game.payout,
                     bonusWon: game.bonusWon,
                     newBet: game.newBet,
+                    // On the Ban List or the Waiting List (only once the bonus
+                    // pot's in play; always, before that rule).
+                    listed: (game.outcome === "ban" || game.outcome === "wait") && game.listed !== false,
                 },
             }];
         }

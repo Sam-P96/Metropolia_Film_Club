@@ -37,6 +37,7 @@ const TITLES = [
   ['/daily-quiz', 'Daily Quiz'],
   ['/daily-quiz/questions', 'Quiz Questions'],
   ['/games', 'Games'],
+  ['/AllCats', 'All Spell Cards'],
   ['/games/farkle', 'Kino Farkle'],
   ['/games/farkle/bot', 'Kino Farkle vs Clanker'],
   ['/games/farkle/:matchId', 'Kino Farkle'],

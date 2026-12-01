@@ -24,9 +24,9 @@
   'use strict'
 
   // The run's numbers, as the prototype had them. Sizes are art pixels on the
-  // 216 × 216 screen; times are ms.
+  // 281 × 216 screen (W × S: 30% wider than it is tall); times are ms.
   const RUN = {
-    S: 216, px: 46, // screen size, the player's feet x
+    S: 216, W: 281, px: 46, // screen height, screen width, the player's feet x
     laneY: [150, 173, 196], // feet y: back, middle, front lane
     speed0: 88, tickMs: 1000, tickAdd: 0.02, maxMult: Infinity, // px/s; +2% of the starting speed every second running, no top speed
     pxPerM: 8, jumpMs: 600, jumpH: 20, laneMs: 140, grace: 2200,
@@ -226,11 +226,11 @@
       }
     }
     s.level = Math.max(0, Math.floor((s.mult - 1) / 0.1 + 1e-9)) // harder with every +10%
-    while (s.nextRow < s.dist + RUN.S + 80) spawnRow(s)
+    while (s.nextRow < s.dist + RUN.W + 80) spawnRow(s)
     // Enemy pets start running once they're on screen; hit ones are shoved back, then vanish.
     for (const o of s.obs) {
       if (o.kind !== 'enemy') continue
-      if (!o.active && o.x - s.dist < RUN.S + 8) o.active = true
+      if (!o.active && o.x - s.dist < RUN.W + 8) o.active = true
       if (o.active && !o.hitAt && !o.zap) o.x -= (o.ev * dt) / 1000
       if (o.hitAt) {
         const p = Math.min(1, (now - o.hitAt) / RUN.pushMs)
@@ -264,7 +264,7 @@
         for (const o of s.obs)
           if (o.kind === 'enemy' && !o.hitAt && !o.gone && !o.zap) {
             const sx = o.x - s.dist
-            if (sx > -12 && sx < RUN.S - 10) {
+            if (sx > -12 && sx < RUN.W - 10) {
               o.zap = now
               hits.push({ x: o.x + o.w / 2, y: RUN.laneY[o.lane] - 12 })
             }

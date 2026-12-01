@@ -19,6 +19,12 @@ export const SCRATCH = {
   // One card in this many hides a Golden Ticket on one of its blank tiles.
   goldenTicketOneIn: 200,
 
+  // Past `every` tickets in a day (all tiers counted together, by the
+  // Helsinki date), the Golden Ticket's chance halves for each `every` more
+  // bought: tickets 51-100 are 1 in 400, 101-150 1 in 800, and so on. Never
+  // in a Golden Rush window, when the rush's odds go for everyone.
+  bulkGolden: { every: 50, factor: 2 },
+
   // The tiers, by the scratch your last needed star turns up on. Every
   // `scratch` from starsToWin to scratches needs a row here, and a prize in
   // every ticket type below.

@@ -150,7 +150,7 @@
       <div class="seg" id="weatherSeg"><button data-v="sunny">☀️ Sunny</button><button data-v="rain">🌧️ Rainy</button><button data-v="thunder">⛈️ Thunder</button></div>
       <p class="note" style="width:100%;margin:2px 0 0">10 pets: your registered forms first, random guests fill the rest. The winner is picked at random. Races last about a minute, with the lead changing hands along the way (1 in 10 races, the winner leads from start to finish; 3 in 10, the winner charges out of the middle of the pack in the last 5 seconds). After the finish, 1st is happy, 2nd–5th are angry, 6th–10th are sad.</p>
     </div>
-    <!-- In the game (Catflix No Chill) only: bets, solo races and friends' races (forge.js "Kitty Race, in the game") -->
+    <!-- In the game (Catflix No Chill) only: bets, solo races and open races (forge.js "Kitty Race, in the game") -->
     <div class="panel livepanel" id="raceLive" hidden></div>
     <div class="roomwrap" id="raceWrap"><canvas id="raceCanvas"></canvas><div class="empty roomempty" id="raceEmpty" hidden>No pets yet — add a base form in the Studio.</div></div>
     <div class="panel" style="margin-top:16px"><h3 id="raceResultsTitle">Line-up</h3><ol class="results" id="raceResults"></ol></div>
@@ -250,7 +250,7 @@
       <button class="btn" id="ppAdd" title="Prototype helper">＋ 100,000 PP (testing)</button></div>
     <div class="layout">
       <div class="col">
-        <div class="panel"><h3>Booster packs</h3><div class="offers" id="shopOffers"></div>
+        <div class="panel"><div class="panelhead"><h3>Booster packs</h3><button class="btn" id="allSkinsBtn" type="button" hidden>Show All Skins</button></div><div class="offers" id="shopOffers"></div>
           <p class="note">Buy a pack, then open it from <b>Your packs</b>. Each card is rolled on its own from your registered forms.</p></div>
         <div class="panel"><h3>Aura crystals</h3><div class="crystals" id="shopCrystals"></div>
           <p class="note">A crystal unlocks an aura for your pet. Auras only show on your profile — try them on in the Profile tab.</p></div>

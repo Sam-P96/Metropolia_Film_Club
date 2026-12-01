@@ -21,6 +21,7 @@ function resultOf(game) {
     payout: game.payout,
     bonusWon: game.bonusWon,
     newBet: game.newBet,
+    listed: game.listed,
     results: game.rounds.map((round) => round.result),
     timedOut: game.rounds.some((round) => round.auto),
   }

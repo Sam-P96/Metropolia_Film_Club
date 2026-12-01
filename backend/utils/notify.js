@@ -811,8 +811,22 @@ function noteCatflixGift({ ownerId, friendId, pet, amount }) {
     return Notification.create({ recipient: friendId, type: "catflixGift", amount, catflix, actors: [ownerId] });
 }
 
+// Nekomusume: Kitty Race (utils/catflix/kittyRace.js): `hostId` opened
+// `raceId` for others to join. Every other member hears, asked to join.
+async function noteKittyRaceInvite(hostId, raceId) {
+    const members = await User.find({ _id: { $ne: hostId } }).distinct("_id");
+    await sendToEach(members, { type: "kittyRaceInvite", race: raceId, actors: [hostId] });
+}
+
+// The race has started or been called off: nobody can join it any more.
+function forgetKittyRaceInvites(raceId) {
+    return Notification.deleteMany({ type: "kittyRaceInvite", race: raceId });
+}
+
 module.exports = {
     noteCatflixGift,
+    noteKittyRaceInvite,
+    forgetKittyRaceInvites,
     noteForrestCashOut,
     noteForrestBest,
     noteRuinCashOut,

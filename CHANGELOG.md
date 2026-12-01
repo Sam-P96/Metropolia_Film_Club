@@ -8,6 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Catflix No Chill: a Show All Skins button on the shop's Booster packs box
+  opens All Spell Cards (`/AllCats`): every spell card, sorted by rarity, by
+  type (its base skin, oldest base first) or by popularity (a point for each
+  member who's favourited it and each pet wearing it). Cards you own are in
+  gold, a heart favourites one, and Back to Shop returns to the shop
+  (`backend/utils/catflix/collection.js`, `frontend/src/pages/AllCats.jsx`).
+- Nekomusume: Kitty Race: hosting a race invites every other member (a
+  `kittyRaceInvite` notification) showing the cats in it so far in two rows
+  of five, what it pays now and what it would pay if they joined. It's gone
+  once the race starts or is called off.
 - Infinite Gomoku: play Clanker for PP (Play for PP → vs Clanker for PP,
   `/games/gomoku/clanker/pp`), with stakes of 2 to 100,000. The server rolls
   the die for who starts and plays Clanker's moves itself, in a worker
@@ -865,6 +875,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as weight 1).
 
 ### Changed
+- Kitty Race: anyone can join an open race, not only the host's friends.
+- Daily Quiz: a question from the queue now has an 80% chance (was 50%).
+- Box Office Scratch: past 50 tickets a day (all tiers together) the Golden
+  Ticket's chance halves for every 50 more. Not during a Golden Rush.
+- Catflix No Chill: Ruin Run's view is 30% wider (281 × 216 art pixels); on
+  a phone the lane buttons under it grow to fill the height it gave up.
+  Booster packs cost 25% less: 75,000, 150,000 and 300,000 PP.
+- Double or Nothing: only a bet with the bonus pot in play puts anyone on the
+  Ban List or the Waiting List. The bonus pot holds up to 300,000 and grows
+  by 1,000 a day.
+- Box Office Crash, and Kino Farkle lost to Clanker: what's lost goes half to
+  the Box Office Scratch jackpots and half to Double or Nothing's bonus pot
+  (was 90% and 75% to the jackpots).
 - Kino Kasino: every line pays both ways, from the leftmost reel and from
   the rightmost (`readBothWays` in `backend/games/slots/engine.js`). Five in
   a row is the same line either way and pays once.

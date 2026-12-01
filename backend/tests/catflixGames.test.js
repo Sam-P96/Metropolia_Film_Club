@@ -510,7 +510,7 @@ describe("Ruin Run and Kitty Race", { skip: !uri ? "set MONGO_TEST_URI to run th
         assert.equal((await call(user, "POST", "/race", { bet: 5001, solo: true })).status, 400, "5,000 at most");
     });
 
-    test("Kitty Race with friends: only friends join, leaving gives the bet back, only the host starts it", async () => {
+    test("Kitty Race with others: anyone can see and join an open race, leaving gives the bet back, only the host starts it", async () => {
         const host = await member({ pp: 5000 });
         const friend = await member({ pp: 5000 });
         const stranger = await member({ pp: 5000 });
@@ -525,8 +525,7 @@ describe("Ruin Run and Kitty Race", { skip: !uri ? "set MONGO_TEST_URI to run th
 
         const seen = await call(friend, "GET", "/race");
         assert.deepEqual(seen.body.races.open.map((race) => race.id), [mine.id], "a friend sees it");
-        assert.deepEqual((await call(stranger, "GET", "/race")).body.races.open, [], "a stranger doesn't");
-        assert.equal((await call(stranger, "POST", `/race/${mine.id}/join`, { bet: 100 })).status, 403);
+        assert.deepEqual((await call(stranger, "GET", "/race")).body.races.open.map((race) => race.id), [mine.id], "so does anyone else: everyone's invited");
 
         assert.equal((await call(friend, "POST", `/race/${mine.id}/join`, { bet: 200 })).status, 200);
         assert.deepEqual(await walletOf(friend), { pp: 4800, ppp: 0 });

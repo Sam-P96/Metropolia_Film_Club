@@ -471,7 +471,7 @@ describe("Catflix No Chill", { skip: !uri ? "set MONGO_TEST_URI to run these" : 
         assert.match((await call(rich, "POST", "/packs/open", { kind: "single" })).body.error, /no Single Packs/);
         await call(rich, "POST", "/shop/buy", { item: "pack", kind: "single" });
         await call(rich, "POST", "/shop/buy", { item: "pack", kind: "blackGold" });
-        assert.deepEqual(await walletOf(rich), { pp: 100000, ppp: 1500000 }, "100,000 and 400,000, PP first");
+        assert.deepEqual(await walletOf(rich), { pp: 225000, ppp: 1500000 }, "75,000 and 300,000, PP first");
         const single = await call(rich, "POST", "/packs/open", { kind: "single" });
         assert.equal(single.body.cards.length, 1);
         assert.equal(single.body.cards[0].isNew, true);
@@ -487,7 +487,7 @@ describe("Catflix No Chill", { skip: !uri ? "set MONGO_TEST_URI to run these" : 
         await call(rich, "POST", "/shop/buy", { item: "aura", aura: "rain" });
         const twice = await call(rich, "POST", "/shop/buy", { item: "aura", aura: "rain" });
         assert.equal(twice.status, 409);
-        assert.equal((await walletOf(rich)).pp + (await walletOf(rich)).ppp, 1600000 - 800000, "charged once");
+        assert.equal((await walletOf(rich)).pp + (await walletOf(rich)).ppp, 1725000 - 800000, "charged once");
         assert.equal((await WalletTx.countDocuments({ user: rich._id, reason: "catflixShop" })), 3);
 
         const poor = await member({ pp: 1000 });
@@ -533,5 +533,30 @@ describe("Catflix No Chill", { skip: !uri ? "set MONGO_TEST_URI to run these" : 
         const shown = await call(kid, "GET", `/pets?users=${kid._id},nope`);
         assert.deepEqual(Object.keys(shown.body.pets), [String(kid._id)]);
         assert.equal(shown.body.pets[String(kid._id)].skinId, "legend2");
+    });
+
+    test("All Spell Cards: popularity is a point a favourite and a point a pet wearing it; your cards and favourites", async () => {
+        const [fan, other, wearer] = [await member(), await member(), await member()];
+        const pet = await withPet(wearer);
+        await setPet(pet, { skinId: "rare001" });
+        await CatflixPlayer.updateOne({ user: fan._id }, { $set: { cards: { legend1: 2, common2: 0 } } }, { upsert: true });
+
+        const before = (await call(fan, "GET", "/cards/all")).body;
+        const start = before.popularity.rare001 ?? { favourites: 0, worn: 0 };
+        assert.equal(start.worn >= 1, true, "a pet wearing it");
+        assert.deepEqual(before.cards, { legend1: 2 }, "only the cards they have");
+        assert.deepEqual(before.favourites, []);
+
+        await call(fan, "POST", "/cards/favourite", { formId: "rare001", on: true });
+        await call(fan, "POST", "/cards/favourite", { formId: "rare001", on: true });
+        const after = (await call(other, "POST", "/cards/favourite", { formId: "rare001", on: true })).body;
+        assert.equal(after.popularity.rare001.favourites, start.favourites + 2, "favouriting twice counts once");
+        assert.equal(after.popularity.rare001.worn, start.worn);
+        assert.deepEqual(after.favourites, ["rare001"]);
+
+        const undone = (await call(fan, "POST", "/cards/favourite", { formId: "rare001", on: false })).body;
+        assert.deepEqual([undone.favourites, undone.popularity.rare001.favourites], [[], start.favourites + 1]);
+        assert.equal((await call(fan, "POST", "/cards/favourite", { formId: "nope", on: true })).status, 404);
+        assert.equal((await call(wearer, "GET", "/cards/all")).body.wearing, "rare001");
     });
 });

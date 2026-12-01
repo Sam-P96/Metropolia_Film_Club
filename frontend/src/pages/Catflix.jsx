@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import useGameFrame from '../hooks/useGameFrame'
 import { walletChanged } from '../services/wallet'
 
@@ -20,15 +20,19 @@ const GAME = '/api/catflix/app/'
 export default function Catflix() {
   const frame = useGameFrame()
   const { hash } = useLocation()
+  const navigate = useNavigate()
   const tab = ['#room', '#pet', '#race', '#run', '#shop'].includes(hash) || /^#(visit|trade)=[0-9a-f]{24}$/.test(hash) ? hash : '#room'
 
   useEffect(() => {
     const onMessage = (event) => {
-      if (event.origin === window.location.origin && event.data?.catflix === 'wallet') walletChanged()
+      if (event.origin !== window.location.origin) return
+      if (event.data?.catflix === 'wallet') walletChanged()
+      // The shop's Show All Skins: the All Spell Cards page (pages/AllCats.jsx).
+      if (event.data?.catflix === 'navigate' && event.data.to === '/AllCats') navigate('/AllCats')
     }
     window.addEventListener('message', onMessage)
     return () => window.removeEventListener('message', onMessage)
-  }, [])
+  }, [navigate])
 
   return (
     <div className="fixed inset-x-0 z-40 flex flex-col bg-[#14121c]" style={{ top: frame.top, height: frame.height }}>
