@@ -60,12 +60,16 @@ export default function HowItWorks() {
                 back to the week&apos;s starting bet, and everyone on the lists can play again.
               </li>
               <li>
-                <strong className="text-white">Lose a round</strong> before you&apos;ve won 2, even after a win, and you go on the Ban List: your
-                bet stays in the pot, the pot doubles, and you sit out until someone wins it or the Monday reset.
+                <strong className="text-white">Lose a round</strong> before you&apos;ve won 2, even after a win, and your bet stays in the pot,
+                which doubles. With the bonus pot in play, you also go on the Ban List: you sit out until someone wins it or the Monday reset.
               </li>
               <li>
-                <strong className="text-white">Draw twice</strong> before you&apos;ve won 2 (without losing), and you go on the Waiting List: your
-                bet stays in the pot, the pot doubles, and you sit out until the next person finishes a game.
+                <strong className="text-white">Draw twice</strong> before you&apos;ve won 2 (without losing), and your bet stays in the pot, which
+                doubles. With the bonus pot in play, you also go on the Waiting List: you sit out until the next person finishes a game.
+              </li>
+              <li>
+                Before the bonus pot&apos;s in play (a bet under {bonus.betMultiple} times the week&apos;s starting bet), nobody goes on either
+                list: you can play again straight away.
               </li>
               <li>
                 The bonus pot: win when the bet is at least {bonus.betMultiple} times the week&apos;s starting bet, and you win the whole bonus

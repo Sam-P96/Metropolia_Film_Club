@@ -203,6 +203,12 @@ const CATFLIX_TYPES = ["catflixGift", "catflixStolen"];
 //              event (`note`: its title, as it was then), or from the
 //              admin panel (no note). No review.
 const PACK_AWARD_TYPES = ["packAward"];
+// And Nekomusume: Kitty Race (utils/catflix/kittyRace.js):
+//   kittyRaceInvite  `actors[0]` opened a race for others to join, `race`:
+//                    every other member hears, with who's in it so far and
+//                    what it'd pay if they joined. Gone again once the race
+//                    starts or is called off. No review.
+const KITTY_RACE_TYPES = ["kittyRaceInvite"];
 
 // Box Office Scratch's Golden Rush (utils/scratch.js goldenRushNotice):
 //   goldenRush  a Golden Rush window has started, `rush.from` to `rush.to`:
@@ -224,6 +230,7 @@ const GAME_TYPES = [
     ...TRADE_TYPES,
     ...CATFLIX_TYPES,
     ...PACK_AWARD_TYPES,
+    ...KITTY_RACE_TYPES,
     ...SCRATCH_RUSH_TYPES,
     ...QUIZ_TYPES,
     ...FARKLE_TYPES.filter((type) => type !== "farkleTurn"),
@@ -238,7 +245,7 @@ const notificationSchema = new Schema({
     recipient: {type: Schema.Types.ObjectId, ref: "User", required: true},
     type: {
         type: String,
-        enum: ["like", "dislike", "review", "trending", "reply", "follow", "event", ...Object.values(EVENT_RSVP_TYPES), "pvp", "cut", "cutReply", "payout", "gift", "scratchWin", "scratchJackpot", "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...FARKLE_TYPES, ...GOMOKU_TYPES, ...POOL_TYPES, ...STEAL_TYPES, ...LOAN_TYPES, ...QUIZ_TYPES, ...ADMIN_TYPES, ...SITE_EVENT_TYPES, ...CRASH_TYPES, ...FORREST_TYPES, ...RUIN_TYPES, ...TRADE_TYPES, ...CATFLIX_TYPES, ...PACK_AWARD_TYPES, ...SCRATCH_RUSH_TYPES],
+        enum: ["like", "dislike", "review", "trending", "reply", "follow", "event", ...Object.values(EVENT_RSVP_TYPES), "pvp", "cut", "cutReply", "payout", "gift", "scratchWin", "scratchJackpot", "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...FARKLE_TYPES, ...GOMOKU_TYPES, ...POOL_TYPES, ...STEAL_TYPES, ...LOAN_TYPES, ...QUIZ_TYPES, ...ADMIN_TYPES, ...SITE_EVENT_TYPES, ...CRASH_TYPES, ...FORREST_TYPES, ...RUIN_TYPES, ...TRADE_TYPES, ...CATFLIX_TYPES, ...PACK_AWARD_TYPES, ...KITTY_RACE_TYPES, ...SCRATCH_RUSH_TYPES],
         required: true,
     },
     review: {
@@ -246,7 +253,7 @@ const notificationSchema = new Schema({
         ref: "Review",
         default: null,
         required() {
-            return !["follow", "event", ...Object.values(EVENT_RSVP_TYPES), "pvp", "cut", "cutReply", "payout", "gift", "scratchWin", "scratchJackpot", "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...FARKLE_TYPES, ...GOMOKU_TYPES, ...POOL_TYPES, ...STEAL_TYPES, ...LOAN_TYPES, ...QUIZ_TYPES, ...ADMIN_TYPES, ...SITE_EVENT_TYPES, ...CRASH_TYPES, ...FORREST_TYPES, ...RUIN_TYPES, ...TRADE_TYPES, ...CATFLIX_TYPES, ...PACK_AWARD_TYPES, ...SCRATCH_RUSH_TYPES].includes(this.type);
+            return !["follow", "event", ...Object.values(EVENT_RSVP_TYPES), "pvp", "cut", "cutReply", "payout", "gift", "scratchWin", "scratchJackpot", "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...FARKLE_TYPES, ...GOMOKU_TYPES, ...POOL_TYPES, ...STEAL_TYPES, ...LOAN_TYPES, ...QUIZ_TYPES, ...ADMIN_TYPES, ...SITE_EVENT_TYPES, ...CRASH_TYPES, ...FORREST_TYPES, ...RUIN_TYPES, ...TRADE_TYPES, ...CATFLIX_TYPES, ...PACK_AWARD_TYPES, ...KITTY_RACE_TYPES, ...SCRATCH_RUSH_TYPES].includes(this.type);
         },
     },
     match: {type: Schema.Types.ObjectId, ref: "FarkleMatch", default: null},
@@ -298,6 +305,8 @@ const notificationSchema = new Schema({
     },
     // Catflix No Chill: the kind of booster pack awarded (packAward).
     packKind: {type: String},
+    // Nekomusume: Kitty Race: the race they're invited to (kittyRaceInvite).
+    race: {type: Schema.Types.ObjectId, ref: "CatflixRace"},
     // Box Office Scratch's Golden Rush: when the window starts and ends.
     rush: {
         from: {type: Date},
@@ -352,6 +361,7 @@ notificationSchema.index({gomoku: 1});
 notificationSchema.index({pool: 1});
 notificationSchema.index({doubleGame: 1});
 notificationSchema.index({stealAttack: 1});
+notificationSchema.index({race: 1}, {sparse: true});
 // The Notifications page: pinned first, then newest first.
 notificationSchema.index({recipient: 1, pinned: -1, at: -1});
 
@@ -367,6 +377,7 @@ Notification.RUIN_TYPES = RUIN_TYPES;
 Notification.TRADE_TYPES = TRADE_TYPES;
 Notification.CATFLIX_TYPES = CATFLIX_TYPES;
 Notification.PACK_AWARD_TYPES = PACK_AWARD_TYPES;
+Notification.KITTY_RACE_TYPES = KITTY_RACE_TYPES;
 Notification.STEAL_TYPES = STEAL_TYPES;
 Notification.LOAN_TYPES = LOAN_TYPES;
 Notification.SITE_EVENT_TYPES = SITE_EVENT_TYPES;

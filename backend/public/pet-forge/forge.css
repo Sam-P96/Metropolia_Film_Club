@@ -20,6 +20,10 @@ h3{font:600 12px Inter,sans-serif;text-transform:uppercase;letter-spacing:.09em;
 .layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;margin-top:16px}
 @media (max-width:880px){.layout{grid-template-columns:1fr}}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px}
+/* a panel's heading with a button on its right (the shop's Show All Skins) */
+.panelhead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px}
+.panelhead h3{margin:0;min-width:0}
+.panelhead .btn{flex:none;padding:6px 12px;font-size:13px}
 .col>.panel+.panel{margin-top:16px}
 .note{font-size:12.5px;color:var(--mute);margin:8px 0 0}
 .btn{background:var(--panel2);border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:8px 12px;font:500 13px Inter,sans-serif;cursor:pointer;user-select:none;-webkit-user-select:none;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
@@ -307,7 +311,7 @@ pre.json{background:#100e18;border:1px solid var(--line);border-radius:10px;padd
 .bar{height:12px;border-radius:6px;background:#120f1b;border:1px solid var(--line);overflow:hidden}.bar i{display:block;height:100%;border-radius:6px;transition:width .3s}
 .stat input[type=range]{margin-top:6px}
 /* run */
-.runwrap{max-width:600px;margin:16px auto 0;border-radius:14px;overflow:hidden;border:1px solid var(--line);aspect-ratio:1;background:#2e2233}
+.runwrap{max-width:780px;margin:16px auto 0;border-radius:14px;overflow:hidden;border:1px solid var(--line);aspect-ratio:281/216;background:#2e2233}
 #runCanvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges;touch-action:none;user-select:none;-webkit-user-select:none;outline:none}
 /* race */
 #raceCanvas{display:block;width:100%;image-rendering:pixelated;image-rendering:crisp-edges}
@@ -388,12 +392,16 @@ html.fit #raceWrap{margin:0;flex:none;width:min(100cqw,calc((100cqh - 56px) * 16
 .cheatlanes button:not(:disabled):hover{border-color:var(--acc)}
 .cheatshop{display:flex;flex-direction:column;gap:12px}
 .cheatshop .supply canvas{width:38px;height:30px}
-html.fit #runWrap{margin:0;flex:none;width:min(100cqw,calc(100cqh - 96px),640px);max-width:none}   /* 96px: the buttons under it */
+/* Ruin Run's game is 30% wider than it is tall (281 × 216). --run-sq is the side of the square game it was before, and
+   --run-w the game's width now. Where the width holds it back (a phone), the buttons under it grow by the height the
+   game gave up, so the two together fill the screen just as they did before. */
+html.fit #runStage{--run-sq:min(100cqw,calc(100cqh - 96px),640px);--run-w:min(100cqw,calc((100cqh - 96px) * 1.3),832px)}
+html.fit #runWrap{margin:0;flex:none;width:var(--run-w);max-width:none}   /* 96px: the buttons under it */
 /* Ruin Run's buttons under the game, as wide as it: lane up over lane down, centred in the room left of JUMP, which is
    on the right (a third of the row, so the lane buttons have room for their full width on a phone too) */
-.runpad{flex:none;display:flex;align-items:stretch;justify-content:space-between;gap:10px;width:min(100cqw,calc(100cqh - 96px),640px);height:86px}
+.runpad{flex:none;display:flex;align-items:stretch;justify-content:space-between;gap:10px;width:var(--run-w);height:calc(86px + max(0px, var(--run-sq) - var(--run-w) / 1.3))}
 .runpad .lanes{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
-.runpad .lanes .padbtn{width:min(220px,100%)}
+.runpad .lanes .padbtn{width:min(220px,100%);flex:1;height:auto;min-height:40px}
 .padbtn{width:110px;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:700 20px Inter,sans-serif;cursor:pointer;
   touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;display:grid;place-items:center;padding:0}
 .padbtn:active{background:#33294d;border-color:var(--acc)}
@@ -416,43 +424,43 @@ html.fit #runWrap{margin:0;flex:none;width:min(100cqw,calc(100cqh - 96px),640px)
 /* all ten results at a glance, two to a row on a phone */
 .popwin .results{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px}
 .popwin .results li{padding:5px 8px;font-size:13px;gap:6px}
-/* Ruin Run's menu over the game, like Forrest Bounce's: sized in cqw (1% of the game's width), so it fits at any size */
-.runwrap{position:relative;container-type:inline-size}
-.runmenu{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2.2cqw;padding:4cqw;text-align:center;
-  background:rgba(22,12,18,.88);backdrop-filter:blur(2px);overflow:hidden;font-size:3cqw;line-height:1.4;color:var(--ink)}
+/* Ruin Run's menu over the game, like Forrest Bounce's: sized in cqh (1% of the game's height), so it fits at any size */
+.runwrap{position:relative;container-type:size}
+.runmenu{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2.2cqh;padding:4cqh;text-align:center;
+  background:rgba(22,12,18,.88);backdrop-filter:blur(2px);overflow:hidden;font-size:3cqh;line-height:1.4;color:var(--ink)}
 .runmenu[hidden]{display:none}
 .runmenu.light{background:rgba(22,12,18,.5)}
 .runmenu p{margin:0}
-.runmenu .msg{font-size:3.3cqw;font-weight:600;color:var(--acc)}
+.runmenu .msg{font-size:3.3cqh;font-weight:600;color:var(--acc)}
 .runmenu .msg.err{color:#ff8a8a}
-.runmenu .how{width:100%;box-sizing:border-box;background:rgba(255,255,255,.06);border-radius:2.8cqw;padding:2.2cqw 3cqw;font-size:2.85cqw}
-.runmenu .pay{font-size:3cqw;color:#ffe9b8}
+.runmenu .how{width:100%;box-sizing:border-box;background:rgba(255,255,255,.06);border-radius:2.8cqh;padding:2.2cqh 3cqh;font-size:2.85cqh}
+.runmenu .pay{font-size:3cqh;color:#ffe9b8}
 .runmenu .pay b,.runmenu .worth b{color:var(--acc)}
-.runmenu .bets{display:grid;grid-template-columns:repeat(4,1fr);gap:1.8cqw;width:100%}
-.runmenu .bets button{display:flex;flex-direction:column;align-items:center;gap:.4cqw;border:1px solid rgba(255,255,255,.12);border-radius:2.8cqw;background:#3a2430;color:#fff;
-  padding:2.2cqw 1cqw;cursor:pointer;font:inherit;transition:border-color .15s}
-.runmenu .bets button b{font-size:3.7cqw}
-.runmenu .bets button small{font-size:2.4cqw;color:rgba(255,255,255,.6)}
+.runmenu .bets{display:grid;grid-template-columns:repeat(4,1fr);gap:1.8cqh;width:100%}
+.runmenu .bets button{display:flex;flex-direction:column;align-items:center;gap:.4cqh;border:1px solid rgba(255,255,255,.12);border-radius:2.8cqh;background:#3a2430;color:#fff;
+  padding:2.2cqh 1cqh;cursor:pointer;font:inherit;transition:border-color .15s}
+.runmenu .bets button b{font-size:3.7cqh}
+.runmenu .bets button small{font-size:2.4cqh;color:rgba(255,255,255,.6)}
 .runmenu .bets button:hover:not(:disabled),.runmenu .bets button[aria-pressed=true]{border-color:var(--acc)}
 .runmenu .bets button:disabled{opacity:.35;cursor:not-allowed}
 .runmenu .bets .free{background:#22384a}
-.runmenu .note{font-size:2.6cqw;color:rgba(255,255,255,.6)}
-.runmenu h2{margin:0;font:700 7cqw 'Pixelify Sans',monospace;color:#fff}
-.runmenu .big{font:800 12cqw/1 Inter,sans-serif;color:var(--acc)}
-.runmenu .sub{font-size:3.1cqw;color:rgba(255,255,255,.75)}
-.runmenu .worth{font-size:3.6cqw}
+.runmenu .note{font-size:2.6cqh;color:rgba(255,255,255,.6)}
+.runmenu h2{margin:0;font:700 7cqh 'Pixelify Sans',monospace;color:#fff}
+.runmenu .big{font:800 12cqh/1 Inter,sans-serif;color:var(--acc)}
+.runmenu .sub{font-size:3.1cqh;color:rgba(255,255,255,.75)}
+.runmenu .worth{font-size:3.6cqh}
 .runmenu .up{color:#9be564}.runmenu .down{color:#ff8a8a}
-.runmenu .row{display:flex;gap:2cqw;width:100%;align-items:stretch}
-.runmenu input{flex:1;min-width:0;font:600 3.6cqw Inter,sans-serif;padding:0 2.4cqw;border-radius:2.8cqw}
-.runmenu .pri,.runmenu .sec{flex:1;min-height:10cqw;border-radius:2.8cqw;font:600 3.6cqw Inter,sans-serif;cursor:pointer;padding:0 3cqw}
+.runmenu .row{display:flex;gap:2cqh;width:100%;align-items:stretch}
+.runmenu input{flex:1;min-width:0;font:600 3.6cqh Inter,sans-serif;padding:0 2.4cqh;border-radius:2.8cqh}
+.runmenu .pri,.runmenu .sec{flex:1;min-height:10cqh;border-radius:2.8cqh;font:600 3.6cqh Inter,sans-serif;cursor:pointer;padding:0 3cqh}
 .runmenu .pri{background:var(--acc);border:0;color:#2a1700}
 .runmenu .sec{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.15);color:#fff}
 .runmenu .pri:disabled,.runmenu .sec:disabled{opacity:.5;cursor:not-allowed}
 /* back to the start screen: the menu's first line, on the left */
-.runmenu .back{align-self:flex-start;flex:none;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.15);color:#fff;border-radius:2.4cqw;
-  font:600 2.9cqw Inter,sans-serif;padding:1.2cqw 2.6cqw;cursor:pointer}
+.runmenu .back{align-self:flex-start;flex:none;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.15);color:#fff;border-radius:2.4cqh;
+  font:600 2.9cqh Inter,sans-serif;padding:1.2cqh 2.6cqh;cursor:pointer}
 .runmenu .back:hover{border-color:var(--acc)}
-.runmenu .best{font:700 3.6cqw Inter,sans-serif;color:#ffcf3f}
+.runmenu .best{font:700 3.6cqh Inter,sans-serif;color:#ffcf3f}
 
 /* Ruin Run's start screen (the game's own), before the game: Play, How to Play and the site's best runs. The screen
    holds still (html.fit) and this scrolls on its own; How to Play opens in a pop-up window over it */

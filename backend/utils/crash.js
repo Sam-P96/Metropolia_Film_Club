@@ -131,8 +131,9 @@ function lostIn(players) {
     }, 0);
 }
 
-// A round's over: 90% of what it lost goes to the Box Office Scratch
-// jackpots (config/jackpotFeed.js). Never throws.
+// A round's over: half of what it lost goes to the Box Office Scratch
+// jackpots, and half to Double or Nothing's bonus pot
+// (config/jackpotFeed.js). Never throws.
 const feedJackpotsFrom = (players) => feedFromCrash(lostIn(players));
 
 // ---- Rounds ----

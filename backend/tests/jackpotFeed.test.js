@@ -1,7 +1,8 @@
 // What else fills the Box Office Scratch jackpots (config/jackpotFeed.js):
-// 75% of a stake lost to Clanker at Kino Farkle and 50% of what King Loan
-// Shark takes, each rounded up, shared 15 / 35 / 50 between the Standard,
-// Premium and VIP pools. Against a real MongoDB.
+// 50% of a stake lost to Clanker at Kino Farkle (the other 50% to Double or
+// Nothing's bonus pot) and 50% of what King Loan Shark takes, each rounded
+// up, shared 15 / 35 / 50 between the Standard, Premium and VIP pools.
+// Against a real MongoDB.
 //
 // From backend/, with a MongoDB running:
 //   PowerShell:  $env:MONGO_TEST_URI="mongodb://127.0.0.1:27017/kino_test"; npm test
@@ -90,19 +91,29 @@ describe("feeding the scratch jackpots", { skip: !uri ? "set MONGO_TEST_URI to r
             winner,
         });
 
-    test("Kino Farkle: 75% of a stake lost to Clanker, rounded up, once; nothing when the member wins", async () => {
+    test("Kino Farkle: a stake lost to Clanker, half to the jackpots (rounded up) and half to Double or Nothing's bonus pot, once; nothing when the member wins", async () => {
+        const DoublePot = require("../models/doublePotModel");
+        const bonusPot = async () => (await DoublePot.findById("current").lean())?.bonusPot ?? 0;
         const player = await member();
         const lost = await botMatch(player, farkle.BOT_SEAT ?? 0, 10);
-        // 75% of 10 = 7.5, so 8: 1 / 3 / 4.
-        assert.deepEqual(await grew(() => farkle.settleMatch(lost._id)), { standard: 1, premium: 3, vip: 4 });
+        // 50% of 10 = 5: 0.75 / 1.75 / 2.5 -> 1 / 2 / 2. The other 5 to the bonus pot.
+        let before = await bonusPot();
+        assert.deepEqual(await grew(() => farkle.settleMatch(lost._id)), { standard: 1, premium: 2, vip: 2 });
+        assert.equal((await bonusPot()) - before, 5);
+        before = await bonusPot();
         assert.deepEqual(await grew(() => farkle.settleMatch(lost._id)), { standard: 0, premium: 0, vip: 0 }, "settled once");
+        assert.equal((await bonusPot()) - before, 0);
 
-        const big = await botMatch(player, 0, 1500);
-        // 75% of 1,500 = 1,125: 168.75 / 393.75 / 562.5 -> 169 / 394 / 562.
-        assert.deepEqual(await grew(() => farkle.settleMatch(big._id)), { standard: 169, premium: 394, vip: 562 });
+        const big = await botMatch(player, 0, 1501);
+        // 50% of 1,501 = 750.5, so 751: 112.65 / 262.85 / 375.5 -> 113 / 263 / 375. The other 750 to the bonus pot.
+        before = await bonusPot();
+        assert.deepEqual(await grew(() => farkle.settleMatch(big._id)), { standard: 113, premium: 263, vip: 375 });
+        assert.equal((await bonusPot()) - before, 750);
 
         const won = await botMatch(player, 1, 10);
+        before = await bonusPot();
         assert.deepEqual(await grew(() => farkle.settleMatch(won._id)), { standard: 0, premium: 0, vip: 0 });
+        assert.equal((await bonusPot()) - before, 0);
         assert.equal((await User.findById(player._id).lean()).wallet.ppp, 20, "the winner is paid as before");
     });
 

@@ -94,9 +94,9 @@ describe("the game logic", () => {
         assert.deepEqual(engine.resetSplit(225, 0), { toBonus: 225, burned: 0, bonusPot: 225 });
     });
 
-    test("the reset: the bonus pot never goes past 95 000, the overflow is burned", () => {
-        assert.deepEqual(engine.resetSplit(1120, 94800), { toBonus: 200, burned: 920, bonusPot: 95000 });
-        assert.deepEqual(engine.resetSplit(1120, 95000), { toBonus: 0, burned: 1120, bonusPot: 95000 });
+    test("the reset: the bonus pot never goes past 300 000, the overflow is burned", () => {
+        assert.deepEqual(engine.resetSplit(1120, 299800), { toBonus: 200, burned: 920, bonusPot: 300000 });
+        assert.deepEqual(engine.resetSplit(1120, 300000), { toBonus: 0, burned: 1120, bonusPot: 300000 });
     });
 
     test("the bonus pot comes with a win when the bet is at least 4x the seed", () => {
@@ -116,11 +116,11 @@ describe("the game logic", () => {
         assert.equal(engine.nextResetAt(new Date("2026-10-21T12:00:00Z")).toISOString(), "2026-10-26T10:00:00.000Z");
     });
 
-    test("the bonus pot grows by 500 a day on its own, never past 95 000", () => {
-        assert.equal(engine.bonusGrowth(0, 1), 500);
-        assert.equal(engine.bonusGrowth(900, 3), 2400);
-        assert.equal(engine.bonusGrowth(94800, 1), 95000);
-        assert.equal(engine.bonusGrowth(95000, 4), 95000);
+    test("the bonus pot grows by 1 000 a day on its own, never past 300 000", () => {
+        assert.equal(engine.bonusGrowth(0, 1), 1000);
+        assert.equal(engine.bonusGrowth(900, 3), 3900);
+        assert.equal(engine.bonusGrowth(299800, 1), 300000);
+        assert.equal(engine.bonusGrowth(300000, 4), 300000);
         assert.equal(engine.bonusGrowth(900, 0), 900);
     });
 
@@ -274,7 +274,7 @@ describe("the Double or Nothing routes", { skip: !uri ? "set MONGO_TEST_URI to r
         assert.equal(body.possibleWin, 280);
         assert.equal(body.bonusUnlocksAt, 560);
         assert.equal(body.bonusEligible, false);
-        assert.equal(body.bonusCap, 95000);
+        assert.equal(body.bonusCap, 300000);
     });
 
     routeTest("status: where they stand, their wallet, whether they can afford it, and when the next reset is", async () => {
@@ -409,51 +409,75 @@ describe("the Double or Nothing routes", { skip: !uri ? "set MONGO_TEST_URI to r
         assert.equal((await play(player, body.gameId, 3)).body.outcome, "win");
     });
 
-    routeTest("W L: the Ban List. The bet stays, the pot doubles, and they can't play again", async () => {
-        await setPot({ currentBet: 40, totalLost: 20 });
+    routeTest("W L with the bonus pot in play: the Ban List. The bet stays, the pot doubles, and they can't play again", async () => {
+        await setPot({ currentBet: 80, totalLost: 60 });
         house(WIN, LOSS);
-        const player = await member(100);
-        const { body } = await start(player, 40);
+        const player = await member(200);
+        const { body } = await start(player, 80);
         const last = await play(player, body.gameId, 2);
         assert.equal(last.body.outcome, "ban");
+        assert.equal(last.body.game.listed, true);
         assert.equal(last.body.payout, 0);
-        assert.equal(last.body.newBet, 80);
-        assert.deepEqual(await walletOf(player), { pp: 60, ppp: 0 });
+        assert.equal(last.body.newBet, 160);
+        assert.deepEqual(await walletOf(player), { pp: 120, ppp: 0 });
 
         const after = await pot();
-        assert.deepEqual([after.currentBet, after.totalLost], [80, 60]);
+        assert.deepEqual([after.currentBet, after.totalLost], [160, 140]);
         assert.equal((await status(player)).body.status, "BANNED");
-        const refused = await start(player, 80);
+        const refused = await start(player, 160);
         assert.equal(refused.status, 403);
         assert.equal(refused.body.code, "BANNED");
     });
 
-    routeTest("D D: the Waiting List, until anyone else finishes a game", async () => {
+    routeTest("before the bonus pot's in play (the pot's first 2 rounds), a loss or two draws puts nobody on a list", async () => {
         await setPot({ currentBet: 20 });
+        house(WIN, LOSS);
+        const player = await member(500);
+        const lost = await play(player, (await start(player, 20)).body.gameId, 2);
+        assert.deepEqual([lost.body.outcome, lost.body.game.listed, lost.body.newBet], ["ban", false, 40]);
+        assert.equal((await status(player)).body.status, "AVAILABLE");
+
+        house(DRAW, DRAW);
+        const drew = await play(player, (await start(player, 40)).body.gameId, 2);
+        assert.deepEqual([drew.body.outcome, drew.body.game.listed, drew.body.newBet], ["wait", false, 80]);
+        assert.equal((await status(player)).body.status, "AVAILABLE");
+        const after = await pot();
+        assert.deepEqual([after.banList.length, after.waitingUserId, after.totalLost], [0, null, 60]);
+        assert.equal((await status(player)).body.recent[0].listed, false);
+
+        // The pot's third round (80, 4x the seed of 20): the lists are back.
+        house(LOSS);
+        const banned = await throwIt(player, (await start(player, 80)).body.gameId, "rock", 1);
+        assert.deepEqual([banned.body.outcome, banned.body.game.listed], ["ban", true]);
+        assert.equal((await status(player)).body.status, "BANNED");
+    });
+
+    routeTest("D D with the bonus pot in play: the Waiting List, until anyone else finishes a game", async () => {
+        await setPot({ currentBet: 80 });
         house(DRAW, DRAW);
         const waiter = await member(500);
-        const first = await start(waiter, 20);
+        const first = await start(waiter, 80);
         assert.equal((await play(waiter, first.body.gameId, 2)).body.outcome, "wait");
         assert.equal((await status(waiter)).body.status, "IN QUEUE");
-        const refused = await start(waiter, 40);
+        const refused = await start(waiter, 160);
         assert.equal(refused.status, 403);
         assert.equal(refused.body.code, "IN_QUEUE");
 
         // Someone else plays and loses: the waiter is free again, at the doubled bet.
         house(LOSS);
         const next = await member(500);
-        const second = await start(next, 40);
+        const second = await start(next, 160);
         assert.equal((await throwIt(next, second.body.gameId, "rock", 1)).body.outcome, "ban");
         const freed = (await status(waiter)).body;
         assert.equal(freed.status, "AVAILABLE");
-        assert.equal(freed.currentBet, 80);
+        assert.equal(freed.currentBet, 320);
         assert.equal((await pot()).waitingUserId, null);
     });
 
     routeTest("out of time: the next request plays it out for them, the bet isn't refunded, and they land on the right list", async () => {
-        await setPot({ currentBet: 30 });
-        const player = await member(100);
-        const { body } = await start(player, 30);
+        await setPot({ currentBet: 80 });
+        const player = await member(200);
+        const { body } = await start(player, 80);
         await DoubleGame.updateOne({ _id: body.gameId }, { $set: { roundDeadline: new Date(Date.now() - 1000) } });
 
         // Thrown for them: rock (0) against paper (1), a loss.
@@ -464,7 +488,7 @@ describe("the Double or Nothing routes", { skip: !uri ? "set MONGO_TEST_URI to r
         assert.equal(game.status, "finished");
         assert.equal(game.outcome, "ban");
         assert.ok(game.rounds.every((round) => round.auto));
-        assert.deepEqual(await walletOf(player), { pp: 70, ppp: 0 });
+        assert.deepEqual(await walletOf(player), { pp: 120, ppp: 0 });
         assert.equal(await WalletTx.countDocuments({ user: player._id, reason: { $ne: "doubleBet" } }), 0);
         assert.equal((await status(player)).body.status, "BANNED");
 
@@ -476,10 +500,10 @@ describe("the Double or Nothing routes", { skip: !uri ? "set MONGO_TEST_URI to r
     });
 
     routeTest("out of time after a draw, with two more draws thrown for them: the Waiting List", async () => {
-        await setPot({ currentBet: 30 });
+        await setPot({ currentBet: 80 });
         house(DRAW);
-        const player = await member(100);
-        const { body } = await start(player, 30);
+        const player = await member(200);
+        const { body } = await start(player, 80);
         await throwIt(player, body.gameId, "rock", 1);
         await DoubleGame.updateOne({ _id: body.gameId }, { $set: { roundDeadline: new Date(Date.now() - 1000) } });
 
@@ -505,21 +529,21 @@ describe("the Double or Nothing routes", { skip: !uri ? "set MONGO_TEST_URI to r
         assert.equal(await WalletTx.countDocuments({ user: player._id, reason: "doubleBonus", ppp: 900 }), 1);
     });
 
-    routeTest("the bonus pot grows by 500 for every 12:00 since it last did, on the next request, and only once", async () => {
+    routeTest("the bonus pot grows by 1 000 for every 12:00 since it last did, on the next request, and only once", async () => {
         const lastNoon = engine.lastDailyAt(new Date());
         await setPot({ bonusPot: 900, bonusGrownAt: new Date(lastNoon.getTime() - 3 * 86400000) });
         const player = await member(0);
         await status(player);
         const after = await pot();
-        assert.equal(after.bonusPot, 2400);
+        assert.equal(after.bonusPot, 3900);
         assert.equal(after.bonusGrownAt.toISOString(), lastNoon.toISOString());
         await status(player);
-        assert.equal((await pot()).bonusPot, 2400, "not again until the next 12:00");
+        assert.equal((await pot()).bonusPot, 3900, "not again until the next 12:00");
 
         // Never past the cap.
-        await setPot({ bonusPot: 94800, bonusGrownAt: new Date(lastNoon.getTime() - 2 * 86400000) });
+        await setPot({ bonusPot: 299800, bonusGrownAt: new Date(lastNoon.getTime() - 2 * 86400000) });
         await status(player);
-        assert.equal((await pot()).bonusPot, 95000);
+        assert.equal((await pot()).bonusPot, 300000);
 
         // A pot from before it grew by itself starts counting from now.
         await setPot({ bonusPot: 700 });

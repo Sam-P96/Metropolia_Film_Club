@@ -152,11 +152,33 @@ function growBonus(session, pot, now) {
     return savePot(session, pot, { bonusPot: bonusGrowth(pot.bonusPot, days), bonusGrownAt: lastDailyAt(now) });
 }
 
+// Points lost elsewhere on the site going into the bonus pot
+// (utils/jackpotFeed.js): `amount` added, never past its cap (whatever
+// doesn't fit is burned, like at the Monday reset). One atomic update, not
+// a transaction: one that's reading the pot at the same moment clashes
+// with it and tries again. It leaves `version` alone: the bet and the lists
+// don't change, so nobody's Start is refused over it. Resolves to what
+// went in.
+async function feedBonusPot(amount) {
+    if (!(amount > 0)) return 0;
+    await ensurePot();
+    const before = await DoublePot.findOneAndUpdate(
+        { _id: POT_ID, bonusPot: { $lt: DOUBLE.bonus.cap } },
+        [{ $set: { bonusPot: { $min: [DOUBLE.bonus.cap, { $add: ["$bonusPot", amount] }] } } }],
+        { returnDocument: "before", lean: true, updatePipeline: true }
+    );
+    return before ? Math.min(amount, DOUBLE.bonus.cap - before.bonusPot) : 0;
+}
+
 // One round: the player's throw, then the house's, picked only now.
 function newRound(playerThrow, auto) {
     const house = houseThrow(randomInt);
     return { playerThrow, houseThrow: house, result: roundResult(playerThrow, house), auto };
 }
+
+// Whether a finished game put its player on the Ban List or the Waiting
+// List. Games from before the lists waited for the bonus pot always did.
+const listedBy = (game) => (game.outcome === BAN || game.outcome === WAIT) && game.listed !== false;
 
 // Ends `game` with `rounds` (which decide it). Saves the game, but only if
 // it still has the rounds it was read with, so a round sent twice is only
@@ -166,6 +188,8 @@ function newRound(playerThrow, auto) {
 //         emptied if it was won
 //   ban   doubled, the bet stays in it, the player onto the Ban List
 //   wait  doubled, the bet stays in it, the player onto the Waiting List
+// Only a bet with the bonus pot in play (bonusEligible) puts anyone on a
+// list: before that, a ban or a wait just doubles the pot.
 // Every finished game clears the Waiting List first, so whoever was on it
 // can play again. If a Monday reset came due while it was being played, it
 // happens straight after. Once it's all gone through, the player's
@@ -174,6 +198,7 @@ async function finishGame(session, pot, game, rounds, now) {
     const outcome = outcomeOf(rounds.map((round) => round.result));
     let payout = 0;
     let bonusWon = 0;
+    let listed = null;
     let changes;
 
     if (outcome === WIN) {
@@ -181,11 +206,12 @@ async function finishGame(session, pot, game, rounds, now) {
         bonusWon = bonusEligible(game.bet, game.seed) ? pot.bonusPot : 0;
         changes = { currentBet: pot.seed, totalLost: 0, banList: [], waitingUserId: null, ...(bonusWon > 0 && { bonusPot: 0 }) };
     } else {
+        listed = bonusEligible(game.bet, game.seed);
         changes = {
             currentBet: pot.currentBet * 2,
             totalLost: pot.totalLost + game.bet,
-            waitingUserId: outcome === WAIT ? game.userId : null,
-            banList: outcome === BAN && !onList(pot.banList, game.userId) ? [...pot.banList, game.userId] : pot.banList,
+            waitingUserId: outcome === WAIT && listed ? game.userId : null,
+            banList: outcome === BAN && listed && !onList(pot.banList, game.userId) ? [...pot.banList, game.userId] : pot.banList,
         };
     }
     changes.activeGameId = null;
@@ -200,6 +226,7 @@ async function finishGame(session, pot, game, rounds, now) {
                 payout,
                 bonusWon,
                 newBet: changes.currentBet,
+                listed,
                 finishedAt: now,
             },
         },
@@ -278,6 +305,7 @@ function gameView(game) {
         payout: game.payout,
         bonusWon: game.bonusWon,
         newBet: game.newBet,
+        listed: listedBy(game),
         roundDeadline: game.roundDeadline,
     };
 }
@@ -448,6 +476,7 @@ async function recentPlays() {
             payout: game.payout,
             bonusWon: game.bonusWon,
             newBet: game.newBet,
+            listed: listedBy(game),
         })),
         ...resets.map((reset) => ({
             type: "reset",
@@ -530,6 +559,7 @@ module.exports = {
     startGame,
     playRound,
     potStatus,
+    feedBonusPot,
     forgetDoublePlayer,
     doubleGamesOf,
 };

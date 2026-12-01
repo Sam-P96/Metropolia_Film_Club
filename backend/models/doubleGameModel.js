@@ -19,6 +19,9 @@ const roundSchema = new Schema(
 // taken when it starts. `outcome` once it's finished: "win" (paid `payout`,
 // plus `bonusWon` if the bonus pot came with it), "ban" (the Ban List) or
 // "wait" (the Waiting List). `newBet` is the pot's bet straight after.
+// `listed`: whether a "ban" or "wait" put them on that list, which only
+// happens once the bonus pot's in play (null on games from before then,
+// when it always did).
 const doubleGameSchema = new Schema(
     {
         userId: {type: Schema.Types.ObjectId, ref: "User", required: true},
@@ -31,6 +34,7 @@ const doubleGameSchema = new Schema(
         payout: {type: Number, default: 0},
         bonusWon: {type: Number, default: 0},
         newBet: {type: Number, default: null},
+        listed: {type: Boolean, default: null},
         // When the throw for the round being played is due.
         roundDeadline: {type: Date, required: true},
         finishedAt: {type: Date, default: null},

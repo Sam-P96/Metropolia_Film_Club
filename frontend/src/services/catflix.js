@@ -56,3 +56,16 @@ export function getCatflixPet(userId) {
   petCache.set(userId, { at: Date.now(), promise })
   return promise
 }
+
+// The All Spell Cards page (pages/AllCats.jsx): { popularity: { formId:
+// { favourites, worn } }, favourites (yours), cards (yours: formId -> how
+// many), wearing (your pet's skin, or null) }.
+export function getCatflixCollection() {
+  return api('/catflix/cards/all')
+}
+
+// Favourites spell card `formId` for you (`on`), or takes it back: the same
+// answer as getCatflixCollection.
+export function favouriteCatflixCard(formId, on) {
+  return api('/catflix/cards/favourite', { method: 'POST', body: { formId, on } })
+}

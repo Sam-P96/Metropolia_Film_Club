@@ -95,8 +95,9 @@ async function settleMatch(matchId) {
     ).lean();
     if (!match) return;
 
-    // Clanker won: the stake was spent when the game started, and a share
-    // of it goes to the scratch jackpots (config/jackpotFeed.js). Claiming
+    // Clanker won: the stake was spent when the game started, and half of
+    // it goes to the scratch jackpots, half to Double or Nothing's bonus pot
+    // (config/jackpotFeed.js). Claiming
     // the game above makes sure that only ever happens once.
     const winner = match.players[match.winner];
     if (!winner?.user) {

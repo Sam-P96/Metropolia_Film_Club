@@ -2140,7 +2140,7 @@ $('raceShuffle').onclick=()=>{if(RC.phase==='running'||RC.phase==='countdown')re
 
 /* ===================================================================
    RUN — side-scrolling 3-lane runner through a ruined city.
-   Square 216×216 pixel canvas, scaled up crisply. 1 map pixel = 1 art pixel.
+   281×216 pixel canvas (30% wider than it is tall), scaled up crisply. 1 map pixel = 1 art pixel.
    Keys: ↑/W lane up, ↓/S lane down, Space jump.  Touch: tap a lane to move, double-tap to jump.
    =================================================================== */
 // The run itself (speeds, obstacles, hits, everything that decides how far and how fast you get) is in
@@ -2156,10 +2156,10 @@ function runLayers(){
   const mk=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return [c,c.getContext('2d')];};
   const rnd=seeded(41);const R=a=>a[Math.floor(rnd()*a.length)];
   // sky (static)
-  const [sky,gs]=mk(RUN.S,RUN.S);const bands=['#2e2233','#43293a','#5e333c','#7d433d','#a0583c','#c47443','#d99355'];
-  bands.forEach((c,i)=>{gs.fillStyle=c;gs.fillRect(0,i*16,RUN.S,16);});
-  for(let i=1;i<bands.length;i++)for(let x=0;x<RUN.S;x++)if(x%2===0){gs.fillStyle=bands[i-1];gs.fillRect(x,i*16,1,1);gs.fillStyle=bands[i];gs.fillRect(x+1,i*16-1,1,1);}
-  gs.fillStyle=bands[6];gs.fillRect(0,112,RUN.S,40);
+  const [sky,gs]=mk(RUN.W,RUN.S);const bands=['#2e2233','#43293a','#5e333c','#7d433d','#a0583c','#c47443','#d99355'];
+  bands.forEach((c,i)=>{gs.fillStyle=c;gs.fillRect(0,i*16,RUN.W,16);});
+  for(let i=1;i<bands.length;i++)for(let x=0;x<RUN.W;x++)if(x%2===0){gs.fillStyle=bands[i-1];gs.fillRect(x,i*16,1,1);gs.fillStyle=bands[i];gs.fillRect(x+1,i*16-1,1,1);}
+  gs.fillStyle=bands[6];gs.fillRect(0,112,RUN.W,40);
   for(let y=-9;y<=9;y++)for(let x=-9;x<=9;x++)if(x*x+y*y<=81){gs.fillStyle=y>3?'#d99355':(x*x+y*y<40?'#ffe2a8':'#f4c27a');gs.fillRect(150+x,62+y,1,1);}  // hazy sun behind smog
   for(let k=0;k<5;k++){gs.fillStyle='rgba(60,35,40,.35)';gs.fillRect(120+k*9,56+k*3,40,2);}
   // far ruined skyline
@@ -2199,9 +2199,9 @@ function runLayers(){
   gr.fillStyle='#6b6266';gr.fillRect(0,69,256,2);gr.fillStyle='#2a2427';gr.fillRect(0,71,256,9);
   for(let x=0;x<256;x+=5+Math.floor(rnd()*7)){gr.fillStyle=R(['#5a5254','#6b6266','#4a4245']);gr.fillRect(x,71+Math.floor(rnd()*5),2+Math.floor(rnd()*3),2);}
   // stormy night versions: a dark sky, darkened buildings, and the windows (and street lamps) lit up like a skyline
-  const [skyN,gsn]=mk(RUN.S,RUN.S);const nb=['#0c0b18','#11101f','#161426','#1b182c','#211c31','#272036','#2c233a'];
-  nb.forEach((c,i)=>{gsn.fillStyle=c;gsn.fillRect(0,i*16,RUN.S,16);});gsn.fillStyle=nb[6];gsn.fillRect(0,112,RUN.S,40);
-  const rc=seeded(7);for(let k=0;k<9;k++){const cx=Math.floor(rc()*RUN.S),cy=6+Math.floor(rc()*60),w=24+Math.floor(rc()*40);
+  const [skyN,gsn]=mk(RUN.W,RUN.S);const nb=['#0c0b18','#11101f','#161426','#1b182c','#211c31','#272036','#2c233a'];
+  nb.forEach((c,i)=>{gsn.fillStyle=c;gsn.fillRect(0,i*16,RUN.W,16);});gsn.fillStyle=nb[6];gsn.fillRect(0,112,RUN.W,40);
+  const rc=seeded(7);for(let k=0;k<9;k++){const cx=Math.floor(rc()*RUN.W),cy=6+Math.floor(rc()*60),w=24+Math.floor(rc()*40);
     for(let j=0;j<5;j++){gsn.fillStyle=j<2?'#2a2840':'#1f1d33';gsn.fillRect(cx-w/2+j*3,cy+j,w-j*6,1);}}                 // heavy cloud banks
   const dark=(c,col)=>{const [o,go]=mk(c.width,c.height);go.drawImage(c,0,0);go.globalCompositeOperation='multiply';go.fillStyle=col;go.fillRect(0,0,c.width,c.height);
     go.globalCompositeOperation='destination-in';go.drawImage(c,0,0);return o;};
@@ -2270,7 +2270,7 @@ function runEvent(ev,now){
   else if(ev.type==='banner')RN.banner={t:now,txt:ev.text};
   else if(ev.type==='hit')RN.flash=now;
   else if(ev.type==='strike'){RN.boltFlash=now;RN.banner={t:now,txt:ev.text};
-    const hits=ev.hits.length?ev.hits:[{x:RN.dist+RUN.S*(.45+Math.random()*.45),y:RUN.laneY[Math.floor(Math.random()*3)]-2}];   // the first strike with no pets about hits the road
+    const hits=ev.hits.length?ev.hits:[{x:RN.dist+RUN.W*(.45+Math.random()*.45),y:RUN.laneY[Math.floor(Math.random()*3)]-2}];   // the first strike with no pets about hits the road
     for(const h of hits)RN.bolts.push({x:h.x,y:h.y,seed:Math.random()*1e4,t:now});}
 }
 function runUpdate(dt,now){
@@ -2301,11 +2301,11 @@ function runStopHere(){if(RN.state!=='running')return;RN.state='over';RN.over={t
 /* ---------- draw ---------- */
 const RNc={canvas:null,ctx:null,lo:null,lctx:null,k:1};
 RNc.canvas=$('runCanvas');RNc.ctx=RNc.canvas.getContext('2d');
-RNc.lo=document.createElement('canvas');RNc.lo.width=RUN.S;RNc.lo.height=RUN.S;RNc.lctx=RNc.lo.getContext('2d');
-function runSize(){const w=$('runWrap').clientWidth;if(!w)return;const dpr=Math.min(2,devicePixelRatio||1);const k=Math.max(1,Math.round(w*dpr/RUN.S));
-  if(RNc.canvas.width!==RUN.S*k){RNc.canvas.width=RUN.S*k;RNc.canvas.height=RUN.S*k;}RNc.k=k;}
+RNc.lo=document.createElement('canvas');RNc.lo.width=RUN.W;RNc.lo.height=RUN.S;RNc.lctx=RNc.lo.getContext('2d');
+function runSize(){const w=$('runWrap').clientWidth;if(!w)return;const dpr=Math.min(2,devicePixelRatio||1);const k=Math.max(1,Math.round(w*dpr/RUN.W));
+  if(RNc.canvas.width!==RUN.W*k){RNc.canvas.width=RUN.W*k;RNc.canvas.height=RUN.S*k;}RNc.k=k;}
 new ResizeObserver(runSize).observe($('runWrap'));
-function tileX(g,img,off,y){const w=img.width;let x=-(((off%w)+w)%w);for(;x<RUN.S;x+=w)g.drawImage(img,Math.round(x),y);}
+function tileX(g,img,off,y){const w=img.width;let x=-(((off%w)+w)%w);for(;x<RUN.W;x+=w)g.drawImage(img,Math.round(x),y);}
 function runDraw(now){
   if(!RN.layers){RN.layers=runLayers();RN.sprites=runSprites();}
   const L=RN.layers,g=RNc.lctx,d=RN.dist;g.imageSmoothingEnabled=false;
@@ -2313,12 +2313,12 @@ function runDraw(now){
   g.drawImage(L.sky,0,0);if(I>0){g.globalAlpha=I;g.drawImage(L.skyN,0,0);g.globalAlpha=1;}
   tileX(g,L.far,d*.12,12);if(I>0){g.globalAlpha=I;tileX(g,L.farN,d*.12,12);tileX(g,L.farL,d*.12,12);g.globalAlpha=1;}
   // drifting smoke columns
-  if(RN.smoke.length<7)RN.smoke.push({x:Math.random()*RUN.S*1.5,y:110,r:2+Math.random()*3,t:now});
-  for(const s of RN.smoke){const age=(now-s.t)/1000;s.y=110-age*9;const sx=((s.x-d*.12)%(RUN.S*1.5)+RUN.S*1.5)%(RUN.S*1.5)-20;
-    g.fillStyle=`rgba(40,30,35,${Math.max(0,.5-age*.06)})`;const r=Math.round(s.r+age*1.5);g.fillRect(Math.round(sx-r+Math.sin(age)*3),Math.round(s.y),r*2,r*2);if(s.y<10)Object.assign(s,{y:110,t:now,x:Math.random()*RUN.S*1.5});}
+  if(RN.smoke.length<7)RN.smoke.push({x:Math.random()*RUN.W*1.5,y:110,r:2+Math.random()*3,t:now});
+  for(const s of RN.smoke){const age=(now-s.t)/1000;s.y=110-age*9;const sx=((s.x-d*.12)%(RUN.W*1.5)+RUN.W*1.5)%(RUN.W*1.5)-20;
+    g.fillStyle=`rgba(40,30,35,${Math.max(0,.5-age*.06)})`;const r=Math.round(s.r+age*1.5);g.fillRect(Math.round(sx-r+Math.sin(age)*3),Math.round(s.y),r*2,r*2);if(s.y<10)Object.assign(s,{y:110,t:now,x:Math.random()*RUN.W*1.5});}
   tileX(g,L.mid,d*.35,0);if(I>0){g.globalAlpha=I;tileX(g,L.midN,d*.35,0);tileX(g,L.midL,d*.35,0);g.globalAlpha=1;}
   tileX(g,L.near,d*.7,104);if(I>0){g.globalAlpha=I;tileX(g,L.nearN,d*.7,104);tileX(g,L.nearL,d*.7,104);g.globalAlpha=1;}
-  tileX(g,L.road,d,136);if(I>0){g.fillStyle=`rgba(14,12,34,${.38*I})`;g.fillRect(0,136,RUN.S,RUN.S-136);}
+  tileX(g,L.road,d,136);if(I>0){g.fillStyle=`rgba(14,12,34,${.38*I})`;g.fillRect(0,136,RUN.W,RUN.S-136);}
   // holes are part of the ground, so they go under everything else
   const sx=o=>Math.round(o.x-d);
   for(const o of RN.obs)if(o.kind==='hole'){const y=RUN.laneY[o.lane]-10,x=sx(o);
@@ -2349,39 +2349,39 @@ function runDraw(now){
   for(const p of RN.fx){const t=now-p.t;g.globalAlpha=1-t/p.life;g.fillStyle=p.c;g.fillRect(Math.round(p.x-d+p.vx*t),Math.round(p.y+p.vy*t+.00004*t*t),1+(t<150?1:0),1+(t<150?1:0));}
   g.globalAlpha=1;
   // hearts (health) in the corner, and pet-food bags collected this run
-  for(let i=0;i<RUN.maxHp;i++)drawHeart(g,RUN.S-36+i*10,15,i<RN.hp,false);
-  if(RN.foodBags){g.drawImage(RN.sprites.food,RUN.S-17,26);}
-  if(RN.flash&&now-RN.flash<180){g.fillStyle=`rgba(255,40,60,${.28*(1-(now-RN.flash)/180)})`;g.fillRect(0,0,RUN.S,RUN.S);}
+  for(let i=0;i<RUN.maxHp;i++)drawHeart(g,RUN.W-36+i*10,15,i<RN.hp,false);
+  if(RN.foodBags){g.drawImage(RN.sprites.food,RUN.W-17,26);}
+  if(RN.flash&&now-RN.flash<180){g.fillStyle=`rgba(255,40,60,${.28*(1-(now-RN.flash)/180)})`;g.fillRect(0,0,RUN.W,RUN.S);}
   // speed lines when fast
-  if(RN.state==='running'&&RN.mult>1.3){g.fillStyle='rgba(255,240,220,.25)';for(let k=0;k<Math.min(40,Math.floor((RN.mult-1)*6));k++){const y=(k*37+Math.floor(now/40)*13)%80+120;g.fillRect((RUN.S-(now/2+k*61)%RUN.S),y,10,1);}}
-  const G=RNc.ctx,k=RNc.k;G.imageSmoothingEnabled=false;G.drawImage(RNc.lo,0,0,RUN.S*k,RUN.S*k);
+  if(RN.state==='running'&&RN.mult>1.3){g.fillStyle='rgba(255,240,220,.25)';for(let k=0;k<Math.min(40,Math.floor((RN.mult-1)*6));k++){const y=(k*37+Math.floor(now/40)*13)%80+120;g.fillRect((RUN.W-(now/2+k*61)%RUN.W),y,10,1);}}
+  const G=RNc.ctx,k=RNc.k;G.imageSmoothingEnabled=false;G.drawImage(RNc.lo,0,0,RUN.W*k,RUN.S*k);
   // HUD (crisp pixel font at full resolution)
   const txt=(t,x,y,size,col,align='left',shadow=true)=>{G.font=`700 ${size*k}px 'Pixelify Sans', monospace`;G.textAlign=align;G.textBaseline='middle';
     if(shadow){G.fillStyle='rgba(15,8,12,.8)';G.fillText(t,(x+.7)*k,(y+.7)*k);}G.fillStyle=col;G.fillText(t,x*k,y*k);};
   const m=Math.floor(RN.dist/RUN.pxPerM);
   txt(m+' m',6,9,8,'#ffe9b8');txt('BEST '+RN.best+' m',6,19,5,'#d9c3a0');
-  txt(RE.speedPercent(RN.mult)+'%',RUN.S-6,8,6.5,RN.mult>1?'#ffb35c':'#d9c3a0','right');
-  if(LIVE&&RL.run&&!RL.run.free&&RN.state==='running')txt('WORTH '+ruinWorth(RL.run.bet,RE.speedPercent(RN.mult)).toLocaleString('en-US'),RUN.S-6,17,5,'#ffe9b8','right');
+  txt(RE.speedPercent(RN.mult)+'%',RUN.W-6,8,6.5,RN.mult>1?'#ffb35c':'#d9c3a0','right');
+  if(LIVE&&RL.run&&!RL.run.free&&RN.state==='running')txt('WORTH '+ruinWorth(RL.run.bet,RE.speedPercent(RN.mult)).toLocaleString('en-US'),RUN.W-6,17,5,'#ffe9b8','right');
   if(RN.storm&&RN.state==='running'){const left=Math.max(0,Math.ceil((RUN.stormMs-(RN.now-RN.storm.t0))/1000));txt('⚡ '+left+'s',6,29,6,'#ffe14a');}
-  if(RN.foodBags)txt((RN.foodBags>1?'×'+RN.foodBags+'  ':'')+Math.round(RE.enemyOdds(RN)*100)+'% pets',RUN.S-20,32.5,5,'#f4e0c0','right');
-  if(RN.banner){const a=(now-RN.banner.t)/1400;txt(RN.banner.txt,RUN.S/2,60-a*6,14,`rgba(255,207,63,${1-a*a})`,'center');}
-  if(RN.state==='ready'&&!LIVE){G.fillStyle='rgba(15,8,12,.45)';G.fillRect(0,0,RUN.S*k,RUN.S*k);
-    txt('RUIN RUN',RUN.S/2,64,20,'#ffcf3f','center');txt('↑ ↓  change lane   ·   SPACE  jump',RUN.S/2,88,5.5,'#f4e9d8','center');
-    txt(RN.ctl==='swipe'?'touch: swipe up/down to change lane · tap to jump':'touch: tap a lane · double-tap to jump',RUN.S/2,98,5,'#f4e9d8','center');
-    txt('hold jump to go higher · hit pets = lose a ♥',RUN.S/2,106,5,'#f4e9d8','center');
-    txt('pet food = more enemy pets · ⚡ = 30 s storm that zaps pets',RUN.S/2,113,5,'#ffe14a','center');
-    txt('TAP or PRESS SPACE to start',RUN.S/2,122,7,'#ffe9b8','center');}
-  if(RN.state==='over'&&now-RN.overAt>500&&!LIVE){G.fillStyle='rgba(15,8,12,.5)';G.fillRect(0,0,RUN.S*k,RUN.S*k);
+  if(RN.foodBags)txt((RN.foodBags>1?'×'+RN.foodBags+'  ':'')+Math.round(RE.enemyOdds(RN)*100)+'% pets',RUN.W-20,32.5,5,'#f4e0c0','right');
+  if(RN.banner){const a=(now-RN.banner.t)/1400;txt(RN.banner.txt,RUN.W/2,60-a*6,14,`rgba(255,207,63,${1-a*a})`,'center');}
+  if(RN.state==='ready'&&!LIVE){G.fillStyle='rgba(15,8,12,.45)';G.fillRect(0,0,RUN.W*k,RUN.S*k);
+    txt('RUIN RUN',RUN.W/2,64,20,'#ffcf3f','center');txt('↑ ↓  change lane   ·   SPACE  jump',RUN.W/2,88,5.5,'#f4e9d8','center');
+    txt(RN.ctl==='swipe'?'touch: swipe up/down to change lane · tap to jump':'touch: tap a lane · double-tap to jump',RUN.W/2,98,5,'#f4e9d8','center');
+    txt('hold jump to go higher · hit pets = lose a ♥',RUN.W/2,106,5,'#f4e9d8','center');
+    txt('pet food = more enemy pets · ⚡ = 30 s storm that zaps pets',RUN.W/2,113,5,'#ffe14a','center');
+    txt('TAP or PRESS SPACE to start',RUN.W/2,122,7,'#ffe9b8','center');}
+  if(RN.state==='over'&&now-RN.overAt>500&&!LIVE){G.fillStyle='rgba(15,8,12,.5)';G.fillRect(0,0,RUN.W*k,RUN.S*k);
     const why={crash:'CRASHED!',trip:'TRIPPED!',fell:'FELL IN!',brawl:'KNOCKED OUT!',stopped:'STOPPED'}[RN.over.why];
-    txt(why,RUN.S/2,58,18,'#ff7a5c','center');txt(m+' m',RUN.S/2,82,14,'#ffe9b8','center');
-    txt(RN.newBest?'NEW BEST!':'BEST '+RN.best+' m',RUN.S/2,100,7,RN.newBest?'#ffcf3f':'#d9c3a0','center');
-    txt('TAP or PRESS SPACE to run again',RUN.S/2,122,6,'#f4e9d8','center');}
+    txt(why,RUN.W/2,58,18,'#ff7a5c','center');txt(m+' m',RUN.W/2,82,14,'#ffe9b8','center');
+    txt(RN.newBest?'NEW BEST!':'BEST '+RN.best+' m',RUN.W/2,100,7,RN.newBest?'#ffcf3f':'#d9c3a0','center');
+    txt('TAP or PRESS SPACE to run again',RUN.W/2,122,6,'#f4e9d8','center');}
 }
 function stormLevel(now){const S=RN.storm;if(!S)return 0;const t=now-S.t0;
   return t<RUN.stormStrikeAt?(t/RUN.stormStrikeAt)**.7:t>RUN.stormMs-700?Math.max(0,(RUN.stormMs-t)/700):1;}
 function runDrawBolts(g,now){
   const d=RN.dist;RN.bolts=RN.bolts.filter(b=>now-b.t<500);if(!RN.boltFlash)return;const ft=now-RN.boltFlash;
-  if(ft<260){const a=ft<60?.85:ft<120?.2:ft<170?.6:.6*(1-(ft-170)/90);g.fillStyle=`rgba(235,240,255,${Math.max(0,a)})`;g.fillRect(0,0,RUN.S,RUN.S);}   // double flash
+  if(ft<260){const a=ft<60?.85:ft<120?.2:ft<170?.6:.6*(1-(ft-170)/90);g.fillStyle=`rgba(235,240,255,${Math.max(0,a)})`;g.fillRect(0,0,RUN.W,RUN.S);}   // double flash
   for(const b of RN.bolts){const t=now-b.t;if(t>420)continue;const on=t<90||(t>140&&t<260)||(t>320&&t<380);if(!on)continue;
     const r=seeded(Math.floor(b.seed)+Math.floor(t/45));let x=Math.round(b.x-d)+Math.round((r()-.5)*30),y=0;const tx=Math.round(b.x-d),ty=b.y;
     const pts=[[x,0]];while(y<ty){y=Math.min(ty,y+6+Math.floor(r()*10));x+=Math.round((tx-x)*.35+(r()-.5)*10);if(y>=ty)x=tx;pts.push([x,y]);}
@@ -2420,7 +2420,7 @@ function runDrawPet(g,now,jy){
   if(A.hover)dy-=Math.round(HOVER_AMP*(.6+(Math.sin(r.clock/HOVER_MS*Math.PI*2)+1)/2));
   if(A.shake)dx+=Math.round(Math.sin(r.clock/SHAKE_MS*Math.PI*2)*A.shakeAmt);
   if(A.ushake)dy+=Math.round(Math.sin(r.clock/USHAKE_MS*Math.PI*2)*A.ushakeAmt);
-  if(RN.state==='over'&&RN.over.fall){dy+=Math.round(RN.over.dy);g.save();g.beginPath();g.rect(0,0,RUN.S,fy+2);g.clip();}   // sink into the hole
+  if(RN.state==='over'&&RN.over.fall){dy+=Math.round(RN.over.dy);g.save();g.beginPath();g.rect(0,0,RUN.W,fy+2);g.clip();}   // sink into the hole
   const shw=Math.max(4,Math.round(cr.w*.5*(1-Math.min(1,jy/34)*.45)));g.fillStyle='rgba(0,0,0,.35)';g.fillRect(RUN.px-Math.round(shw/2),Math.round(fy),shw,2);
   const koFlicker=RN.ko&&RN.state==='running'&&Math.floor(now/90)%2===1;   // knocked out: your pet flickers
   g.save();if(koFlicker)g.globalAlpha=.3;if(r.artFaces()!==1){g.translate(RUN.px*2,0);g.scale(-1,1);}g.drawImage(f,cr.x,cr.y,cr.w,cr.h,dx,dy,cr.w,cr.h);g.restore();
@@ -2518,6 +2518,9 @@ const fmt=n=>Number(n||0).toLocaleString('en-US');
 const ruinWorth=(bet,speed)=>Math.floor(bet*((RL.status&&RL.status.rules.backPerPercent)||2)*Math.max(0,speed-100)/100);   // shared/catflix/rules.js ruinPayout
 // The site's wallet in the nav bar catches up.
 function liveWallet(){if(window.parent!==window)window.parent.postMessage({catflix:'wallet'},location.origin);}
+// In the game: the shop's Show All Skins opens the site's All Spell Cards page (frontend/src/pages/AllCats.jsx).
+if(LIVE){const b=$('allSkinsBtn');b.hidden=false;
+  b.onclick=()=>{if(window.parent!==window)window.parent.postMessage({catflix:'navigate',to:'/AllCats'},location.origin);else location.href='/AllCats';};}
 const runFree=()=>!!RL.status&&RL.status.cashOutsLeft<=0;
 function runLiveTake(d){if(!d)return;if(d.status)RL.status=d.status;if(d.points!==undefined)LV.points=d.points;runLiveRender();}
 async function runLiveLoad(){try{RL.loadError='';runLiveTake(await cfx('/run'));}catch(e){RL.loadError=e.message;runLiveRender();}}
@@ -2643,7 +2646,7 @@ function raceLiveTake(d){if(!d)return;
   else if((mine&&mine.status==='open')||!KR.playing)raceLiveLineup();
   raceLiveRender();}
 async function raceLiveLoad(){try{raceLiveTake(await cfx('/race'));}catch(e){toast(e.message);}}
-// Every 3 s while the tab's open and no race is playing: friends' races come and go, and an open race fills up.
+// Every 3 s while the tab's open and no race is playing: open races come and go, and an open race fills up.
 function raceLivePoll(){clearTimeout(KR.timer);if(!LIVE||$('race').hidden)return;
   KR.timer=setTimeout(async()=>{if(!$('race').hidden&&RC.phase!=='countdown'&&RC.phase!=='running')await raceLiveLoad();raceLivePoll();},3000);}
 async function raceLiveAct(path,body,{wallet=true}={}){if(KR.busy)return;KR.busy=true;
@@ -2657,15 +2660,15 @@ function raceLiveRender(){
     html+=`<p class="big">${host?'Your race':`${esc(hostName(mine))}’s race`} at the <b>${esc(trackName(mine.map))}</b>: ${mine.entries.length} of ${R.racers} cats in, house cats fill the rest.</p>
       <ul>${mine.entries.map(e=>`<li><span>${esc(e.name)} <em>${esc(e.username)}</em></span><b>${fmt(e.bet)} PP</b></li>`).join('')}</ul>
       <div class="row">${host?'<button class="btn acc" id="raceGo">🏁 Start now</button><button class="btn danger" id="raceLeave">Call it off (bets back)</button>':'<button class="btn" id="raceLeave">Leave (bet back)</button>'}</div>
-      <p class="note">${host?'Your friends (members you follow who follow you back) can join from their Kitty Race tab. ':''}It starts by itself in ${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}.</p>`;}
+      <p class="note">${host?'Every member has been invited: they can join from their notifications or their Kitty Race tab. ':''}It starts by itself in ${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}.</p>`;}
   else if(mine&&mine.status==='started'&&racing){const e=myEntry(mine);html+=`<p class="big">They’re off! Your cat <b>${esc(e?e.name:'')}</b> has ${fmt(e?e.bet:0)} PP on it.</p>`;}
   else{
     if(!PR.id)html+='<p class="big">Hatch your egg first (it’s in the Pet tab): your pet does the racing.</p>';
     html+=`<div class="row"><span class="lbl">Bet (PP)</span><div class="seg" id="raceBetSeg">${R.bets.map(b=>`<button data-bet="${b}" aria-pressed="${!KR.custom&&KR.bet===b}">${fmt(b)}</button>`).join('')}<button data-bet="custom" aria-pressed="${KR.custom}">Custom</button></div>
       ${KR.custom?`<input type="number" id="raceCustom" min="1" max="${R.maxBet}" step="1" value="${KR.bet}" aria-label="Your bet, 1 to ${fmt(R.maxBet)} PP">`:''}<span class="note">You have ${fmt(LV.points)} points.</span></div>
-      <div class="row"><button class="btn acc" id="raceSolo">🏁 Race now, against house cats</button><button class="btn" id="raceOpen">👥 Open a race for friends</button></div>`;
-    html+=d.open.length?`<h3 style="margin:4px 0 0">Friends’ races</h3><ul>${d.open.map(r=>`<li><span>${esc(hostName(r))}’s race <em>${esc(trackName(r.map))} · ${r.entries.length} of ${R.racers} in</em></span><button class="btn acc" data-join="${esc(r.id)}">Join: ${fmt(KR.bet)} PP</button></li>`).join('')}</ul>`
-      :'<p class="note">No friends’ races open right now.</p>';
+      <div class="row"><button class="btn acc" id="raceSolo">🏁 Race now, against house cats</button><button class="btn" id="raceOpen">👥 Open a race for everyone</button></div>`;
+    html+=d.open.length?`<h3 style="margin:4px 0 0">Open races</h3><ul>${d.open.map(r=>`<li><span>${esc(hostName(r))}’s race <em>${esc(trackName(r.map))} · ${r.entries.length} of ${R.racers} in</em></span><button class="btn acc" data-join="${esc(r.id)}">Join: ${fmt(KR.bet)} PP</button></li>`).join('')}</ul>`
+      :'<p class="note">No races open right now.</p>';
     const onNow=d.live||[];
     if(onNow.length)html+=`<h3 style="margin:4px 0 0">Races on now</h3><ul>${onNow.map(r=>`<li><span>${esc(hostName(r))}’s race <em>${esc(trackName(r.map))} · ${r.solo?'against house cats':`${r.entries.length} racing`}</em></span><button class="btn" data-watch="${esc(r.id)}">👀 Watch</button></li>`).join('')}</ul>`;}
   html+=`<p class="note">${R.racers} cats race for about a minute, on a track picked at random, and every cat has the same chance. Bet up to ${fmt(R.maxBet)} PP on yours: if it wins you get ${R.pays[0]} times your bet racing alone, ${R.pays[1]} times with two of you, ${R.pays[2]} with three or four, ${R.pays[R.pays.length-1]} with five or more (your bet back, the rest in P-PP). Most of what’s lost goes to the Box Office Scratch jackpots. After the finish, 1st is happy, 2nd to 5th are angry, 6th to 10th are sad.</p>
@@ -3286,7 +3289,7 @@ function castDrawHi(G,k,now){ // the card itself + the flash (full resolution)
 
 /* ================= Gacha shop: buy booster packs, open them, flip cards to reveal ================= */
 const GACHA={startPP:500000,testPP:100000,
-  packs:{single:{l:'Single Pack',n:1,price:100000},triple:{l:'Triple Pack',n:3,price:200000},blackGold:{l:'Black & Gold Pack',n:7,price:400000}},
+  packs:{single:{l:'Single Pack',n:1,price:75000},triple:{l:'Triple Pack',n:3,price:150000},blackGold:{l:'Black & Gold Pack',n:7,price:300000}},
   odds:[['common',70],['uncommon',20],['rare',7],['epic',2.5],['legendary',0.5]]};   // % per card
 const playerDocs=new Map();
 const ME=()=>{const d=playerDocs.get('me')||{};return {pp:Number.isFinite(d.pp)?d.pp:GACHA.startPP,cards:{...(d.cards||{})},packs:{single:0,triple:0,blackGold:0,...(d.packs||{})},pending:d.pending||null,auras:{...(d.auras||{})},profile:{...(d.profile||{})},egg:d.egg||null,food:Number.isFinite(d.food)?d.food:0,balls:{...(d.balls||{})},cheats:{tnt:0,banana:0,...(d.cheats||{})}};};

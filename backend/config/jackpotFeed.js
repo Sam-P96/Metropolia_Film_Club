@@ -8,8 +8,9 @@ const JACKPOT_FEED = {
     split: { standard: 0.15, premium: 0.35, vip: 0.5 },
 
     // Of a stake (PP and P-PP) lost to Clanker at Kino Farkle, however the
-    // game was lost: beaten, resigned, left or timed out.
-    farkleClanker: 0.75,
+    // game was lost: beaten, resigned, left or timed out. The other half
+    // goes to Double or Nothing's bonus pot (doubleBonus below).
+    farkleClanker: 0.5,
     // Of a stake lost to Clanker at Infinite Gomoku, however the game was
     // lost: five in a row, given up or timed out.
     gomokuClanker: 0.9,
@@ -20,8 +21,14 @@ const JACKPOT_FEED = {
 
     // Of what a Box Office Crash round loses (PP and P-PP): each player's
     // bet, less whatever came back to them (half of it, in a protected
-    // round). Lord Gang Orca's all in too.
-    crash: 0.9,
+    // round). Lord Gang Orca's all in too. The other half goes to Double or
+    // Nothing's bonus pot (doubleBonus below).
+    crash: 0.5,
+
+    // For these, what isn't fed to the jackpots above goes to Double or
+    // Nothing's bonus pot instead (up to its cap: shared/double/config.js),
+    // so all of what was lost goes somewhere: half and half.
+    doubleBonus: ["farkleClanker", "crash"],
 
     // Of what a Forrest Bounce run loses (PP and P-PP): its entry, less what
     // its cash-out paid. All of it for a run thrown away, let go when a new

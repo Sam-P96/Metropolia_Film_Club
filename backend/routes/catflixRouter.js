@@ -14,6 +14,7 @@ const trades = require("../utils/catflix/trades");
 const ruinRun = require("../utils/catflix/ruinRun");
 const kittyRace = require("../utils/catflix/kittyRace");
 const coins = require("../utils/catflix/coins");
+const collection = require("../utils/catflix/collection");
 const { WalletError } = require("../utils/wallet");
 const { CATFLIX } = require("../../shared/catflix/rules.js");
 
@@ -52,6 +53,8 @@ const { CATFLIX } = require("../../shared/catflix/rules.js");
 //   POST /toy/knock  { petId, ball }   a pet in the room knocked your ball
 //                               about: +5 happiness for it, a knock off the
 //                               ball (utils/catflix/toys.js): { pet, player, left }
+//   GET  /cards/all             the All Spell Cards page: { popularity, favourites, cards, wearing }
+//   POST /cards/favourite { formId, on }   favourite a spell card, or not: the same
 //   POST /packs/open { kind }
 //   POST /deck/forge { ids }    POST /deck/legendary { formId }
 //   POST /deck/cast  { formId }
@@ -187,6 +190,8 @@ router.post(
     })
 );
 router.post("/packs/open", handle((req) => shop.openPack(req.user._id, req.body?.kind)));
+router.get("/cards/all", handle((req) => collection.collectionFor(req.user._id)));
+router.post("/cards/favourite", handle((req) => collection.setFavourite(req.user._id, req.body?.formId, req.body?.on !== false)));
 router.post("/deck/forge", handle((req) => shop.forgeCards(req.user._id, req.body?.ids)));
 router.post("/deck/legendary", handle(async (req) => ({ player: await shop.takeLegendary(req.user._id, String(req.body?.formId ?? "")) })));
 

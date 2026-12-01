@@ -1004,4 +1004,35 @@ describe("the scratch routes", { skip: !uri ? "set MONGO_TEST_URI to run these" 
         const pools = await Jackpot.find().lean();
         assert.ok(pools.every((p) => p.recent.every((win) => String(win.user) !== String(user._id))));
     });
+
+    test("past 50 cards a day (all tickets together), the Golden Ticket's chance halves for every 50 more; never in a Golden Rush", async () => {
+        const { ordinaryGoldenOneIn, goldenOdds } = require("../utils/scratch");
+        const { helsinkiDay } = require("../games/happyHours");
+        const user = await member(0);
+        // 08:00 in Helsinki: before any Golden Rush window (10:00 at the earliest).
+        const morning = new Date("2026-07-01T05:00:00Z");
+        assert.equal(goldenOdds(morning).rush, false);
+        const bought = (n, ticketType = "standard") =>
+            ScratchCard.insertMany(
+                Array.from({ length: n }, () => ({ user: user._id, ticketType, layout: layoutWith({}), salt: "s", hash: crypto.randomUUID(), price: 10, status: "complete", boughtDay: helsinkiDay(morning) }))
+            );
+
+        assert.equal(await ordinaryGoldenOneIn(user._id, morning), 200);
+        await bought(30);
+        await bought(19, "premium");
+        assert.equal(await ordinaryGoldenOneIn(user._id, morning), 200, "49 bought: the 50th is as good as the first");
+        await bought(1, "vip");
+        assert.equal(await ordinaryGoldenOneIn(user._id, morning), 400, "the 51st: half the chance");
+        await bought(50);
+        assert.equal(await ordinaryGoldenOneIn(user._id, morning), 800, "the 101st: half again");
+
+        // The same day, in a Golden Rush window: nobody's made worse.
+        let rush = null;
+        for (let minute = 0; minute < 24 * 60 && !rush; minute++) {
+            const at = new Date(morning.getTime() + minute * 60000);
+            if (helsinkiDay(at) === helsinkiDay(morning) && goldenOdds(at).rush) rush = at;
+        }
+        assert.ok(rush, "a Golden Rush window that day");
+        assert.equal(await ordinaryGoldenOneIn(user._id, rush), 200);
+    });
 });

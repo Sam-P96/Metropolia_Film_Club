@@ -88,7 +88,7 @@ export default function DoubleNotice({ item }) {
     )
   }
 
-  const list = game.outcome === 'ban' ? 'landed on the Ban List' : 'joined the Waiting List'
+  const list = game.listed === false ? 'lost the bet' : game.outcome === 'ban' ? 'landed on the Ban List' : 'joined the Waiting List'
   return (
     <article className={`${GLASS} p-5 sm:p-6`}>
       <Heading at={item.at}>Double or Nothing</Heading>

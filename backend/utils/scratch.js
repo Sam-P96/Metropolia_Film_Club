@@ -206,6 +206,18 @@ function goldenOdds(now = new Date()) {
     return { oneIn, rush: oneIn < SCRATCH.goldenTicketOneIn };
 }
 
+// The ordinary odds (not the rush's) for `userId`'s next card at `now`:
+// goldenTicketOneIn, made worse by SCRATCH.bulkGolden for every `every`
+// cards of any ticket they've already bought today. In a Golden Rush window
+// nobody's made worse. Capped where crypto.randomInt still takes it.
+async function ordinaryGoldenOneIn(userId, now = new Date()) {
+    if (goldenOdds(now).rush) return SCRATCH.goldenTicketOneIn;
+    const { every, factor } = SCRATCH.bulkGolden;
+    const bought = await ScratchCard.countDocuments({ user: userId, boughtDay: helsinkiDay(now) });
+    const steps = Math.floor(bought / every);
+    return Math.min(SCRATCH.goldenTicketOneIn * factor ** steps, 2 ** 47);
+}
+
 // A random member to tell, never the richest one (the top of the PP
 // Leaderboard), or null if there's nobody else.
 async function memberToTell() {
@@ -391,7 +403,7 @@ async function buyCard(userId, type = DEFAULT_TICKET_TYPE, now = new Date()) {
     // Only one card can be going at once (activeFor), so counting first
     // can't let two boosted cards through past the count.
     const { doublePrizes, rush } = await boostsFor(userId, type, now);
-    const odds = { oneIn: rush ? goldenOdds(now).oneIn : SCRATCH.goldenTicketOneIn, rush };
+    const odds = { oneIn: rush ? goldenOdds(now).oneIn : await ordinaryGoldenOneIn(userId, now), rush };
     const layout = newLayout(undefined, { goldenOneIn: odds.oneIn });
     const { salt, hash } = sealLayout(layout);
 
@@ -656,6 +668,7 @@ module.exports = {
     feedJackpots,
     claimJackpot,
     goldenOdds,
+    ordinaryGoldenOneIn,
     goldenRushNotice,
     weekendLimits,
     cardView,

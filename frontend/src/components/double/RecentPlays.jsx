@@ -20,7 +20,7 @@ function gameLine(play) {
       </>
     )
   }
-  const list = play.outcome === 'ban' ? 'landed on the Ban List' : 'joined the Waiting List'
+  const list = play.listed === false ? 'lost the bet' : play.outcome === 'ban' ? 'landed on the Ban List' : 'joined the Waiting List'
   return `${went}${late} and ${list}. Pot is now ${formatPoints(play.newBet)}.`
 }
 

@@ -18,6 +18,9 @@ const catflixPlayerSchema = new Schema(
         },
         // Registered form id -> how many cards of it.
         cards: { type: Map, of: Number, default: () => new Map() },
+        // The spell cards (registered form ids) they've favourited on the
+        // All Spell Cards page (utils/catflix/collection.js).
+        favourites: { type: [String], default: [] },
         // Three Legendaries forged: the Legendaries offered, waiting for them
         // to choose one (utils/catflix/shop.js forgeCards, takeLegendary).
         pending: {
