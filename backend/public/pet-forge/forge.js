@@ -306,7 +306,7 @@ function liveApply(d){
     if(d.pet){petDocs.set(String(d.pet._id),toPetDoc(d.pet));PR.id=String(d.pet._id);}else PR.id=null;}
   if(d.pet){LV.egg=null;try{localStorage.removeItem('catflix.egg');}catch(_){}}   // hatched: no egg any more
   const pl=LV.player||{};
-  playerDocs.set('me',{pp:LV.points,cards:{...(pl.cards||{})},packs:{single:0,triple:0,blackGold:0,rainbow:0,whiteGold:0,...(pl.packs||{})},pending:pl.pending||null,
+  playerDocs.set('me',{pp:LV.points,cards:{...(pl.cards||{})},packs:{single:0,triple:0,blackGold:0,rainbow:0,whiteGold:0,glitch:0,...(pl.packs||{})},pending:pl.pending||null,
     auras:Object.fromEntries((pl.auras||[]).map(k=>[k,true])),profile:{},egg:LV.egg,food:pl.food||0,balls:{...(pl.balls||{})},cheats:{...(pl.cheats||{})}});
   onPetsChange();onPlayerChange();liveSyncPoop();
 }
@@ -389,7 +389,7 @@ async function liveStart(){
     if(!location.hash||location.hash==='#room')roomLive();
     // "Open now" on an awarded pack in the site's Notifications opens this page at #open=<kind>, in a window over them:
     // straight into opening one (the shop's own way), and it tells the page around it when it's done (embedSay).
-    const open=/^#open=(single|triple|blackGold|rainbow|whiteGold)$/.exec(location.hash);
+    const open=/^#open=(single|triple|blackGold|rainbow|whiteGold|glitch)$/.exec(location.hash);
     if(open){if((ME().packs[open[1]]||0)>0)packStage(open[1]);else{toast('No packs like that left to open');embedSay('closed');}}
     // "Visit Pet" on a member's profile opens here with #visit=<their pet's id>: a Play Date in their room
     // (or your own pet's room, when it's yours).
@@ -3289,10 +3289,10 @@ function castDrawHi(G,k,now){ // the card itself + the flash (full resolution)
 
 /* ================= Gacha shop: buy booster packs, open them, flip cards to reveal ================= */
 const GACHA={startPP:500000,testPP:100000,
-  packs:{single:{l:'Single Pack',n:1,price:75000},triple:{l:'Triple Pack',n:3,price:150000},blackGold:{l:'Black & Gold Pack',n:7,price:300000},rainbow:{l:'Rainbow Pack',n:15,price:600000},whiteGold:{l:'White & Gold Pack',n:30,price:1000000}},
-  odds:[['common',70],['uncommon',20],['rare',7],['epic',2.5],['legendary',0.5]]};   // % per card
+  packs:{single:{l:'Single Pack',n:1,price:75000},triple:{l:'Triple Pack',n:3,price:150000},blackGold:{l:'Black & Gold Pack',n:7,price:300000},rainbow:{l:'Rainbow Pack',n:15,price:600000},whiteGold:{l:'White & Gold Pack',n:30,price:1000000},glitch:{l:'Video Glitch Pack',n:100,price:3000000}},
+  odds:[['common',50],['uncommon',20],['rare',15],['epic',10],['legendary',5]]};   // % per card
 const playerDocs=new Map();
-const ME=()=>{const d=playerDocs.get('me')||{};return {pp:Number.isFinite(d.pp)?d.pp:GACHA.startPP,cards:{...(d.cards||{})},packs:{single:0,triple:0,blackGold:0,rainbow:0,whiteGold:0,...(d.packs||{})},pending:d.pending||null,auras:{...(d.auras||{})},profile:{...(d.profile||{})},egg:d.egg||null,food:Number.isFinite(d.food)?d.food:0,balls:{...(d.balls||{})},cheats:{tnt:0,banana:0,...(d.cheats||{})}};};
+const ME=()=>{const d=playerDocs.get('me')||{};return {pp:Number.isFinite(d.pp)?d.pp:GACHA.startPP,cards:{...(d.cards||{})},packs:{single:0,triple:0,blackGold:0,rainbow:0,whiteGold:0,glitch:0,...(d.packs||{})},pending:d.pending||null,auras:{...(d.auras||{})},profile:{...(d.profile||{})},egg:d.egg||null,food:Number.isFinite(d.food)?d.food:0,balls:{...(d.balls||{})},cheats:{tnt:0,banana:0,...(d.cheats||{})}};};
 const fmtPP=n=>Math.round(n).toLocaleString('en-US');
 function savePlayer(p){if(LIVE){LV.egg=p.egg||null;try{localStorage.setItem('catflix.egg',JSON.stringify(LV.egg));}catch(_){}return Promise.resolve();}return writeDoc('player','me',{pp:p.pp,cards:p.cards,packs:p.packs,pending:p.pending||null,auras:p.auras||{},profile:p.profile||{},egg:p.egg||null,food:p.food||0,balls:p.balls||{},cheats:p.cheats||{},updatedAt:Date.now()});}
 function onPlayerChange(){renderShop();renderDeckPanel();renderProfile();renderPetAura();eggSync();renderToyPicker();const fb=$('petTools').querySelector('[data-v=food]');if(fb)fb.textContent=`🍖 Food ×${ME().food}`;}
@@ -3313,31 +3313,76 @@ function rollCard(){
 
 /* ---------- pixel booster pack ---------- */
 const PACK={W:48,H:72};
+// The Video Glitch Pack's colours: the Video glitch username effect's white, cyan and magenta (shared/cosmetics/catalogue.js GLITCH).
+const GLITCH={hi:'#ffffff',lt:'#f2f6ff',md:'#19e6ff',dk:'#ff2fb3'};
 function drawPack(kind){
-  const c=document.createElement('canvas');c.width=PACK.W;c.height=PACK.H;const g=c.getContext('2d'),px=cardPx(g),rnd=seeded(kind==='triple'?31:kind==='blackGold'?53:kind==='rainbow'?71:kind==='whiteGold'?97:17),W=PACK.W,H=PACK.H;
-  // Single: red. Triple: purple. Black & Gold: black foil, the gold all the brighter on it. Rainbow: diagonal rainbow foil. White & Gold: pearl-white foil with a gold shimmer.
-  const pal=kind==='triple'?{a:'#3a1e6e',b:'#5a2fa0',c:'#7a4cd0',d:'#24124a'}:kind==='blackGold'?{a:'#0b0a0c',b:'#17151a',c:'#232027',d:'#000000'}:kind==='rainbow'?{d:'#1a0f2e'}:kind==='whiteGold'?{a:'#d8d2c4',b:'#e9e5da',c:'#f7f4ec',d:'#7a6230'}:{a:'#7a0e20',b:'#a3142a',c:'#cc2a40',d:'#4e0814'};
+  const c=document.createElement('canvas');c.width=PACK.W;c.height=PACK.H;const g=c.getContext('2d'),px=cardPx(g),rnd=seeded(kind==='triple'?31:kind==='blackGold'?53:kind==='rainbow'?71:kind==='whiteGold'?97:kind==='glitch'?113:17),W=PACK.W,H=PACK.H;
+  const glitch=kind==='glitch',M=glitch?GLITCH:GOLD;   // the metal: gold, or the glitch's white, cyan and magenta
+  // Single: red. Triple: purple. Black & Gold: black foil, the gold all the brighter on it. Rainbow: diagonal rainbow foil.
+  // White & Gold: pearl-white foil with a gold shimmer. Video Glitch: a dark screen, scanlines and cyan/magenta streaks.
+  const pal=kind==='triple'?{a:'#3a1e6e',b:'#5a2fa0',c:'#7a4cd0',d:'#24124a'}:kind==='blackGold'?{a:'#0b0a0c',b:'#17151a',c:'#232027',d:'#000000'}:kind==='rainbow'?{d:'#1a0f2e'}:kind==='whiteGold'?{a:'#d8d2c4',b:'#e9e5da',c:'#f7f4ec',d:'#7a6230'}:glitch?{d:'#05060d'}:{a:'#7a0e20',b:'#a3142a',c:'#cc2a40',d:'#4e0814'};
   if(kind==='rainbow'){for(let y=5;y<H-5;y++)for(let x=2;x<W-2;x++){const band=Math.floor(((x+(y-5)*.6)/(W+(H-10)*.6))*7);px(x,y,1,1,`hsl(${band*300/6},78%,${y<14||y>H-14?40:50}%)`);}}
+  else if(glitch){for(let y=5;y<H-5;y++)px(2,y,W-4,1,y%2?'#0c1022':'#151a38');   // scanlines
+    for(let k=0;k<9;k++){const y=7+Math.floor(rnd()*(H-14)),x=3+Math.floor(rnd()*(W-20)),w=4+Math.floor(rnd()*14);px(x,y,w,1,k%2?'rgba(255,47,179,.55)':'rgba(25,230,255,.55)');}}   // streaks
   else for(let y=5;y<H-5;y++){const t=(y-5)/(H-10);px(2,y,W-4,1,t<.15||t>.85?pal.a:t<.3||t>.7?pal.b:pal.c);}
   px(2,5,1,H-10,pal.d);px(W-3,5,1,H-10,pal.d);
-  for(let k=0;k<7;k++){const x0=-10+k*12;for(let y=5;y<H-5;y++){const x=x0+Math.round((y-5)*.45);if(x>=3&&x<W-3)px(x,y,2,1,kind==='whiteGold'?'rgba(214,170,70,.22)':'rgba(255,255,255,.12)');}}   // foil shine (gold on the white foil)
+  for(let k=0;k<7;k++){const x0=-10+k*12;for(let y=5;y<H-5;y++){const x=x0+Math.round((y-5)*.45);if(x>=3&&x<W-3)px(x,y,2,1,kind==='whiteGold'?'rgba(214,170,70,.22)':glitch?'rgba(25,230,255,.07)':'rgba(255,255,255,.12)');}}   // foil shine (gold on the white foil)
   // crimped ends
-  for(const y0 of [0,H-6]){px(2,y0+1,W-4,5,'#c9a04a');px(2,y0+1,W-4,1,'#f0d27a');for(let x=2;x<W-2;x+=2)px(x,y0+(y0?5:0),1,1,'#8a6a1a');for(let x=3;x<W-3;x+=3)px(x,y0+2,1,3,'#a8822e');}
-  // emblem: gold ring with the cat's eye from the card back
-  const cx=24,cy=32;for(let y=-13;y<=13;y++)for(let x=-11;x<=11;x++){const r=(x/11)**2+(y/13)**2;if(r<=1&&r>.75)px(cx+x,cy+y,1,1,r>.9?GOLD.dk:GOLD.lt);}
-  for(let y=-5;y<=5;y++){const w=Math.round(8*Math.cos(y/5.6*Math.PI/2));px(cx-w,cy+y,w*2,1,Math.abs(y)>3?GOLD.md:GOLD.lt);}
+  const crimp=glitch?['#2a2f55','#19e6ff','#ff2fb3','#3a4170']:['#c9a04a','#f0d27a','#8a6a1a','#a8822e'];
+  for(const y0 of [0,H-6]){px(2,y0+1,W-4,5,crimp[0]);px(2,y0+1,W-4,1,crimp[1]);for(let x=2;x<W-2;x+=2)px(x,y0+(y0?5:0),1,1,crimp[2]);for(let x=3;x<W-3;x+=3)px(x,y0+2,1,3,crimp[3]);}
+  // emblem: a ring with the cat's eye from the card back
+  const cx=24,cy=32;for(let y=-13;y<=13;y++)for(let x=-11;x<=11;x++){const r=(x/11)**2+(y/13)**2;if(r<=1&&r>.75)px(cx+x,cy+y,1,1,r>.9?M.dk:M.lt);}
+  for(let y=-5;y<=5;y++){const w=Math.round(8*Math.cos(y/5.6*Math.PI/2));px(cx-w,cy+y,w*2,1,Math.abs(y)>3?M.md:M.lt);}
   for(let y=-4;y<=4;y++)px(cx-(Math.abs(y)>2?0:1),cy+y,Math.abs(y)>2?1:2,1,pal.d);px(cx+3,cy-3,1,1,'#ffffff');
-  star4(px,cx,cy-17,GOLD.lt,'#ffffff');for(const [x,y] of [[8,14],[39,14],[8,50],[39,50]])px(x,y,1,1,GOLD.hi);
+  star4(px,cx,cy-17,M.lt,'#ffffff');for(const [x,y] of [[8,14],[39,14],[8,50],[39,50]])px(x,y,1,1,M.hi);
   // name strip (text is painted crisp on top)
-  px(5,49,W-10,9,GOLD.lt);px(5,49,W-10,1,GOLD.hi);px(5,57,W-10,1,GOLD.dk);
-  for(let k=0;k<30;k++)px(3+Math.floor(rnd()*(W-6)),7+Math.floor(rnd()*(H-14)),1,1,'rgba(255,240,200,.25)');
+  px(5,49,W-10,9,M.lt);px(5,49,W-10,1,M.hi);px(5,57,W-10,1,M.dk);
+  for(let k=0;k<30;k++)px(3+Math.floor(rnd()*(W-6)),7+Math.floor(rnd()*(H-14)),1,1,glitch?(k%2?'rgba(25,230,255,.35)':'rgba(255,47,179,.35)'):'rgba(255,240,200,.25)');
   return c;
 }
 const packArt={};const packCanvas=k=>packArt[k]||(packArt[k]=drawPack(k));
-function paintPack(cv,kind,k=3){cv.width=PACK.W*k;cv.height=PACK.H*k;const g=cv.getContext('2d');g.imageSmoothingEnabled=false;g.drawImage(packCanvas(kind),0,0,cv.width,cv.height);
-  g.textAlign='center';g.textBaseline='middle';g.font=`700 ${5.2*k}px 'Pixelify Sans', monospace`;g.fillStyle='#5a3a0a';g.fillText('SPELL PACK',24*k,53.5*k);
+// A pack's face at `k` times its size, with its words and how many cards.
+function drawPackFace(g,kind,k){g.imageSmoothingEnabled=false;g.drawImage(packCanvas(kind),0,0,PACK.W*k,PACK.H*k);
+  g.textAlign='center';g.textBaseline='middle';g.font=`700 ${5.2*k}px 'Pixelify Sans', monospace`;g.fillStyle=kind==='glitch'?'#0a0d1a':'#5a3a0a';g.fillText('SPELL PACK',24*k,53.5*k);
   const cards=GACHA.packs[kind]?.n||1;
-  if(cards>1){const n='×'+cards,x=cards>9?36.5:38;g.font=`700 ${7*k}px 'Pixelify Sans', monospace`;g.fillStyle='#ffe9a8';g.strokeStyle=kind==='triple'?'#24124a':kind==='rainbow'?'#1a0f2e':kind==='whiteGold'?'#5a3a0a':'#000000';g.lineWidth=k;g.strokeText(n,x*k,12*k);g.fillText(n,x*k,12*k);}}
+  if(cards>1){const n='×'+cards,x=cards>99?35.5:cards>9?36.5:38,size=cards>99?6:7;g.font=`700 ${size*k}px 'Pixelify Sans', monospace`;g.fillStyle=kind==='glitch'?GLITCH.lt:'#ffe9a8';
+    g.strokeStyle=kind==='triple'?'#24124a':kind==='rainbow'?'#1a0f2e':kind==='whiteGold'?'#5a3a0a':kind==='glitch'?'#05060d':'#000000';g.lineWidth=k;g.strokeText(n,x*k,12*k);g.fillText(n,x*k,12*k);}}
+function paintPack(cv,kind,k=3){cv.width=PACK.W*k;cv.height=PACK.H*k;
+  if(kind==='glitch'){cv.dataset.glitch=k;cv.dataset.gseed=Math.floor(Math.random()*2400);glitchFrame(cv,performance.now());startGlitch();return;}
+  delete cv.dataset.glitch;drawPackFace(cv.getContext('2d'),kind,k);}
+
+/* ---------- the Video Glitch Pack, glitching: like the Glitch username effect, the pack in white with cyan and magenta
+   ghosts either side, and every so often torn into slices that jump sideways, flashes of colour, a skew and a noise line ---------- */
+const REDUCED_MOTION=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const glitchLayers=new Map();   // k -> the pack's face, and cyan and magenta copies of it
+function glitchLayersFor(k){
+  const fontsIn=!document.fonts||document.fonts.status==='loaded';if(fontsIn&&glitchLayers.has(k))return glitchLayers.get(k);
+  const make=()=>{const c=document.createElement('canvas');c.width=PACK.W*k;c.height=PACK.H*k;return c;};
+  const clean=make();drawPackFace(clean.getContext('2d'),'glitch',k);
+  const tint=color=>{const c=make(),g=c.getContext('2d');g.drawImage(clean,0,0);g.globalCompositeOperation='source-atop';g.fillStyle=color;g.fillRect(0,0,c.width,c.height);return c;};
+  const L={clean,cyan:tint(GLITCH.md),mag:tint(GLITCH.dk)};if(fontsIn)glitchLayers.set(k,L);return L;}
+// One frame at time `t` (ms). Its glitches come in bursts on a 2.4 s loop, like the username effect's.
+function glitchFrame(cv,t){
+  const k=+cv.dataset.glitch,L=glitchLayersFor(k),g=cv.getContext('2d'),W=cv.width,H=cv.height,p=REDUCED_MOTION?0:((t+(+cv.dataset.gseed||0))%2400)/2400;
+  const burst=(p>.08&&p<.12)||(p>.44&&p<.46)||(p>.70&&p<.72),jolt=(p>.31&&p<.325)||(p>.77&&p<.785);
+  g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,W,H);g.imageSmoothingEnabled=false;g.globalCompositeOperation='source-over';
+  if(jolt)g.setTransform(1,0,-.14,1,.14*H/2+k*(p<.5?1:-1),0);   // a skew and a jolt sideways
+  const spread=burst?2*k:k;g.globalAlpha=.6;g.drawImage(L.cyan,-spread,0);g.drawImage(L.mag,spread,0);g.globalAlpha=1;g.drawImage(L.clean,0,0);   // the ghosts either side
+  g.setTransform(1,0,0,1,0,0);
+  if(burst){
+    for(let i=0,n=3+Math.floor(Math.random()*3);i<n;i++){   // slices torn sideways
+      const y=Math.floor(Math.random()*H),h=(2+Math.floor(Math.random()*9))*k,dx=(Math.random()<.5?-1:1)*(2+Math.floor(Math.random()*5))*k;
+      const layer=i===0?L.cyan:i===1?L.mag:L.clean;g.clearRect(0,y,W,h);g.drawImage(layer,0,y,W,h,dx,y,W,h);}
+    g.globalCompositeOperation='source-atop';g.fillStyle='rgba(242,246,255,.7)';g.fillRect(0,Math.floor(Math.random()*H),W,k);   // a noise line
+  }
+  g.globalCompositeOperation='source-atop';g.fillStyle='rgba(25,230,255,.08)';g.fillRect(0,Math.floor((t/14)%(H+8*k))-4*k,W,3*k);   // a band rolling down the screen
+  g.globalCompositeOperation='source-over';}
+// One clock for every glitching pack on the page (about 16 frames a second); it stops when there are none.
+let glitchRAF=0,glitchLast=0;
+function glitchTick(t){const cvs=document.querySelectorAll('canvas[data-glitch]');if(!cvs.length){glitchRAF=0;return;}
+  if(t-glitchLast>=60){glitchLast=t;cvs.forEach(cv=>{if(cv.getClientRects().length)glitchFrame(cv,t);});}
+  glitchRAF=requestAnimationFrame(glitchTick);}
+function startGlitch(){if(!REDUCED_MOTION&&!glitchRAF)glitchRAF=requestAnimationFrame(glitchTick);}
 
 /* ---------- toys: balls (shared/catflix/rules.js toys; in the game the server counts the knocks: backend/utils/catflix/toys.js) ---------- */
 // What each costs and how many knocks it lasts, the happiness a knock gives, and the love for you a knock by someone
@@ -3398,7 +3443,7 @@ function renderShop(){
   $('shopOffers').innerHTML=Object.entries(GACHA.packs).map(([k,p])=>`<div class="offer"><button class="packbtn" data-buy="${k}" ${me.pp<p.price?'disabled':''} title="Buy a ${p.l}"><canvas data-pack="${k}"></canvas></button>
     <div class="ofname">${p.l}</div><div class="note" style="margin:0">${p.n} card${p.n>1?'s':''}</div><button class="btn acc" data-buy="${k}" ${me.pp<p.price?'disabled':''}>Buy · ${fmtPP(p.price)} PP</button></div>`).join('');
   $('shopOffers').querySelectorAll('canvas[data-pack]').forEach(cv=>paintPack(cv,cv.dataset.pack,3));
-  const owned=[];for(const k of ['whiteGold','rainbow','blackGold','triple','single'])for(let i=0;i<(me.packs[k]||0);i++)owned.push(k);
+  const owned=[];for(const k of ['glitch','whiteGold','rainbow','blackGold','triple','single'])for(let i=0;i<(me.packs[k]||0);i++)owned.push(k);
   $('myPacks').innerHTML=owned.length?owned.map(k=>`<button class="packbtn small" data-open="${k}" title="Open this ${GACHA.packs[k].l}"><canvas data-pack="${k}"></canvas></button>`).join(''):'<p class="note" style="margin:0">No packs yet — buy one on the left.</p>';
   $('myPacks').querySelectorAll('canvas[data-pack]').forEach(cv=>paintPack(cv,cv.dataset.pack,2));
   const total=Object.values(me.cards).reduce((a,b)=>a+b,0),kinds=Object.keys(me.cards).filter(id=>regDocs.has(id)&&me.cards[id]>0).length;
@@ -3436,9 +3481,9 @@ $('gachaPack').onclick=async()=>{
   }
   const pb=$('gachaPack');pb.classList.add('shake');$('gachaHint').textContent='';
   await new Promise(r=>setTimeout(r,650));pb.classList.add('burst');await new Promise(r=>setTimeout(r,260));pb.hidden=true;
-  const box=$('gachaCards');box.hidden=false;box.innerHTML='';box.classList.toggle('many',GO.pulls.length>4);box.classList.toggle('lots',GO.pulls.length>8);box.classList.toggle('heaps',GO.pulls.length>15);
+  const box=$('gachaCards');box.hidden=false;box.innerHTML='';box.classList.toggle('many',GO.pulls.length>4);box.classList.toggle('lots',GO.pulls.length>8);box.classList.toggle('heaps',GO.pulls.length>15);box.classList.toggle('horde',GO.pulls.length>30);
   GO.pulls.forEach((p,i)=>{const r=regDocs.get(p.id),rr=rarityOf(r&&r.rarity);
-    const el=document.createElement('button');el.type='button';el.className='gcard deal';el.style.setProperty('--rc',rr.c);el.style.animationDelay=(i*140)+'ms';el.dataset.r=rr.k;
+    const el=document.createElement('button');el.type='button';el.className='gcard deal';el.style.setProperty('--rc',rr.c);el.style.animationDelay=(i*Math.min(140,2800/GO.pulls.length))+'ms';   // all dealt within about 3 s, however manyel.dataset.r=rr.k;
     el.setAttribute('aria-label','Face-down card — click to reveal');
     el.innerHTML=`<div class="gin"><canvas class="gback"></canvas><canvas class="gfront"></canvas></div><div class="gcap"></div>`;
     paintCard(el.querySelector('.gback'),null,{back:true,k:3});cardFront(p.id).then(a=>{if(a)paintCard(el.querySelector('.gfront'),a,{k:3});});
@@ -3461,7 +3506,21 @@ $('gachaClose').onclick=()=>{$('gachaModal').hidden=true;embedSay('closed');};
 // Opened over the site's Notifications (#open=<kind>): "Go to Spell Deck" takes the whole site to the Pet room.
 $('gachaToDeck').addEventListener('click',e=>{if(!EMBED)return;e.preventDefault();embedSay('goto',{to:'/games/catflix#pet'});});
 $('gachaAgain').onclick=()=>packStage(GO.kind);
-$('gachaRevealAll').onclick=()=>{[...$('gachaCards').children].forEach((el,i)=>setTimeout(()=>el.click(),i*220));};
+// Reveal all: first a smooth scroll back up to the first card still face down (big packs run past the screen, and
+// Reveal all is under them), then the cards flip one after another, faster the more there are.
+$('gachaRevealAll').onclick=()=>{const cards=[...$('gachaCards').children].filter(el=>!el.classList.contains('flipped'));if(!cards.length)return;
+  $('gachaRevealAll').hidden=true;const step=Math.min(220,Math.max(50,6000/cards.length));
+  scrollIntoModal(cards[0],()=>cards.forEach((el,i)=>setTimeout(()=>el.click(),i*step)));};
+// Scrolls the pack window smoothly until `el` is in view (near the top, clear of the ✕), then calls `then`.
+function scrollIntoModal(el,then){
+  const modal=$('gachaModal'),mr=modal.getBoundingClientRect(),r=el.getBoundingClientRect();
+  const target=Math.max(0,Math.round(modal.scrollTop+r.top-mr.top-64));
+  if((r.top>=mr.top+48&&r.bottom<=mr.bottom)||Math.abs(modal.scrollTop-target)<2)return then();
+  let done=false,last=-1,still=0,poll=0;const finish=()=>{if(done)return;done=true;clearInterval(poll);modal.removeEventListener('scrollend',finish);then();};
+  modal.addEventListener('scrollend',finish);
+  // without scrollend: done once the scroll has stopped moving, or after 1.5 s at most
+  poll=setInterval(()=>{if(modal.scrollTop===last){if(++still>=3)finish();}else{still=0;last=modal.scrollTop;}},60);setTimeout(finish,1500);
+  modal.scrollTo({top:target,behavior:REDUCED_MOTION?'auto':'smooth'});}
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('gachaModal').hidden&&!GO.busy){$('gachaModal').hidden=true;embedSay('closed');}});
 
 /* ================= Auras: bought as crystals in the Shop, shown only on the profile ================= */

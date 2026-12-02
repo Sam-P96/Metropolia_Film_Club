@@ -244,6 +244,9 @@ pre.json{background:#100e18;border:1px solid var(--line);border-radius:10px;padd
   .gcards.heaps .gcap{font-size:10.5px;min-height:34px}.gcards.heaps .gcap b{font-size:11.5px}}
 @media (max-width:640px){.gcards.heaps{gap:8px}.gcards.heaps .gcard{width:calc((100vw - 64px) / 5);gap:3px}
   .gcards.heaps .gcap{font-size:9px;min-height:32px}.gcards.heaps .gcap b{font-size:10px}}
+/* a Video Glitch pack's hundred cards: ten to a row, small (on a phone, five to a row, as above) */
+@media (min-width:641px){.gcards.horde{gap:10px;max-width:calc(10 * min(84px,8.4vw) + 9 * 10px)}.gcards.horde .gcard{width:min(84px,8.4vw);gap:3px}
+  .gcards.horde .gcap{font-size:9.5px;min-height:30px}.gcards.horde .gcap b{font-size:10.5px;overflow-wrap:anywhere}.gcards.horde .gnew{font-size:8.5px;padding:0 5px}}
 .gcard.deal{animation:deal .5s cubic-bezier(.2,.8,.3,1.2) backwards}
 @keyframes deal{from{transform:translateY(-60px) scale(.4) rotate(-12deg);opacity:0}}
 .gin{position:relative;width:100%;aspect-ratio:64/112;transform-style:preserve-3d;transition:transform .55s cubic-bezier(.3,.7,.3,1.1)}

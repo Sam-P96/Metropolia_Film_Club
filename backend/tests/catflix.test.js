@@ -68,8 +68,8 @@ describe("time and weather (no database)", () => {
         assert.equal(weatherFor("school", "2026-02-03#1"), weatherFor("school", "2026-02-03#1"), "the same every time");
     });
 
-    test("card odds: 70 / 20 / 7 / 2.5 / 0.5", () => {
-        assert.deepEqual([0, 0.69, 0.7, 0.89, 0.9, 0.96, 0.97, 0.994, 0.995, 0.999].map((roll) => rollRarity(() => roll)), ["common", "common", "uncommon", "uncommon", "rare", "rare", "epic", "epic", "legendary", "legendary"]);
+    test("card odds: 50 / 20 / 15 / 10 / 5", () => {
+        assert.deepEqual([0, 0.49, 0.5, 0.69, 0.7, 0.84, 0.85, 0.94, 0.95, 0.999].map((roll) => rollRarity(() => roll)), ["common", "common", "uncommon", "uncommon", "rare", "rare", "epic", "epic", "legendary", "legendary"]);
     });
 
     test("Explore opens on the School half the time, any other map the rest; a sad cat, the graveyard 90% of the time", () => {
@@ -493,6 +493,19 @@ describe("Catflix No Chill", { skip: !uri ? "set MONGO_TEST_URI to run these" : 
         assert.match((await call(rich, "POST", "/packs/open", { kind: "whiteGold" })).body.error, /no White & Gold Packs/);
     });
 
+    test("the shop: a Video Glitch Pack is 3,000,000 PP and 100 cards", async () => {
+        const rich = await member({ pp: 3500000 });
+        await withPet(rich);
+        await call(rich, "POST", "/shop/buy", { item: "pack", kind: "glitch" });
+        assert.deepEqual(await walletOf(rich), { pp: 500000, ppp: 0 }, "3,000,000");
+        const opened = await call(rich, "POST", "/packs/open", { kind: "glitch" });
+        assert.equal(opened.body.cards.length, 100);
+        assert.equal(opened.body.player.packs.glitch, 0);
+        const inDeck = Object.values(opened.body.player.cards).reduce((sum, count) => sum + count, 0);
+        assert.equal(inDeck, 100, "all 100 in the deck");
+        assert.match((await call(rich, "POST", "/packs/open", { kind: "glitch" })).body.error, /no Video Glitch Packs/);
+    });
+
     test("the shop: packs (cards rolled on the server), auras at 500,000 (Rain Cloud 800,000, half in the Black Friday Sale), food up to 100, room styles; never charged twice", async () => {
         const rich = await member({ pp: 600000, ppp: 1500000 });
         await withPet(rich);
@@ -505,7 +518,7 @@ describe("Catflix No Chill", { skip: !uri ? "set MONGO_TEST_URI to run these" : 
         assert.equal(single.body.cards[0].isNew, true);
         const seven = await shop.openPack(rich._id, "blackGold", { random: () => 0.995 });
         assert.deepEqual(seven.cards.map((card) => card.rarity), Array(7).fill("legendary"), "rolled from the odds: all legendary at 0.995");
-        assert.deepEqual(seven.player.packs, { single: 0, triple: 0, blackGold: 0, rainbow: 0, whiteGold: 0 });
+        assert.deepEqual(seven.player.packs, { single: 0, triple: 0, blackGold: 0, rainbow: 0, whiteGold: 0, glitch: 0 });
 
         assert.equal(shop.auraPrice("ember"), 500000);
         assert.equal(shop.auraPrice("rain"), 800000);

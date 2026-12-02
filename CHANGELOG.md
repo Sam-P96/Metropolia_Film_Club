@@ -15,6 +15,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   30 cards for 1,000,000 PP, in pearl-white foil with a gold shimmer. Its
   cards are dealt six to a row (five on a phone). Admins can award it from
   the admin panel too.
+- Catflix No Chill: a 6th booster pack in the shop, the Video Glitch Pack:
+  100 cards for 3,000,000 PP. The pack glitches like the Glitch username
+  effect, in its Video colours (white, cyan and magenta): cyan and magenta
+  ghosts either side, slices torn sideways, a jolt, a noise line and a
+  scanline rolling down (still for anyone who prefers reduced motion). Its
+  cards are dealt ten to a row (five on a phone). Admins can award it from
+  the admin panel too.
+- Catflix No Chill, opening a pack: Reveal All first scrolls smoothly back
+  up to the first card still face down, then starts flipping. Big packs
+  deal and reveal faster (all dealt in about 3 seconds; a 100-card reveal
+  takes about 6).
 - Catflix No Chill: a Show All Skins button on the shop's Booster packs box
   opens All Spell Cards (`/AllCats`): every spell card, sorted by rarity, by
   type (its base skin, oldest base first) or by popularity (a point for each
@@ -882,6 +893,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as weight 1).
 
 ### Changed
+- Catflix No Chill: booster pack card odds are now 50% Common, 20%
+  Uncommon, 15% Rare, 10% Epic and 5% Legendary (were 70 / 20 / 7 / 2.5 /
+  0.5).
 - Catflix No Chill: praising a pet wears off through the day. The first
   praise is +1 happiness, then it takes 2 more praises for the next +1, then
   3 more, and so on (+1 on the 1st, 3rd, 6th, 10th... praise of that pet, by
