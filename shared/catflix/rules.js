@@ -253,7 +253,7 @@ export const CATFLIX = {
     // And in `quit` of races a cat takes the lead (some time from `quitFrom`
     // to `quitTo` ms in), two cats overtake it, and it gives up: it stops
     // running, sad, and loses.
-    mishaps: { brawl: 0.2, secondBrawl: 0.2, celebrate: 0.2, brawlFrom: 8000, brawlTo: 52000, lightning: 0.5, lightningFrom: 8000, lightningTo: 55000, rainy: ['rain', 'thunder'], quit: 0.1, quitFrom: 15000, quitTo: 45000 },
+    mishaps: { brawl: 0.5, secondBrawl: 0.5, celebrate: 0.2, brawlFrom: 8000, brawlTo: 52000, lightning: 0.5, lightningFrom: 8000, lightningTo: 55000, rainy: ['rain', 'thunder'], quit: 0.1, quitFrom: 15000, quitTo: 45000 },
     // The house cats' names.
     houseCats: ['Mochi', 'Tofu', 'Nori', 'Miso', 'Yuzu', 'Taro', 'Kiki', 'Momo', 'Sushi', 'Boba', 'Udon', 'Kuro', 'Shiro', 'Sora', 'Hana', 'Kinako'],
   },
