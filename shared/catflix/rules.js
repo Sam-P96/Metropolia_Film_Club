@@ -19,7 +19,7 @@ export const CATFLIX = {
     blackGold: { name: 'Black & Gold Pack', cards: 7, price: 300000 },
     rainbow: { name: 'Rainbow Pack', cards: 15, price: 600000 },
     whiteGold: { name: 'White & Gold Pack', cards: 30, price: 1000000 },
-    glitch: { name: 'Video Glitch Pack', cards: 100, price: 3000000 },
+    glitch: { name: 'Glitch Pack', cards: 100, price: 3000000 },
   },
   // % a card, by rarity.
   odds: [

@@ -22,7 +22,7 @@ function PackArt({ kind }) {
     rainbow: 'border-brand-gold bg-[linear-gradient(135deg,#c2334d,#c98a1f,#a8b520,#2e9e5b,#2a7fc4,#7a3fc4)]',
     glitch: 'border-[#19e6ff] bg-[repeating-linear-gradient(180deg,#0c1022_0_2px,#151a38_2px_4px)] shadow-[-3px_0_14px_rgba(25,230,255,0.55),3px_0_14px_rgba(255,47,179,0.55)]',
   }
-  // The Video Glitch Pack: white, with the Glitch username effect's cyan and magenta (components/cosmetics/cosmetics.css).
+  // The Glitch Pack: white, with the Glitch username effect's cyan and magenta (components/cosmetics/cosmetics.css).
   const glitch = kind === 'glitch'
   const gold = glitch ? 'border-[#19e6ff] text-[#f2f6ff]' : light ? 'border-[#8a6a1a] text-[#8a6a1a]' : 'border-brand-gold text-brand-gold'
   const glitchText = (text) =>
