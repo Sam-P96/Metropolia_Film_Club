@@ -17,6 +17,7 @@ const catflixPlayerSchema = new Schema(
             blackGold: { type: Number, default: 0 },
             rainbow: { type: Number, default: 0 },
             whiteGold: { type: Number, default: 0 },
+            glitch: { type: Number, default: 0 },
         },
         // Registered form id -> how many cards of it.
         cards: { type: Map, of: Number, default: () => new Map() },

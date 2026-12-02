@@ -19,14 +19,15 @@ export const CATFLIX = {
     blackGold: { name: 'Black & Gold Pack', cards: 7, price: 300000 },
     rainbow: { name: 'Rainbow Pack', cards: 15, price: 600000 },
     whiteGold: { name: 'White & Gold Pack', cards: 30, price: 1000000 },
+    glitch: { name: 'Video Glitch Pack', cards: 100, price: 3000000 },
   },
   // % a card, by rarity.
   odds: [
-    ['common', 70],
+    ['common', 50],
     ['uncommon', 20],
-    ['rare', 7],
-    ['epic', 2.5],
-    ['legendary', 0.5],
+    ['rare', 15],
+    ['epic', 10],
+    ['legendary', 5],
   ],
   // The Spell Forge: this many cards of one rarity make one of the next.
   forgeCards: 3,

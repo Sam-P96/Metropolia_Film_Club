@@ -20,18 +20,29 @@ function PackArt({ kind }) {
     blackGold: 'border-brand-gold bg-linear-to-br from-black via-[#2a2108] to-black',
     whiteGold: 'border-[#b8902e] bg-linear-to-br from-[#d8cfb8] via-[#f6f1e4] to-[#d8cfb8]',
     rainbow: 'border-brand-gold bg-[linear-gradient(135deg,#c2334d,#c98a1f,#a8b520,#2e9e5b,#2a7fc4,#7a3fc4)]',
+    glitch: 'border-[#19e6ff] bg-[repeating-linear-gradient(180deg,#0c1022_0_2px,#151a38_2px_4px)] shadow-[-3px_0_14px_rgba(25,230,255,0.55),3px_0_14px_rgba(255,47,179,0.55)]',
   }
-  const gold = light ? 'border-[#8a6a1a] text-[#8a6a1a]' : 'border-brand-gold text-brand-gold'
+  // The Video Glitch Pack: white, with the Glitch username effect's cyan and magenta (components/cosmetics/cosmetics.css).
+  const glitch = kind === 'glitch'
+  const gold = glitch ? 'border-[#19e6ff] text-[#f2f6ff]' : light ? 'border-[#8a6a1a] text-[#8a6a1a]' : 'border-brand-gold text-brand-gold'
+  const glitchText = (text) =>
+    glitch ? { className: 'cos-name cos-n-glitch', 'data-text': text, style: { '--c1': '#f2f6ff', '--c2': '#19e6ff', '--c3': '#ff2fb3' } } : {}
   return (
     <div
       aria-hidden="true"
-      className={`relative flex h-28 w-20 shrink-0 flex-col items-center justify-center gap-1 rounded-lg border-2 shadow-[0_0_24px_rgba(250,188,63,0.45)] ${
+      className={`relative flex h-28 w-20 shrink-0 flex-col items-center justify-center gap-1 rounded-lg border-2 ${glitch ? '' : 'shadow-[0_0_24px_rgba(250,188,63,0.45)]'} ${
         foil[kind] ?? 'border-brand-gold/70 bg-linear-to-br from-[#3b2a63] via-[#24124a] to-[#3b2a63]'
       }`}
     >
       <span className={`flex size-9 items-center justify-center rounded-full border-2 text-lg ${gold}`}>✦</span>
-      <span className={`font-['Bebas_Neue'] text-xs tracking-[0.2em] ${gold}`}>SPELL PACK</span>
-      {cards > 1 && <span className={`absolute top-1 right-1.5 font-['Bebas_Neue'] text-sm ${light ? 'text-[#5a3a0a]' : 'text-[#ffe9a8]'}`}>×{cards}</span>}
+      <span className={`font-['Bebas_Neue'] text-xs tracking-[0.2em] ${gold}`}>
+        <span {...glitchText('SPELL PACK')}>SPELL PACK</span>
+      </span>
+      {cards > 1 && (
+        <span className={`absolute top-1 right-1.5 font-['Bebas_Neue'] text-sm ${light ? 'text-[#5a3a0a]' : glitch ? 'text-[#f2f6ff]' : 'text-[#ffe9a8]'}`}>
+          <span {...glitchText(`×${cards}`)}>×{cards}</span>
+        </span>
+      )}
     </div>
   )
 }
