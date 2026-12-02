@@ -8,7 +8,7 @@ export const FORREST = {
   name: 'Forrest Bounce',
   // What a game costs to enter, in points (PP first, then P-PP). Fruit
   // counts this many times over in it: a 30 point game is x3.
-  entries: [10, 20, 30, 50, 100],
+  entries: [10, 20, 30, 50, 100, 300, 500],
   // Free play: once the day's cash-outs are used, x2, never cashed out.
   freeMult: 2,
   // A run's score is worth this many points to 1, rounded down.

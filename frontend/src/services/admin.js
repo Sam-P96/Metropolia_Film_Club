@@ -24,7 +24,7 @@ export function getMembers(q = '', skip = 0) {
   return api(`/admin/members${params.size ? `?${params}` : ''}`)
 }
 
-// A Catflix No Chill booster pack (`kind`: 'single', 'triple' or
+// A Catflix No Chill booster pack (`kind`: 'single', 'triple', 'rainbow', 'whiteGold' or
 // 'blackGold') for `userId`: { awarded }.
 export function awardPack(userId, kind) {
   return api('/admin/packs', { method: 'POST', body: { userId, kind } })

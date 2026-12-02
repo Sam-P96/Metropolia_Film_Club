@@ -17,6 +17,8 @@ export const CATFLIX = {
     single: { name: 'Single Pack', cards: 1, price: 75000 },
     triple: { name: 'Triple Pack', cards: 3, price: 150000 },
     blackGold: { name: 'Black & Gold Pack', cards: 7, price: 300000 },
+    rainbow: { name: 'Rainbow Pack', cards: 15, price: 600000 },
+    whiteGold: { name: 'White & Gold Pack', cards: 30, price: 1000000 },
   },
   // % a card, by rarity.
   odds: [
@@ -103,7 +105,11 @@ export const CATFLIX = {
   love: { ownerBelow: 50, othersBelow: 25, othersEarnBelow: 50 },
 
   // Care, by the owner or on a Play Date. A praise within `comboMinutes` of
-  // a scold by the same player is a scold-then-praise.
+  // a scold by the same player is a scold-then-praise. Plain praise wears
+  // off through the day: the 1st praise of the day is +1 happiness, then it
+  // takes 2 more for the next +1, then 3 more, and so on (+1 on the 1st, 3rd,
+  // 6th, 10th... praise of a pet, by anyone). It starts over at 00:00
+  // Helsinki (praiseCounts).
   care: {
     feed: { hunger: 34, love: 1 },
     brush: { happiness: 1, love: 1 },
@@ -250,6 +256,15 @@ export const CATFLIX = {
     // The house cats' names.
     houseCats: ['Mochi', 'Tofu', 'Nori', 'Miso', 'Yuzu', 'Taro', 'Kiki', 'Momo', 'Sushi', 'Boba', 'Udon', 'Kuro', 'Shiro', 'Sora', 'Hana', 'Kinako'],
   },
+}
+
+// Whether the `n`th plain praise of a pet today (1 the first) makes it
+// happier: the 1st, 3rd, 6th, 10th... (each takes one more praise than the
+// last).
+export function praiseCounts(n) {
+  let at = 0
+  for (let step = 1; at < n; step++) at += step
+  return at === n
 }
 
 // What a Kitty Race win pays, times the bet, with `members` members racing.

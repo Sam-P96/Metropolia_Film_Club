@@ -6,8 +6,8 @@ const PetForm = require("../../models/petFormModel");
 const Follow = require("../../models/followModel");
 const User = require("../../models/userModel");
 const { MEMBER_FIELDS, userSummary } = require("../serialize");
-const { playDay } = require("../wallet");
-const { CATFLIX, coinMapsFor, coinSpotFor, exploreStartMap, weatherFor, weatherSlot } = require("../../../shared/catflix/rules.js");
+const { helsinkiDay, playDay } = require("../wallet");
+const { CATFLIX, praiseCounts, coinMapsFor, coinSpotFor, exploreStartMap, weatherFor, weatherSlot } = require("../../../shared/catflix/rules.js");
 
 // Catflix No Chill's pets (shared/catflix/rules.js has the numbers): hatching
 // the free egg, a pet's meters catching up with time, care by its owner or on
@@ -90,6 +90,7 @@ async function changePet(filter, change, now = new Date()) {
             fullUntil: merged.fullUntil,
             feeds: merged.feeds,
             lastScold: merged.lastScold,
+            praises: merged.praises,
             roomStyle: merged.roomStyle,
             aura: merged.aura,
             skinId: merged.skinId,
@@ -268,9 +269,13 @@ async function care(actorId, petId, kind, now = new Date()) {
                 // Praise: after a scold by the same player, within comboMinutes,
                 // it's a scold-then-praise.
                 const combo = current.lastScold?.by && String(current.lastScold.by) === String(actorId) && now - new Date(current.lastScold.at) <= rules.comboMinutes * 60000;
+                // Plain praise wears off through the (Helsinki) day: +1 on
+                // the 1st, 3rd, 6th, 10th... (praiseCounts).
                 if (!combo) {
-                    meters.happiness = clamp(meters.happiness + rules.praise.happiness);
-                    return { meters };
+                    const day = helsinkiDay(now);
+                    const count = (current.praises?.day === day ? current.praises.count : 0) + 1;
+                    if (praiseCounts(count)) meters.happiness = clamp(meters.happiness + rules.praise.happiness);
+                    return { meters, praises: { day, count } };
                 }
                 const both = rules.scoldThenPraise;
                 const loved = withLove(current, actorId, both.love);

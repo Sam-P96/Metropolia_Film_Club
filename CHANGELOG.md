@@ -8,6 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Catflix No Chill: a 4th booster pack in the shop, the Rainbow Pack: 15
+  cards for 600,000 PP, in rainbow foil. Its cards are dealt five to a row
+  (four on a phone). Admins can award it from the admin panel too.
+- Catflix No Chill: a 5th booster pack in the shop, the White & Gold Pack:
+  30 cards for 1,000,000 PP, in pearl-white foil with a gold shimmer. Its
+  cards are dealt six to a row (five on a phone). Admins can award it from
+  the admin panel too.
 - Catflix No Chill: a Show All Skins button on the shop's Booster packs box
   opens All Spell Cards (`/AllCats`): every spell card, sorted by rarity, by
   type (its base skin, oldest base first) or by popularity (a point for each
@@ -875,6 +882,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as weight 1).
 
 ### Changed
+- Catflix No Chill: praising a pet wears off through the day. The first
+  praise is +1 happiness, then it takes 2 more praises for the next +1, then
+  3 more, and so on (+1 on the 1st, 3rd, 6th, 10th... praise of that pet, by
+  anyone). It starts over at 00:00 Helsinki. Scold-then-praise is unchanged
+  and doesn't count toward it.
+- Forrest Bounce: two new entries, 300 and 500 PP (x30 and x50). One more
+  fruit is on screen at each new stage: 3 at level 1, up to 8.
 - Kitty Race: anyone can join an open race, not only the host's friends.
 - Daily Quiz: a question from the queue now has an 80% chance (was 50%).
 - Box Office Scratch: past 50 tickets a day (all tiers together) the Golden

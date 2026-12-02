@@ -36,7 +36,7 @@ function Menu({ status, message, busy, onStart }) {
       {message && <p className="text-[3.2cqw] font-semibold text-[#ffd166]">{message}</p>}
       <HowToText className="w-full rounded-[2.8cqw] bg-white/5 px-[3cqw] py-[2.4cqw] text-[2.95cqw] leading-[1.45]" />
       <FruitLegend className="gap-[3cqw] text-[3.3cqw]" />
-      <div className="grid w-full grid-cols-3 gap-[2cqw]">
+      <div className="grid w-full grid-cols-4 gap-[2cqw]">
         {FORREST.entries.map((cost) => (
           <button
             key={cost}

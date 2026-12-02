@@ -236,6 +236,14 @@ pre.json{background:#100e18;border:1px solid var(--line);border-radius:10px;padd
 /* a Black & Gold pack's seven cards on a phone: four to a row, smaller, so they fit the screen */
 @media (max-width:640px){.gcards{gap:10px}.gcards.many .gcard{width:calc((100vw - 62px) / 4);gap:4px}
   .gcards.many .gcap{font-size:10.5px;min-height:36px}.gcards.many .gcap b{font-size:11.5px;overflow-wrap:anywhere}}
+/* a Rainbow pack's fifteen cards: five to a row, smaller (on a phone, four to a row like Black & Gold's) */
+@media (min-width:641px){.gcards.lots{gap:14px;max-width:calc(5 * min(124px,17vw) + 4 * 14px)}.gcards.lots .gcard{width:min(124px,17vw);gap:5px}
+  .gcards.lots .gcap{font-size:11.5px;min-height:38px}.gcards.lots .gcap b{font-size:12.5px;overflow-wrap:anywhere}}
+/* a White & Gold pack's thirty cards: six to a row, smaller still (on a phone, five to a row) */
+@media (min-width:641px){.gcards.heaps{gap:12px;max-width:calc(6 * min(108px,14vw) + 5 * 12px)}.gcards.heaps .gcard{width:min(108px,14vw);gap:4px}
+  .gcards.heaps .gcap{font-size:10.5px;min-height:34px}.gcards.heaps .gcap b{font-size:11.5px}}
+@media (max-width:640px){.gcards.heaps{gap:8px}.gcards.heaps .gcard{width:calc((100vw - 64px) / 5);gap:3px}
+  .gcards.heaps .gcap{font-size:9px;min-height:32px}.gcards.heaps .gcap b{font-size:10px}}
 .gcard.deal{animation:deal .5s cubic-bezier(.2,.8,.3,1.2) backwards}
 @keyframes deal{from{transform:translateY(-60px) scale(.4) rotate(-12deg);opacity:0}}
 .gin{position:relative;width:100%;aspect-ratio:64/112;transform-style:preserve-3d;transition:transform .55s cubic-bezier(.3,.7,.3,1.1)}
