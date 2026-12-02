@@ -893,6 +893,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as weight 1).
 
 ### Changed
+- Nekomusume: Kitty Race: house cats never wear a skin already in the race
+  (a member's or another house cat's), and spread over as many base forms
+  as they can: a base form already racing (a Sock Puppet in any colour)
+  comes back only once every base form is in. A skin twice only if there
+  are more cats than skins (`backend/utils/catflix/kittyRace.js`
+  houseSkins).
 - Catflix No Chill: booster pack card odds are now 50% Common, 20%
   Uncommon, 15% Rare, 10% Epic and 5% Legendary (were 70 / 20 / 7 / 2.5 /
   0.5).
