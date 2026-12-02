@@ -33,7 +33,10 @@ const HALF = 80
 const TILT = 0.22
 const PIVOT_Y = GROUND - 24 // the seesaw's pivot, in the middle
 const PERCH_X = [62, W - 62]
+// Fruit on screen: 3 at level 1, one more each level, at most 8.
 const FRUIT_ON_SCREEN = 3
+const MAX_FRUIT_ON_SCREEN = 8
+const fruitOnScreen = (s) => Math.min(FRUIT_ON_SCREEN + s.level - 1, MAX_FRUIT_ON_SCREEN)
 const HEART_CHANCE = 0.05 // a shuriken is sometimes a heart
 const FLIP_TIME = 0.45
 const DOUBLE_JUMP_HEIGHT = 70
@@ -315,7 +318,7 @@ function update(s, dt) {
   }
 
   // Fruit.
-  while (s.fruits.length < FRUIT_ON_SCREEN) spawnFruit(s, false)
+  while (s.fruits.length < fruitOnScreen(s)) spawnFruit(s, false)
   const flyer = s.flight ? s.chars[s.flight.who] : null
   for (const fr of s.fruits) {
     fr.x += fr.vx * dt

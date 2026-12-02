@@ -8,8 +8,8 @@ const GOLD = 'cursor-pointer rounded-lg bg-brand-gold px-3 py-1.5 text-sm font-b
 const QUIET = 'cursor-pointer rounded-lg border border-white/20 bg-white/5 px-3 py-1.5 text-sm font-semibold text-white transition hover:border-brand-gold/60 hover:bg-white/10 disabled:opacity-50'
 const FIELD = 'w-full rounded-lg border border-white/15 bg-ink/70 px-3 py-2 text-white placeholder:text-white/30 focus:border-brand-gold focus:outline-none'
 
-// The packs, Black & Gold first: the one an event page awards.
-const KINDS = ['blackGold', 'triple', 'single']
+// The packs, Black & Gold first (the one an event page awards), then the rest from the biggest.
+const KINDS = ['blackGold', 'whiteGold', 'rainbow', 'triple', 'single']
 const packName = (kind) => CATFLIX.packs[kind].name.replace(/Pack$/, 'Spell Pack')
 
 // One member's row: who, and Award, which asks first. Awarded ones say so

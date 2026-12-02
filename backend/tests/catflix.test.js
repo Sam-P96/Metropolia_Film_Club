@@ -208,12 +208,12 @@ describe("Catflix No Chill", { skip: !uri ? "set MONGO_TEST_URI to run these" : 
         assert.equal(typeof (await call(other, "GET", "/me")).body.points, "number");
     });
 
-    test("care at home, as often as you like: food (3 a bag, 100 PP), 3 feeds fill them for a day, scooping, scold then praise", async () => {
+    test("care at home, as often as you like: food (3 a bag), 3 feeds fill them for a day, scooping, scold then praise", async () => {
         const owner = await member({ pp: 1000 });
         const pet = await withPet(owner, { hunger: 20, happiness: 60, confidence: 50 });
         assert.match((await call(owner, "POST", "/care", { petId: pet._id, kind: "feed" })).body.error, /no pet food/);
         assert.equal((await call(owner, "POST", "/shop/buy", { item: "food" })).body.player.food, 3);
-        assert.deepEqual(await walletOf(owner), { pp: 900, ppp: 0 }, "100 PP");
+        assert.deepEqual(await walletOf(owner), { pp: 1000 - CATFLIX.food.price, ppp: 0 }, "a bag's price");
         for (let i = 0; i < 3; i++) assert.equal((await call(owner, "POST", "/care", { petId: pet._id, kind: "feed" })).status, 200);
         const fed = (await call(owner, "GET", "/me")).body;
         assert.deepEqual([fed.pet.meters.hunger, fed.pet.full, fed.player.food], [100, true, 0]);
@@ -232,6 +232,12 @@ describe("Catflix No Chill", { skip: !uri ? "set MONGO_TEST_URI to run these" : 
         assert.deepEqual([praised.meters.happiness, praised.meters.confidence, praised.love], [61, 51, loveBefore + 2], "then praise: +2 love and happiness, -1 confidence");
         const praisedAgain = (await call(owner, "POST", "/care", { petId: pet._id, kind: "praise" })).body.pet;
         assert.equal(praisedAgain.meters.happiness, 62, "praise alone: +1 happiness");
+        // Then it wears off: +1 on the 3rd and 6th praise of the day, not between.
+        const praiseHappiness = [];
+        for (let i = 2; i <= 6; i++) praiseHappiness.push((await call(owner, "POST", "/care", { petId: pet._id, kind: "praise" })).body.pet.meters.happiness);
+        assert.deepEqual(praiseHappiness, [62, 63, 63, 63, 64], "+1 on the 1st, 3rd and 6th praise");
+        await CatflixPet.updateOne({ _id: pet._id }, { $set: { "praises.day": "2000-01-01" } });
+        assert.equal((await call(owner, "POST", "/care", { petId: pet._id, kind: "praise" })).body.pet.meters.happiness, 65, "a new day (from 00:00): +1 again on the first");
         for (let i = 0; i < 4; i++) assert.equal((await call(owner, "POST", "/care", { petId: pet._id, kind: "brush" })).status, 200, "your own pet: no limit");
     });
 
@@ -465,6 +471,28 @@ describe("Catflix No Chill", { skip: !uri ? "set MONGO_TEST_URI to run these" : 
         assert.equal(school.away, false, "a happy pet's out everywhere");
     });
 
+    test("the shop: a Rainbow Pack is 600,000 PP and 15 cards", async () => {
+        const rich = await member({ pp: 700000 });
+        await withPet(rich);
+        await call(rich, "POST", "/shop/buy", { item: "pack", kind: "rainbow" });
+        assert.deepEqual(await walletOf(rich), { pp: 100000, ppp: 0 }, "600,000");
+        const opened = await call(rich, "POST", "/packs/open", { kind: "rainbow" });
+        assert.equal(opened.body.cards.length, 15);
+        assert.equal(opened.body.player.packs.rainbow, 0);
+        assert.match((await call(rich, "POST", "/packs/open", { kind: "rainbow" })).body.error, /no Rainbow Packs/);
+    });
+
+    test("the shop: a White & Gold Pack is 1,000,000 PP and 30 cards", async () => {
+        const rich = await member({ pp: 1200000 });
+        await withPet(rich);
+        await call(rich, "POST", "/shop/buy", { item: "pack", kind: "whiteGold" });
+        assert.deepEqual(await walletOf(rich), { pp: 200000, ppp: 0 }, "1,000,000");
+        const opened = await call(rich, "POST", "/packs/open", { kind: "whiteGold" });
+        assert.equal(opened.body.cards.length, 30);
+        assert.equal(opened.body.player.packs.whiteGold, 0);
+        assert.match((await call(rich, "POST", "/packs/open", { kind: "whiteGold" })).body.error, /no White & Gold Packs/);
+    });
+
     test("the shop: packs (cards rolled on the server), auras at 500,000 (Rain Cloud 800,000, half in the Black Friday Sale), food up to 100, room styles; never charged twice", async () => {
         const rich = await member({ pp: 600000, ppp: 1500000 });
         await withPet(rich);
@@ -477,7 +505,7 @@ describe("Catflix No Chill", { skip: !uri ? "set MONGO_TEST_URI to run these" : 
         assert.equal(single.body.cards[0].isNew, true);
         const seven = await shop.openPack(rich._id, "blackGold", { random: () => 0.995 });
         assert.deepEqual(seven.cards.map((card) => card.rarity), Array(7).fill("legendary"), "rolled from the odds: all legendary at 0.995");
-        assert.deepEqual(seven.player.packs, { single: 0, triple: 0, blackGold: 0 });
+        assert.deepEqual(seven.player.packs, { single: 0, triple: 0, blackGold: 0, rainbow: 0, whiteGold: 0 });
 
         assert.equal(shop.auraPrice("ember"), 500000);
         assert.equal(shop.auraPrice("rain"), 800000);

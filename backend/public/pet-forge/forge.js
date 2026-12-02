@@ -306,7 +306,7 @@ function liveApply(d){
     if(d.pet){petDocs.set(String(d.pet._id),toPetDoc(d.pet));PR.id=String(d.pet._id);}else PR.id=null;}
   if(d.pet){LV.egg=null;try{localStorage.removeItem('catflix.egg');}catch(_){}}   // hatched: no egg any more
   const pl=LV.player||{};
-  playerDocs.set('me',{pp:LV.points,cards:{...(pl.cards||{})},packs:{single:0,triple:0,blackGold:0,...(pl.packs||{})},pending:pl.pending||null,
+  playerDocs.set('me',{pp:LV.points,cards:{...(pl.cards||{})},packs:{single:0,triple:0,blackGold:0,rainbow:0,whiteGold:0,...(pl.packs||{})},pending:pl.pending||null,
     auras:Object.fromEntries((pl.auras||[]).map(k=>[k,true])),profile:{},egg:LV.egg,food:pl.food||0,balls:{...(pl.balls||{})},cheats:{...(pl.cheats||{})}});
   onPetsChange();onPlayerChange();liveSyncPoop();
 }
@@ -389,7 +389,7 @@ async function liveStart(){
     if(!location.hash||location.hash==='#room')roomLive();
     // "Open now" on an awarded pack in the site's Notifications opens this page at #open=<kind>, in a window over them:
     // straight into opening one (the shop's own way), and it tells the page around it when it's done (embedSay).
-    const open=/^#open=(single|triple|blackGold)$/.exec(location.hash);
+    const open=/^#open=(single|triple|blackGold|rainbow|whiteGold)$/.exec(location.hash);
     if(open){if((ME().packs[open[1]]||0)>0)packStage(open[1]);else{toast('No packs like that left to open');embedSay('closed');}}
     // "Visit Pet" on a member's profile opens here with #visit=<their pet's id>: a Play Date in their room
     // (or your own pet's room, when it's yours).
@@ -3289,10 +3289,10 @@ function castDrawHi(G,k,now){ // the card itself + the flash (full resolution)
 
 /* ================= Gacha shop: buy booster packs, open them, flip cards to reveal ================= */
 const GACHA={startPP:500000,testPP:100000,
-  packs:{single:{l:'Single Pack',n:1,price:75000},triple:{l:'Triple Pack',n:3,price:150000},blackGold:{l:'Black & Gold Pack',n:7,price:300000}},
+  packs:{single:{l:'Single Pack',n:1,price:75000},triple:{l:'Triple Pack',n:3,price:150000},blackGold:{l:'Black & Gold Pack',n:7,price:300000},rainbow:{l:'Rainbow Pack',n:15,price:600000},whiteGold:{l:'White & Gold Pack',n:30,price:1000000}},
   odds:[['common',70],['uncommon',20],['rare',7],['epic',2.5],['legendary',0.5]]};   // % per card
 const playerDocs=new Map();
-const ME=()=>{const d=playerDocs.get('me')||{};return {pp:Number.isFinite(d.pp)?d.pp:GACHA.startPP,cards:{...(d.cards||{})},packs:{single:0,triple:0,blackGold:0,...(d.packs||{})},pending:d.pending||null,auras:{...(d.auras||{})},profile:{...(d.profile||{})},egg:d.egg||null,food:Number.isFinite(d.food)?d.food:0,balls:{...(d.balls||{})},cheats:{tnt:0,banana:0,...(d.cheats||{})}};};
+const ME=()=>{const d=playerDocs.get('me')||{};return {pp:Number.isFinite(d.pp)?d.pp:GACHA.startPP,cards:{...(d.cards||{})},packs:{single:0,triple:0,blackGold:0,rainbow:0,whiteGold:0,...(d.packs||{})},pending:d.pending||null,auras:{...(d.auras||{})},profile:{...(d.profile||{})},egg:d.egg||null,food:Number.isFinite(d.food)?d.food:0,balls:{...(d.balls||{})},cheats:{tnt:0,banana:0,...(d.cheats||{})}};};
 const fmtPP=n=>Math.round(n).toLocaleString('en-US');
 function savePlayer(p){if(LIVE){LV.egg=p.egg||null;try{localStorage.setItem('catflix.egg',JSON.stringify(LV.egg));}catch(_){}return Promise.resolve();}return writeDoc('player','me',{pp:p.pp,cards:p.cards,packs:p.packs,pending:p.pending||null,auras:p.auras||{},profile:p.profile||{},egg:p.egg||null,food:p.food||0,balls:p.balls||{},cheats:p.cheats||{},updatedAt:Date.now()});}
 function onPlayerChange(){renderShop();renderDeckPanel();renderProfile();renderPetAura();eggSync();renderToyPicker();const fb=$('petTools').querySelector('[data-v=food]');if(fb)fb.textContent=`🍖 Food ×${ME().food}`;}
@@ -3314,12 +3314,13 @@ function rollCard(){
 /* ---------- pixel booster pack ---------- */
 const PACK={W:48,H:72};
 function drawPack(kind){
-  const c=document.createElement('canvas');c.width=PACK.W;c.height=PACK.H;const g=c.getContext('2d'),px=cardPx(g),rnd=seeded(kind==='triple'?31:kind==='blackGold'?53:17),W=PACK.W,H=PACK.H;
-  // Single: red. Triple: purple. Black & Gold: black foil, the gold all the brighter on it.
-  const pal=kind==='triple'?{a:'#3a1e6e',b:'#5a2fa0',c:'#7a4cd0',d:'#24124a'}:kind==='blackGold'?{a:'#0b0a0c',b:'#17151a',c:'#232027',d:'#000000'}:{a:'#7a0e20',b:'#a3142a',c:'#cc2a40',d:'#4e0814'};
-  for(let y=5;y<H-5;y++){const t=(y-5)/(H-10);px(2,y,W-4,1,t<.15||t>.85?pal.a:t<.3||t>.7?pal.b:pal.c);}
+  const c=document.createElement('canvas');c.width=PACK.W;c.height=PACK.H;const g=c.getContext('2d'),px=cardPx(g),rnd=seeded(kind==='triple'?31:kind==='blackGold'?53:kind==='rainbow'?71:kind==='whiteGold'?97:17),W=PACK.W,H=PACK.H;
+  // Single: red. Triple: purple. Black & Gold: black foil, the gold all the brighter on it. Rainbow: diagonal rainbow foil. White & Gold: pearl-white foil with a gold shimmer.
+  const pal=kind==='triple'?{a:'#3a1e6e',b:'#5a2fa0',c:'#7a4cd0',d:'#24124a'}:kind==='blackGold'?{a:'#0b0a0c',b:'#17151a',c:'#232027',d:'#000000'}:kind==='rainbow'?{d:'#1a0f2e'}:kind==='whiteGold'?{a:'#d8d2c4',b:'#e9e5da',c:'#f7f4ec',d:'#7a6230'}:{a:'#7a0e20',b:'#a3142a',c:'#cc2a40',d:'#4e0814'};
+  if(kind==='rainbow'){for(let y=5;y<H-5;y++)for(let x=2;x<W-2;x++){const band=Math.floor(((x+(y-5)*.6)/(W+(H-10)*.6))*7);px(x,y,1,1,`hsl(${band*300/6},78%,${y<14||y>H-14?40:50}%)`);}}
+  else for(let y=5;y<H-5;y++){const t=(y-5)/(H-10);px(2,y,W-4,1,t<.15||t>.85?pal.a:t<.3||t>.7?pal.b:pal.c);}
   px(2,5,1,H-10,pal.d);px(W-3,5,1,H-10,pal.d);
-  for(let k=0;k<7;k++){const x0=-10+k*12;for(let y=5;y<H-5;y++){const x=x0+Math.round((y-5)*.45);if(x>=3&&x<W-3)px(x,y,2,1,'rgba(255,255,255,.12)');}}   // foil shine
+  for(let k=0;k<7;k++){const x0=-10+k*12;for(let y=5;y<H-5;y++){const x=x0+Math.round((y-5)*.45);if(x>=3&&x<W-3)px(x,y,2,1,kind==='whiteGold'?'rgba(214,170,70,.22)':'rgba(255,255,255,.12)');}}   // foil shine (gold on the white foil)
   // crimped ends
   for(const y0 of [0,H-6]){px(2,y0+1,W-4,5,'#c9a04a');px(2,y0+1,W-4,1,'#f0d27a');for(let x=2;x<W-2;x+=2)px(x,y0+(y0?5:0),1,1,'#8a6a1a');for(let x=3;x<W-3;x+=3)px(x,y0+2,1,3,'#a8822e');}
   // emblem: gold ring with the cat's eye from the card back
@@ -3335,7 +3336,8 @@ function drawPack(kind){
 const packArt={};const packCanvas=k=>packArt[k]||(packArt[k]=drawPack(k));
 function paintPack(cv,kind,k=3){cv.width=PACK.W*k;cv.height=PACK.H*k;const g=cv.getContext('2d');g.imageSmoothingEnabled=false;g.drawImage(packCanvas(kind),0,0,cv.width,cv.height);
   g.textAlign='center';g.textBaseline='middle';g.font=`700 ${5.2*k}px 'Pixelify Sans', monospace`;g.fillStyle='#5a3a0a';g.fillText('SPELL PACK',24*k,53.5*k);
-  if(kind==='triple'||kind==='blackGold'){const n=kind==='triple'?'×3':'×7';g.font=`700 ${7*k}px 'Pixelify Sans', monospace`;g.fillStyle='#ffe9a8';g.strokeStyle=kind==='triple'?'#24124a':'#000000';g.lineWidth=k;g.strokeText(n,38*k,12*k);g.fillText(n,38*k,12*k);}}
+  const cards=GACHA.packs[kind]?.n||1;
+  if(cards>1){const n='×'+cards,x=cards>9?36.5:38;g.font=`700 ${7*k}px 'Pixelify Sans', monospace`;g.fillStyle='#ffe9a8';g.strokeStyle=kind==='triple'?'#24124a':kind==='rainbow'?'#1a0f2e':kind==='whiteGold'?'#5a3a0a':'#000000';g.lineWidth=k;g.strokeText(n,x*k,12*k);g.fillText(n,x*k,12*k);}}
 
 /* ---------- toys: balls (shared/catflix/rules.js toys; in the game the server counts the knocks: backend/utils/catflix/toys.js) ---------- */
 // What each costs and how many knocks it lasts, the happiness a knock gives, and the love for you a knock by someone
@@ -3396,7 +3398,7 @@ function renderShop(){
   $('shopOffers').innerHTML=Object.entries(GACHA.packs).map(([k,p])=>`<div class="offer"><button class="packbtn" data-buy="${k}" ${me.pp<p.price?'disabled':''} title="Buy a ${p.l}"><canvas data-pack="${k}"></canvas></button>
     <div class="ofname">${p.l}</div><div class="note" style="margin:0">${p.n} card${p.n>1?'s':''}</div><button class="btn acc" data-buy="${k}" ${me.pp<p.price?'disabled':''}>Buy · ${fmtPP(p.price)} PP</button></div>`).join('');
   $('shopOffers').querySelectorAll('canvas[data-pack]').forEach(cv=>paintPack(cv,cv.dataset.pack,3));
-  const owned=[];for(const k of ['blackGold','triple','single'])for(let i=0;i<(me.packs[k]||0);i++)owned.push(k);
+  const owned=[];for(const k of ['whiteGold','rainbow','blackGold','triple','single'])for(let i=0;i<(me.packs[k]||0);i++)owned.push(k);
   $('myPacks').innerHTML=owned.length?owned.map(k=>`<button class="packbtn small" data-open="${k}" title="Open this ${GACHA.packs[k].l}"><canvas data-pack="${k}"></canvas></button>`).join(''):'<p class="note" style="margin:0">No packs yet — buy one on the left.</p>';
   $('myPacks').querySelectorAll('canvas[data-pack]').forEach(cv=>paintPack(cv,cv.dataset.pack,2));
   const total=Object.values(me.cards).reduce((a,b)=>a+b,0),kinds=Object.keys(me.cards).filter(id=>regDocs.has(id)&&me.cards[id]>0).length;
@@ -3434,7 +3436,7 @@ $('gachaPack').onclick=async()=>{
   }
   const pb=$('gachaPack');pb.classList.add('shake');$('gachaHint').textContent='';
   await new Promise(r=>setTimeout(r,650));pb.classList.add('burst');await new Promise(r=>setTimeout(r,260));pb.hidden=true;
-  const box=$('gachaCards');box.hidden=false;box.innerHTML='';box.classList.toggle('many',GO.pulls.length>4);
+  const box=$('gachaCards');box.hidden=false;box.innerHTML='';box.classList.toggle('many',GO.pulls.length>4);box.classList.toggle('lots',GO.pulls.length>8);box.classList.toggle('heaps',GO.pulls.length>15);
   GO.pulls.forEach((p,i)=>{const r=regDocs.get(p.id),rr=rarityOf(r&&r.rarity);
     const el=document.createElement('button');el.type='button';el.className='gcard deal';el.style.setProperty('--rc',rr.c);el.style.animationDelay=(i*140)+'ms';el.dataset.r=rr.k;
     el.setAttribute('aria-label','Face-down card — click to reveal');

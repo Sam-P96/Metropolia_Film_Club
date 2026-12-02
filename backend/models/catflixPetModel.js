@@ -38,6 +38,12 @@ const catflixPetSchema = new Schema(
             by: { type: Schema.Types.ObjectId, ref: "User", default: null },
             at: { type: Date, default: null },
         },
+        // Plain praises today (the Helsinki date, from 00:00), for their
+        // shrinking returns (shared/catflix/rules.js care.praise).
+        praises: {
+            day: { type: String, default: null },
+            count: { type: Number, default: 0 },
+        },
         roomStyle: { type: String, default: "cozy" },
         aura: { type: String, default: null },
     },

@@ -31,7 +31,7 @@ function playerView(player) {
     return {
         food: player.food,
         balls: Object.fromEntries(Object.keys(CATFLIX.toys.balls).map((kind) => [kind, player.balls?.[kind] > 0 ? player.balls[kind] : null])),
-        packs: { single: player.packs?.single ?? 0, triple: player.packs?.triple ?? 0, blackGold: player.packs?.blackGold ?? 0 },
+        packs: Object.fromEntries(Object.keys(CATFLIX.packs).map((kind) => [kind, player.packs?.[kind] ?? 0])),
         cards,
         auras: player.auras ?? [],
         styles: ["cozy", ...(player.styles ?? []).filter((style) => style !== "cozy")],
