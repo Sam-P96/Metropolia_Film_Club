@@ -44,6 +44,40 @@ describe("Kitty Race pays more the more members race (no database)", () => {
     });
 });
 
+describe("Kitty Race's house cats: no skin twice, as many base forms as can be (no database)", () => {
+    const { houseSkins } = require("../utils/catflix/kittyRace");
+    const { randomInt } = require("crypto");
+    // Base forms a to e, three colours each: a1, a2, a3, b1...
+    const forms = ["a", "b", "c", "d", "e"].flatMap((base) => [1, 2, 3].map((n) => ({ _id: `${base}${n}`, baseFormId: base })));
+    const baseOf = (id) => id[0];
+
+    test("never a member's skin or another house cat's, and every base form once before any twice", () => {
+        for (let run = 0; run < 300; run++) {
+            const taken = ["a1", "c2"];
+            const skins = houseSkins(forms, taken, 8, randomInt);
+            assert.equal(new Set([...taken, ...skins]).size, 10, "no skin twice");
+            // a and c are in already: the first 3 house cats are b, d and e, then the rest spread 2 a base form.
+            assert.deepEqual(skins.slice(0, 3).map(baseOf).sort(), ["b", "d", "e"]);
+            const perBase = {};
+            for (const id of [...taken, ...skins]) perBase[baseOf(id)] = (perBase[baseOf(id)] ?? 0) + 1;
+            assert.deepEqual(Object.values(perBase).sort(), [2, 2, 2, 2, 2], "10 cats over 5 base forms: 2 each");
+        }
+    });
+
+    test("fewer skins than cats: a skin twice only once every skin is in, and still spread over the base forms", () => {
+        const few = forms.slice(0, 4); // a1, a2, a3, b1
+        const skins = houseSkins(few, ["a1"], 9, randomInt);
+        const counts = {};
+        for (const id of ["a1", ...skins]) counts[id] = (counts[id] ?? 0) + 1;
+        assert.deepEqual(Object.values(counts).sort(), [2, 2, 3, 3], "10 cats on 4 skins: as even as can be");
+        assert.equal(skins[0], "b1", "b1 first: the only base form not in yet");
+    });
+
+    test("no forms at all: no skins", () => {
+        assert.deepEqual(houseSkins([], ["x"], 3, randomInt), [null, null, null]);
+    });
+});
+
 describe("Ruin Run's engine and payout (no database)", () => {
     test("the server's replay gets exactly what the page played", () => {
         for (const seed of [1, 42, 987654, 2 ** 30]) {

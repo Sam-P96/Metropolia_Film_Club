@@ -192,6 +192,47 @@ function shuffled(list, random) {
     return out;
 }
 
+// Skins for `count` house cats, from `forms` (registered forms: { _id,
+// baseFormId }), in a race whose members' cats wear `taken` (skin ids).
+// Never a skin already in the race, members' or another house cat's, while
+// there's one left; and as many different base forms as can be: a base
+// form already in the race (a Sock Puppet in any colour) only once every
+// base form is. Each cat in turn: of the skins used least (none, until
+// they've all been used), those whose base form is used least; one of
+// those base forms at random, then one of its skins. `random(n)`: 0 to n - 1.
+function houseSkins(forms, taken, count, random) {
+    if (!forms.length) return Array(count).fill(null);
+    const baseOf = new Map(forms.map((form) => [String(form._id), String(form.baseFormId)]));
+    const skinUses = new Map();
+    const baseUses = new Map();
+    const use = (skinId) => {
+        if (!skinId) return;
+        skinUses.set(skinId, (skinUses.get(skinId) ?? 0) + 1);
+        const base = baseOf.get(skinId);
+        if (base) baseUses.set(base, (baseUses.get(base) ?? 0) + 1);
+    };
+    for (const skinId of taken) use(skinId ? String(skinId) : null);
+
+    const picks = [];
+    for (let i = 0; i < count; i++) {
+        const scored = forms.map((form) => {
+            const id = String(form._id);
+            return { id, base: baseOf.get(id), skin: skinUses.get(id) ?? 0, baseCount: baseUses.get(baseOf.get(id)) ?? 0 };
+        });
+        const leastSkin = Math.min(...scored.map((s) => s.skin));
+        const fresh = scored.filter((s) => s.skin === leastSkin);
+        const leastBase = Math.min(...fresh.map((s) => s.baseCount));
+        const best = fresh.filter((s) => s.baseCount === leastBase);
+        const bases = [...new Set(best.map((s) => s.base))];
+        const base = bases[random(bases.length)];
+        const ofBase = best.filter((s) => s.base === base);
+        const pick = ofBase[random(ofBase.length)].id;
+        picks.push(pick);
+        use(pick);
+    }
+    return picks;
+}
+
 // A race's mishaps (shared/catflix/rules.js kittyRace.mishaps), by lane,
 // never the `winner`'s lane and never two to one cat: so they don't change
 // who wins, and every cat keeps the same chance. Any of them can happen in
@@ -315,11 +356,14 @@ async function startRace(raceId, { by = null, random = crypto.randomInt, now = n
         // The winner first: a place in the field of `racers` cats (the
         // members' cats, then the house cats), every place the same chance.
         const winnerAt = random(RULES.racers);
-        const forms = await PetForm.find().select("_id").lean();
+        const forms = await PetForm.find().select("_id baseFormId").lean();
         const pvp = new Set((await User.find({ _id: { $in: race.entries.map((entry) => entry.user) }, pvp: true }).select("_id").lean()).map((user) => String(user._id)));
         const players = race.entries.map((entry) => ({ owner: entry.user, username: entry.username, name: entry.name, skinId: entry.skinId, pvp: pvp.has(String(entry.user)) }));
         const names = shuffled(RULES.houseCats.filter((name) => !players.some((p) => p.name === name)), random);
-        const house = names.slice(0, RULES.racers - players.length).map((name) => ({ owner: null, username: "", name, skinId: forms.length ? String(forms[random(forms.length)]._id) : null }));
+        // House cats: no skin already in the race, and as many base forms as can be (houseSkins).
+        const houseNames = names.slice(0, RULES.racers - players.length);
+        const skins = houseSkins(forms, players.map((p) => p.skinId), houseNames.length, random);
+        const house = houseNames.map((name, i) => ({ owner: null, username: "", name, skinId: skins[i] }));
         const field = [...players, ...house];
         const racers = shuffled(field, random);
         const winner = racers.indexOf(field[winnerAt]);
@@ -460,4 +504,4 @@ async function racesFor(userId, now = new Date()) {
     return { mine: mine ? raceView(mine, now) : null, open: open.map((race) => raceView(race, now)), live: live.map((race) => raceView(race, now)) };
 }
 
-module.exports = { WalletError, RULES, mishapsFor, houseThrows, finishOrder, raceView, openRace, joinRace, leaveRace, startRace, startDue, settleRace, settleDue, throwItem, watchRace, racesFor };
+module.exports = { WalletError, RULES, mishapsFor, houseThrows, houseSkins, finishOrder, raceView, openRace, joinRace, leaveRace, startRace, startDue, settleRace, settleDue, throwItem, watchRace, racesFor };
