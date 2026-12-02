@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   30 cards for 1,000,000 PP, in pearl-white foil with a gold shimmer. Its
   cards are dealt six to a row (five on a phone). Admins can award it from
   the admin panel too.
-- Catflix No Chill: a 6th booster pack in the shop, the Video Glitch Pack:
+- Catflix No Chill: a 6th booster pack in the shop, the Glitch Pack:
   100 cards for 3,000,000 PP. The pack glitches like the Glitch username
   effect, in its Video colours (white, cyan and magenta): cyan and magenta
   ghosts either side, slices torn sideways, a jolt, a noise line and a

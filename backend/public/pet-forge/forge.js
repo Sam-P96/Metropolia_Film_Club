@@ -3289,7 +3289,7 @@ function castDrawHi(G,k,now){ // the card itself + the flash (full resolution)
 
 /* ================= Gacha shop: buy booster packs, open them, flip cards to reveal ================= */
 const GACHA={startPP:500000,testPP:100000,
-  packs:{single:{l:'Single Pack',n:1,price:75000},triple:{l:'Triple Pack',n:3,price:150000},blackGold:{l:'Black & Gold Pack',n:7,price:300000},rainbow:{l:'Rainbow Pack',n:15,price:600000},whiteGold:{l:'White & Gold Pack',n:30,price:1000000},glitch:{l:'Video Glitch Pack',n:100,price:3000000}},
+  packs:{single:{l:'Single Pack',n:1,price:75000},triple:{l:'Triple Pack',n:3,price:150000},blackGold:{l:'Black & Gold Pack',n:7,price:300000},rainbow:{l:'Rainbow Pack',n:15,price:600000},whiteGold:{l:'White & Gold Pack',n:30,price:1000000},glitch:{l:'Glitch Pack',n:100,price:3000000}},
   odds:[['common',50],['uncommon',20],['rare',15],['epic',10],['legendary',5]]};   // % per card
 const playerDocs=new Map();
 const ME=()=>{const d=playerDocs.get('me')||{};return {pp:Number.isFinite(d.pp)?d.pp:GACHA.startPP,cards:{...(d.cards||{})},packs:{single:0,triple:0,blackGold:0,rainbow:0,whiteGold:0,glitch:0,...(d.packs||{})},pending:d.pending||null,auras:{...(d.auras||{})},profile:{...(d.profile||{})},egg:d.egg||null,food:Number.isFinite(d.food)?d.food:0,balls:{...(d.balls||{})},cheats:{tnt:0,banana:0,...(d.cheats||{})}};};
@@ -3313,13 +3313,13 @@ function rollCard(){
 
 /* ---------- pixel booster pack ---------- */
 const PACK={W:48,H:72};
-// The Video Glitch Pack's colours: the Video glitch username effect's white, cyan and magenta (shared/cosmetics/catalogue.js GLITCH).
+// The Glitch Pack's colours: the Video glitch username effect's white, cyan and magenta (shared/cosmetics/catalogue.js GLITCH).
 const GLITCH={hi:'#ffffff',lt:'#f2f6ff',md:'#19e6ff',dk:'#ff2fb3'};
 function drawPack(kind){
   const c=document.createElement('canvas');c.width=PACK.W;c.height=PACK.H;const g=c.getContext('2d'),px=cardPx(g),rnd=seeded(kind==='triple'?31:kind==='blackGold'?53:kind==='rainbow'?71:kind==='whiteGold'?97:kind==='glitch'?113:17),W=PACK.W,H=PACK.H;
   const glitch=kind==='glitch',M=glitch?GLITCH:GOLD;   // the metal: gold, or the glitch's white, cyan and magenta
   // Single: red. Triple: purple. Black & Gold: black foil, the gold all the brighter on it. Rainbow: diagonal rainbow foil.
-  // White & Gold: pearl-white foil with a gold shimmer. Video Glitch: a dark screen, scanlines and cyan/magenta streaks.
+  // White & Gold: pearl-white foil with a gold shimmer. Glitch: a dark screen, scanlines and cyan/magenta streaks.
   const pal=kind==='triple'?{a:'#3a1e6e',b:'#5a2fa0',c:'#7a4cd0',d:'#24124a'}:kind==='blackGold'?{a:'#0b0a0c',b:'#17151a',c:'#232027',d:'#000000'}:kind==='rainbow'?{d:'#1a0f2e'}:kind==='whiteGold'?{a:'#d8d2c4',b:'#e9e5da',c:'#f7f4ec',d:'#7a6230'}:glitch?{d:'#05060d'}:{a:'#7a0e20',b:'#a3142a',c:'#cc2a40',d:'#4e0814'};
   if(kind==='rainbow'){for(let y=5;y<H-5;y++)for(let x=2;x<W-2;x++){const band=Math.floor(((x+(y-5)*.6)/(W+(H-10)*.6))*7);px(x,y,1,1,`hsl(${band*300/6},78%,${y<14||y>H-14?40:50}%)`);}}
   else if(glitch){for(let y=5;y<H-5;y++)px(2,y,W-4,1,y%2?'#0c1022':'#151a38');   // scanlines
@@ -3351,7 +3351,7 @@ function paintPack(cv,kind,k=3){cv.width=PACK.W*k;cv.height=PACK.H*k;
   if(kind==='glitch'){cv.dataset.glitch=k;cv.dataset.gseed=Math.floor(Math.random()*2400);glitchFrame(cv,performance.now());startGlitch();return;}
   delete cv.dataset.glitch;drawPackFace(cv.getContext('2d'),kind,k);}
 
-/* ---------- the Video Glitch Pack, glitching: like the Glitch username effect, the pack in white with cyan and magenta
+/* ---------- the Glitch Pack, glitching: like the Glitch username effect, the pack in white with cyan and magenta
    ghosts either side, and every so often torn into slices that jump sideways, flashes of colour, a skew and a noise line ---------- */
 const REDUCED_MOTION=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const glitchLayers=new Map();   // k -> the pack's face, and cyan and magenta copies of it

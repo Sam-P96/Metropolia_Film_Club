@@ -493,7 +493,7 @@ describe("Catflix No Chill", { skip: !uri ? "set MONGO_TEST_URI to run these" : 
         assert.match((await call(rich, "POST", "/packs/open", { kind: "whiteGold" })).body.error, /no White & Gold Packs/);
     });
 
-    test("the shop: a Video Glitch Pack is 3,000,000 PP and 100 cards", async () => {
+    test("the shop: a Glitch Pack is 3,000,000 PP and 100 cards", async () => {
         const rich = await member({ pp: 3500000 });
         await withPet(rich);
         await call(rich, "POST", "/shop/buy", { item: "pack", kind: "glitch" });
@@ -503,7 +503,7 @@ describe("Catflix No Chill", { skip: !uri ? "set MONGO_TEST_URI to run these" : 
         assert.equal(opened.body.player.packs.glitch, 0);
         const inDeck = Object.values(opened.body.player.cards).reduce((sum, count) => sum + count, 0);
         assert.equal(inDeck, 100, "all 100 in the deck");
-        assert.match((await call(rich, "POST", "/packs/open", { kind: "glitch" })).body.error, /no Video Glitch Packs/);
+        assert.match((await call(rich, "POST", "/packs/open", { kind: "glitch" })).body.error, /no Glitch Packs/);
     });
 
     test("the shop: packs (cards rolled on the server), auras at 500,000 (Rain Cloud 800,000, half in the Black Friday Sale), food up to 100, room styles; never charged twice", async () => {
