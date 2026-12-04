@@ -35,10 +35,12 @@ const serpentRunSchema = new Schema(
         ticks: { type: Number, default: 0 },
         inputs: { type: Number, default: 0 },
         length: { type: Number, default: 0 },
+        // The fastest it got, in tenths of the starting speed (1.8× is 18).
+        speed: { type: Number, default: 0 },
         eaten: { type: Number, default: 0 },
         endedBy: { type: String, enum: ["tail", "red", "chaser", "time", "stopped", null], default: null },
-        // What it's worth: its longest length × 0.35 × the bet, to the nearest
-        // 1 PP (0: free play).
+        // What it's worth: its top speed × its longest length × 0.1 × the
+        // bet, to the nearest 1 PP (0: free play).
         worth: { type: Number, default: 0 },
         // What a cash-out paid: the bet back in its own coins, the rest in
         // P-PP (less than the bet: split like it).

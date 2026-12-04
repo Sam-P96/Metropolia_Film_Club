@@ -18,6 +18,8 @@ const SOUND = {
   wake: { fromHz: 180, toHz: 320, ms: 200, volume: 0.05 },
   // A chaser crashing into another red orb.
   boom: { fromHz: 160, toHz: 40, ms: 320, volume: 0.18, noise: { fromHz: 1400, toHz: 200, ms: 260, volume: 0.06 } },
+  // A red orb destroyed by the shield: a quick electric crackle down.
+  zap: { fromHz: 1400, toHz: 300, ms: 140, volume: 0.05, noise: { fromHz: 3000, toHz: 800, ms: 120, volume: 0.03 } },
   // A chaser taking a tail orb.
   bite: { fromHz: 420, toHz: 180, ms: 160, volume: 0.06 },
   // The run over.
@@ -77,6 +79,11 @@ const SOUNDS = {
     const { fromHz, toHz, ms, volume, noise } = SOUND.boom
     playVoice(context, { at, ms, type: 'sine', fromHz, toHz, volume, attackMs: 2 })
     playNoise(context, { at, ms: noise.ms, type: 'lowpass', fromHz: noise.fromHz, toHz: noise.toHz, volume: noise.volume, attackMs: 2 })
+  },
+  zap(context, at) {
+    const { fromHz, toHz, ms, volume, noise } = SOUND.zap
+    playVoice(context, { at, ms, type: 'square', fromHz, toHz, volume, attackMs: 1 })
+    playNoise(context, { at, ms: noise.ms, type: 'bandpass', fromHz: noise.fromHz, toHz: noise.toHz, volume: noise.volume, attackMs: 1 })
   },
   bite(context, at) {
     const { fromHz, toHz, ms, volume } = SOUND.bite

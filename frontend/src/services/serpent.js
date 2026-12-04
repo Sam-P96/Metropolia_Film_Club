@@ -14,7 +14,7 @@ export function startSerpentRun(bet) {
 
 // The run's over: its inputs (turns, arrows held and let go) and the
 // steps it played. The server
-// plays it again: { run: { length, worth, ... }, best: { personal, site,
+// plays it again: { run: { length, speed, worth, ... }, best: { personal, site,
 // previous }, status }.
 export function finishSerpentRun(id, inputs, endTick) {
   return api(`/serpent/runs/${id}/finish`, { method: 'POST', body: { inputs, endTick } })

@@ -138,6 +138,12 @@ export function createRenderer(canvas) {
           say(cue.x, cue.y - 16, 'BOOM', COL.y)
           shake = 0.3
           break
+        case 'zap':
+          burst(cue.x, cue.y, COL.b, 16)
+          burst(cue.x, cue.y, COL.r, 8)
+          rings.push({ x: cue.x, y: cue.y, life: 1, col: COL.b })
+          say(cue.x, cue.y - 14, 'ZAP', COL.b)
+          break
         case 'bite':
           burst(cue.x, cue.y, COL.w, 14)
           burst(cue.rx, cue.ry, COL.r, 18)

@@ -219,6 +219,33 @@ describe("the engine", () => {
         assert.ok(s.reds[0].x > 300 && s.reds[0].x < 360, `drifted to ${s.reds[0].x}`);
     });
 
+    test("a red orb a chaser pulled that runs into another red orb destroys both", () => {
+        const s = engine.newRun({ seed: 1, visual: true });
+        s.yellows = [];
+        s.reds = [
+            { x: 300, y: 300, id: 1, state: "idle", t: 0, hx: 1, hy: 0, vx: 120, vy: 0, born: 0, trail: [] },
+            { x: 330, y: 300, id: 2, state: "idle", t: 0, hx: 1, hy: 0, vx: 0, vy: 0, born: 0, trail: [] },
+            { x: 500, y: 100, id: 3, state: "idle", t: 0, hx: 1, hy: 0, vx: 0, vy: 0, born: 0, trail: [] },
+        ];
+        for (let i = 0; i < engine.TICK_HZ && s.reds.length === 3; i++) engine.step(s);
+        assert.deepEqual(
+            s.reds.map((r) => r.id),
+            [3],
+            "the drifting one and the one it hit are gone"
+        );
+        assert.ok(s.cues.some((cue) => cue.type === "boom"));
+
+        // Two still ones next to each other don't count: nothing is moving.
+        const still = engine.newRun({ seed: 1, visual: false });
+        still.yellows = [];
+        still.reds = [
+            { x: 300, y: 300, id: 1, state: "idle", t: 0, hx: 1, hy: 0, vx: 0, vy: 0, born: 0, trail: [] },
+            { x: 305, y: 300, id: 2, state: "idle", t: 0, hx: 1, hy: 0, vx: 0, vy: 0, born: 0, trail: [] },
+        ];
+        engine.step(still);
+        assert.equal(still.reds.length, 2);
+    });
+
     // A run with a chaser parked on its head, and one on its tail.
     function withChaser(where) {
         const s = engine.newRun({ seed: 9, visual: false });
@@ -231,7 +258,7 @@ describe("the engine", () => {
         return s;
     }
 
-    test("a blue orb's shield: a chaser on the head or the tail does nothing for 3 seconds", () => {
+    test("a blue orb's shield: a chaser on the head or the tail is destroyed, for 3 seconds", () => {
         const bare = withChaser("head");
         engine.step(bare);
         assert.deepEqual([bare.over, bare.endedBy], [true, "chaser"]);
@@ -239,7 +266,7 @@ describe("the engine", () => {
         const shielded = withChaser("head");
         shielded.shield = engine.SHIELD_TICKS;
         engine.step(shielded);
-        assert.equal(shielded.over, false, "no death");
+        assert.deepEqual([shielded.over, shielded.reds.length], [false, 0], "no death, and the chaser is gone");
 
         const tailHit = withChaser("tail");
         engine.step(tailHit);
@@ -248,12 +275,12 @@ describe("the engine", () => {
         const tailSafe = withChaser("tail");
         tailSafe.shield = engine.SHIELD_TICKS;
         engine.step(tailSafe);
-        assert.deepEqual([tailSafe.tail, tailSafe.reds.length, tailSafe.over], [6, 1, false], "no shortening, and the chaser goes on");
+        assert.deepEqual([tailSafe.tail, tailSafe.reds.length, tailSafe.over], [6, 0, false], "no shortening, and the chaser is gone");
 
         assert.equal(engine.SHIELD_TICKS, 3 * engine.TICK_HZ);
     });
 
-    test("eating a blue orb gives the shield; a sleeping red orb still ends the run under it", () => {
+    test("eating a blue orb gives the shield; a sleeping red orb on the head or tail is destroyed under it", () => {
         const s = engine.newRun({ seed: 3, visual: true });
         s.yellows = [];
         s.blue = { x: s.x + 12, y: s.y };
@@ -262,7 +289,21 @@ describe("the engine", () => {
         assert.ok(s.shield > engine.SHIELD_TICKS - 2);
         assert.ok(s.cues.some((cue) => cue.type === "shield"));
 
+        s.cues.length = 0;
         s.reds.push({ x: s.x + 6, y: s.y, id: 50, state: "idle", t: 0, hx: 1, hy: 0, born: 0, trail: [] });
+        engine.step(s);
+        assert.deepEqual([s.over, s.reds.length], [false, 0]);
+        assert.ok(s.cues.some((cue) => cue.type === "zap"));
+
+        s.tail = 6;
+        const seg = engine.segPos(s, 4);
+        s.reds.push({ x: seg.x, y: seg.y, id: 51, state: "idle", t: 0, hx: 1, hy: 0, born: 0, trail: [] });
+        engine.step(s);
+        assert.deepEqual([s.over, s.reds.length, s.tail], [false, 0, 6], "on the tail: gone, nothing lost");
+
+        // Once the shield is over, a sleeping red orb ends the run again.
+        s.shield = 0;
+        s.reds.push({ x: s.x + 6, y: s.y, id: 52, state: "idle", t: 0, hx: 1, hy: 0, born: 0, trail: [] });
         engine.step(s);
         assert.deepEqual([s.over, s.endedBy], [true, "red"]);
     });
@@ -280,15 +321,32 @@ describe("the engine", () => {
         assert.ok(blues <= eaten * 0.1 + 10 && blues >= eaten * 0.04, `${blues} blue for ${eaten} eaten`);
     });
 
-    test("a run pays its longest length × 0.35 × the bet, to the nearest 1 PP", () => {
-        assert.equal(payoutFor(100, 12), 420);
-        assert.equal(payoutFor(10, 1), 4, "3.5 rounds up");
-        assert.equal(payoutFor(10, 3), 11, "10.5 rounds up");
-        assert.equal(payoutFor(10, 2), 7);
-        assert.equal(payoutFor(25, 1), 9, "8.75");
-        assert.equal(payoutFor(1000, 7), 2450);
-        assert.equal(payoutFor(25, 3), 26);
-        assert.equal(payoutFor(500, 0), 0);
+    test("a run pays its top speed × its longest length × 0.1 × the bet, to the nearest 1 PP", () => {
+        assert.equal(payoutFor(100, 12, 18), 216, "1.8 × 12 × 0.1 × 100");
+        assert.equal(payoutFor(10, 1, 35), 4, "3.5 rounds up");
+        assert.equal(payoutFor(10, 3, 15), 5, "4.5 rounds up");
+        assert.equal(payoutFor(10, 1, 11), 1, "1.1");
+        assert.equal(payoutFor(25, 1, 13), 3, "3.25");
+        assert.equal(payoutFor(1000, 40, 36), 14400);
+        assert.equal(payoutFor(500, 0, 20), 0);
+        assert.equal(payoutFor(250, 7, 10), 175, "never sped up: 1.0×");
+        assert.equal(Math.max(...SERPENT.bets), SERPENT.maxBet);
+        assert.equal(SERPENT.maxBet, 1000);
+    });
+
+    test("the top speed: the HUD's speed (without the boost), in tenths, and only ever up", () => {
+        const s = engine.newRun({ seed: 2, visual: false });
+        assert.equal(s.topSpeed, 10);
+        s.hold = s.dir;
+        engine.step(s);
+        assert.equal(s.topSpeed, 10, "holding to speed up doesn't count");
+        for (const [eaten, tenths] of [[1, 11], [12, 18], [30, 29], [60, 36]]) {
+            const r = engine.newRun({ seed: 2, visual: false });
+            r.eaten = eaten - 1;
+            r.yellows = [{ x: r.x + 4, y: r.y }];
+            engine.step(r);
+            assert.equal(r.topSpeed, tenths, `${eaten} eaten`);
+        }
         assert.equal(Math.max(...SERPENT.bets), SERPENT.maxBet);
         assert.equal(SERPENT.maxBet, 1000);
     });
@@ -356,7 +414,7 @@ describe("the server", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbNam
         const player = await member();
         const { run, s, finish } = await playRun(player, 10, 42);
         const { run: scored } = await finish();
-        assert.deepEqual([scored.status, scored.length, scored.eaten, scored.worth], ["finished", s.maxTail, s.eaten, payoutFor(10, s.maxTail)]);
+        assert.deepEqual([scored.status, scored.length, scored.eaten, scored.worth], ["finished", s.maxTail, s.eaten, payoutFor(10, s.maxTail, s.topSpeed)]);
         await assert.rejects(serpent.finishRun(player._id, run.id, { inputs: [], endTick: 100 }), /That run is over/, "only once");
 
         const quick = await serpent.startRun(player._id, 10);
@@ -371,7 +429,7 @@ describe("the server", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbNam
         const { run, s, finish } = await playRun(player, 100, 42);
         await finish();
         const { payout } = await serpent.cashOut(player._id, run.id);
-        assert.equal(payout, payoutFor(100, s.maxTail));
+        assert.equal(payout, payoutFor(100, s.maxTail, s.topSpeed));
         const tx = await WalletTx.findOne({ user: player._id, reason: "serpentCashOut" }).lean();
         if (payout >= 100) assert.deepEqual([tx.pp, tx.ppp, String(tx.serpent)], [100, payout - 100, run.id]);
         await assert.rejects(serpent.cashOut(player._id, run.id), /can't be cashed out/, "only once");

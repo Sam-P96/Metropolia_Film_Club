@@ -61,7 +61,7 @@ export const C = {
   wake: 0.4, // a chaser's flash before it starts moving (s)
   safeSegs: 4, // tail orbs nearest the head that can't be bitten
   blueChance: 0.1, // each yellow orb eaten: the chance a blue orb appears
-  shield: 3, // a blue orb's immunity to chasers (s)
+  shield: 3, // a blue orb's shield: red orbs touching the serpent are destroyed (s)
   boost: 1.3, // holding the direction the head is going: this times the speed
   // Chasers pull sleeping red orbs near them their way, so they crash into
   // them more often: within pullR px, pulled up to pullAccel px/s² (the
@@ -125,8 +125,9 @@ const pnear = (a, b, r) => (a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y)
 export const segPos = (s, i) => s.path[Math.max(0, s.path.length - 1 - (i + 1) * K)]
 
 // Something the page should show or play a sound for (an orb eaten, a
-// chaser waking…): `type`, and where. Only kept in the browser (`visual`),
-// and nothing here changes the run.
+// chaser waking, a red orb the shield destroyed ('zap')…): `type`, and
+// where. Only kept in the browser (`visual`), and nothing here changes the
+// run.
 function cue(s, type, about = {}) {
   if (s.visual) s.cues.push({ type, ...about })
 }
@@ -155,6 +156,10 @@ export function newRun({ seed, visual = true }) {
     maxTail: 0,
     eaten: 0,
     speed: C.base,
+    // The fastest the run got, as the HUD shows it: speed ÷ the starting
+    // speed, in tenths (1.8× is 18). The boost doesn't count. What a run
+    // pays goes by it (rules.js payoutFor).
+    topSpeed: 10,
     yellows: [],
     reds: [],
     blue: null,
@@ -285,6 +290,8 @@ function eat(s, i) {
   s.tail += 1
   if (s.tail > s.maxTail) s.maxTail = s.tail
   s.speed = Math.min(C.max, C.base + s.eaten * C.perOrb)
+  const tenths = Math.round((s.speed * 10) / C.base)
+  if (tenths > s.topSpeed) s.topSpeed = tenths
   cue(s, 'eat', { x: y.x, y: y.y, length: s.tail, record: s.tail === s.maxTail })
   if (s.eaten % C.redEvery === 0) {
     spawnRed(s)
@@ -367,10 +374,11 @@ function pullSleepers(r, s) {
 }
 
 // Sleeping red orbs a chaser pulled drift on, slowing to a stop. They stay
-// on the field (no looping through the edges).
+// on the field (no looping through the edges). One still drifting that
+// runs into another red orb destroys both, like a chaser.
 function drift(s) {
   for (const o of s.reds) {
-    if (o.state !== 'idle' || (!o.vx && !o.vy)) continue
+    if (o.dead || o.state !== 'idle' || (!o.vx && !o.vy)) continue
     const v = Math.sqrt(o.vx * o.vx + o.vy * o.vy)
     if (v > C.pullMax) {
       o.vx *= C.pullMax / v
@@ -384,7 +392,29 @@ function drift(s) {
       o.vx = 0
       o.vy = 0
     }
+    for (const p of s.reds) {
+      if (p !== o && !p.dead && pnear(o, p, C.orbR * 2 - 2)) {
+        crashed(s, o, p)
+        break
+      }
+    }
   }
+}
+
+// A moving red orb (a chaser, or one a chaser pulled) rams another: both
+// are gone, nothing lost.
+function crashed(s, a, b) {
+  cue(s, 'boom', { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, ax: a.x, ay: a.y, bx: b.x, by: b.y })
+  a.dead = true
+  b.dead = true
+}
+
+// Whether red orb `r` touches the head or any tail orb (under the shield,
+// where that destroys it).
+function touchesSerpent(s, r) {
+  if (r.state === 'idle' ? near(s, r, C.headR + C.orbR - 3) : pnear(s, r, C.headR + C.orbR - 3)) return true
+  for (let j = 0; j < s.tail; j++) if (pnear(r, segPos(s, j), C.orbR + C.segR - 2)) return true
+  return false
 }
 
 function die(s, by) {
@@ -439,7 +469,7 @@ function update(s) {
           break
         }
       }
-      // Under a blue orb's shield a chaser goes straight through the tail.
+      // Under a blue orb's shield the tail destroys it instead (below).
       if (!crash && !shielded) {
         for (let j = 0; j < s.tail; j++) {
           if (pnear(r, segPos(s, j), C.orbR + C.segR - 2)) {
@@ -449,16 +479,20 @@ function update(s) {
         }
       }
     }
-    // A sleeping red orb always ends the run; a chaser (or one waking) only
-    // without the shield.
-    if (r.state === 'idle') {
+    if (shielded) {
+      // Under a blue orb's shield any red orb (sleeping, waking or chasing)
+      // that touches the head or the tail is destroyed, and costs nothing.
+      if (!crash && touchesSerpent(s, r)) {
+        cue(s, 'zap', { x: r.x, y: r.y })
+        r.dead = true
+        continue
+      }
+    } else if (r.state === 'idle') {
+      // Without it, a sleeping red orb ends the run, and so does a chaser.
       if (near(s, r, C.headR + C.orbR - 3)) return die(s, 'red')
-    } else if (!shielded && pnear(s, r, C.headR + C.orbR - 3)) return die(s, 'chaser')
+    } else if (pnear(s, r, C.headR + C.orbR - 3)) return die(s, 'chaser')
     if (crash) {
-      // A chaser rams another red orb: both are gone, nothing lost.
-      cue(s, 'boom', { x: (r.x + crash.x) / 2, y: (r.y + crash.y) / 2, ax: r.x, ay: r.y, bx: crash.x, by: crash.y })
-      r.dead = true
-      crash.dead = true
+      crashed(s, r, crash)
     } else if (hit >= 0) {
       // A chaser hits the tail: it dies, and takes a tail orb with it.
       const q = segPos(s, hit)
@@ -467,8 +501,8 @@ function update(s) {
       r.dead = true
     }
   }
-  s.reds = s.reds.filter((r) => !r.dead)
   drift(s)
+  s.reds = s.reds.filter((r) => !r.dead)
 
   // A minimum of sleeping red orbs, once enough have come (not straight
   // after the cheat has cleared them).
@@ -499,5 +533,5 @@ export function replay({ seed, inputs, endTick }) {
     }
     step(s)
   }
-  return { length: s.maxTail, eaten: s.eaten, ticks: s.tick, over: s.over, endedBy: s.endedBy }
+  return { length: s.maxTail, speed: s.topSpeed, eaten: s.eaten, ticks: s.tick, over: s.over, endedBy: s.endedBy }
 }
