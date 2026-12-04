@@ -35,6 +35,11 @@ const JACKPOT_FEED = {
     // one started, not counted, or never finished.
     forrest: 1,
 
+    // Of what a Wormhole Serpent run loses (PP and P-PP): its bet, less
+    // what its cash-out paid; all of it for a run thrown away or never
+    // finished, like Forrest Bounce.
+    serpent: 1,
+
     // Catflix No Chill. Of what a Ruin Run loses (PP and P-PP): its bet,
     // less what its cash-out paid; all of it for a run thrown away or never
     // finished, like Forrest Bounce.

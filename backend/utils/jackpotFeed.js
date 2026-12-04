@@ -4,7 +4,8 @@ const { JACKPOT_FEED } = require("../config/jackpotFeed");
 // jackpots (config/jackpotFeed.js): from stakes lost to Clanker at Kino
 // Farkle (utils/farkle.js), from what King Loan Shark takes
 // (utils/loanShark/), from Box Office Crash rounds (utils/crash.js), from
-// Forrest Bounce runs (utils/forrest.js), and from Catflix No Chill's Ruin
+// Forrest Bounce runs (utils/forrest.js), Wormhole Serpent runs
+// (utils/serpent.js), and from Catflix No Chill's Ruin
 // Runs and Kitty Races (utils/catflix/). The pools themselves are
 // utils/scratch.js's. For Box Office Crash and Kino Farkle against Clanker,
 // the rest of what was lost goes to Double or Nothing's bonus pot
@@ -73,10 +74,13 @@ const feedFromCrash = (lost) => feedSplit(lost, "crash", "Box Office Crash");
 // A Forrest Bounce run lost `lost` points.
 const feedFromForrest = (lost) => feed(feedShare(lost, JACKPOT_FEED.forrest), "Forrest Bounce");
 
+// A Wormhole Serpent run lost `lost` points.
+const feedFromSerpent = (lost) => feed(feedShare(lost, JACKPOT_FEED.serpent), "Wormhole Serpent");
+
 // A Ruin Run lost `lost` points.
 const feedFromRuinRun = (lost) => feed(feedShare(lost, JACKPOT_FEED.ruinRun), "Ruin Run");
 
 // Kitty Race bets of `lost` points lost, all of a race's together.
 const feedFromKittyRace = (lost) => feed(feedShare(lost, JACKPOT_FEED.kittyRace), "Kitty Race");
 
-module.exports = { feedShare, feedFromClanker, feedFromGomokuClanker, feedFromLoanShark, feedFromCrash, feedFromForrest, feedFromRuinRun, feedFromKittyRace };
+module.exports = { feedShare, feedFromClanker, feedFromGomokuClanker, feedFromLoanShark, feedFromCrash, feedFromForrest, feedFromSerpent, feedFromRuinRun, feedFromKittyRace };

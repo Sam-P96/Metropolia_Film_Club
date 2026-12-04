@@ -24,6 +24,7 @@ const { poolBetsOf } = require("../utils/poolBets");
 const { forgetPoolShop, poolShopDataOf } = require("../utils/poolShop");
 const { crashDataOf, forgetCrashPlayer } = require("../utils/crash");
 const { forrestDataOf, forgetForrestPlayer } = require("../utils/forrest");
+const { serpentDataOf, forgetSerpentPlayer } = require("../utils/serpent");
 const { catflixDataOf, forgetCatflixPlayer } = require("../utils/catflix/data");
 const { orcaDataOf, forgetOrcaPlayer } = require("../utils/orca/player");
 const { forgetQuizMember, quizDataOf } = require("../utils/quiz");
@@ -520,7 +521,7 @@ const updateMe = async (req, res) => {
 const exportMe = async (req, res) => {
     const userId = req.user._id;
 
-    const [account, reviews, comments, filmLogs, walletHistory, farkleMatches, scratchCards, doubleOrNothingGames, slotMachine, resonance, stealAndDefend, pokerSeat, loanShark, blackMarket, gomokuGames, gomokuShop, dailyQuiz, poolGames, poolBets, poolShop, crash, forrestBounce, lordGangOrca, catflixNoChill] = await Promise.all([
+    const [account, reviews, comments, filmLogs, walletHistory, farkleMatches, scratchCards, doubleOrNothingGames, slotMachine, resonance, stealAndDefend, pokerSeat, loanShark, blackMarket, gomokuGames, gomokuShop, dailyQuiz, poolGames, poolBets, poolShop, crash, forrestBounce, wormholeSerpent, lordGangOrca, catflixNoChill] = await Promise.all([
         User.findById(userId).select("-password").lean(),
         Review.find({ user: userId }).lean(),
         Comment.find({ user: userId }).lean(),
@@ -554,6 +555,8 @@ const exportMe = async (req, res) => {
         crashDataOf(userId),
         // Forrest Bounce: their runs, cash-outs and buddies.
         forrestDataOf(userId),
+        // Wormhole Serpent: their runs and cash-outs.
+        serpentDataOf(userId),
         // Lord Gang Orca: their begs, favours and jobs.
         orcaDataOf(userId),
         // Catflix No Chill: their pet, things, Ruin Runs and Kitty Races.
@@ -585,6 +588,7 @@ const exportMe = async (req, res) => {
         eightBallPool: { games: poolGames, bets: poolBets, shop: poolShop },
         crash,
         forrestBounce,
+        wormholeSerpent,
         lordGangOrca,
         catflixNoChill,
     });
@@ -640,6 +644,7 @@ async function deleteAccount(user) {
     await forgetPoolShop(userId);
     await forgetCrashPlayer(userId);
     await forgetForrestPlayer(userId);
+    await forgetSerpentPlayer(userId);
     await forgetOrcaPlayer(userId);
     await forgetCatflixPlayer(userId);
     await forgetQuizMember(userId);

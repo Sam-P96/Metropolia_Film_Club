@@ -49,6 +49,8 @@ const REASONS = {
   crashProtect: 'Box Office Crash: half back (5+ players)',
   forrestEntry: 'Forrest Bounce entry',
   forrestCashOut: 'Forrest Bounce: cashed out',
+  serpentBet: 'Wormhole Serpent bet',
+  serpentCashOut: 'Wormhole Serpent: cashed out',
   catflixShop: 'Catflix No Chill shop',
   ruinRunEntry: 'Ruin Run bet',
   ruinRunCashOut: 'Ruin Run: cashed out',

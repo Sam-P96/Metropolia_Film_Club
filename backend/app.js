@@ -32,6 +32,7 @@ const gomokuRouter = require("./routes/gomokuRouter");
 const poolRouter = require("./routes/poolRouter");
 const crashRouter = require("./routes/crashRouter");
 const forrestRouter = require("./routes/forrestRouter");
+const serpentRouter = require("./routes/serpentRouter");
 const orcaRouter = require("./routes/orcaRouter");
 const quizRouter = require("./routes/quizRouter");
 const adminRouter = require("./routes/adminRouter");
@@ -46,6 +47,7 @@ const { startFarkleSweep } = require("./jobs/farkleSweep");
 const { startScratchSweep } = require("./jobs/scratchSweep");
 const { startGoldenRush } = require("./jobs/goldenRush");
 const { startForrestSweep } = require("./jobs/forrestSweep");
+const { startSerpentSweep } = require("./jobs/serpentSweep");
 const { startCatflixSweep } = require("./jobs/catflixSweep");
 const { startResonanceSweep } = require("./jobs/resonanceSweep");
 const { startStealSweep } = require("./jobs/stealSweep");
@@ -147,6 +149,12 @@ connected
 connected
     .then(() => startForrestSweep())
     .catch((error) => console.error("Couldn't start the Forrest sweep:", error.message));
+
+// Wormhole Serpent: lets go of runs nobody came back to finish, their bets
+// to the scratch jackpots (jobs/serpentSweep.js).
+connected
+    .then(() => startSerpentSweep())
+    .catch((error) => console.error("Couldn't start the Serpent sweep:", error.message));
 
 // Catflix No Chill: Kitty Races due to start by themselves, and Ruin Runs
 // nobody came back to finish (jobs/catflixSweep.js).
@@ -269,6 +277,7 @@ app.use("/api/gomoku", refuseGameBans, gomokuRouter);
 app.use("/api/pool", refuseGameBans, poolRouter);
 app.use("/api/crash", refuseGameBans, crashRouter);
 app.use("/api/forrest", refuseGameBans, forrestRouter);
+app.use("/api/serpent", refuseGameBans, serpentRouter);
 app.use("/api/orca", refuseGameBans, orcaRouter);
 // Catflix No Chill: pets, their care, the Room Room and the pet shop.
 app.use("/api/catflix", refuseGameBans, catflixRouter);

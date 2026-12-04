@@ -18,7 +18,8 @@ const VOTE_TYPES = ["like", "dislike"];
 const FROM_ONE_MEMBER = [
     "review", "trending", "reply", "follow", "pvp", ...Object.values(Notification.EVENT_RSVP_TYPES), "cut", "cutReply", "gift", "scratchWin", "scratchJackpot",
     "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...Notification.FARKLE_TYPES, ...Notification.GOMOKU_TYPES, ...Notification.POOL_TYPES, ...Notification.STEAL_TYPES,
-    "loanJob", "loanRepay", "loanRepaid", "loanBorrowed", "quizWinner", ...Notification.CRASH_TYPES, ...Notification.FORREST_TYPES, ...Notification.RUIN_TYPES, ...Notification.TRADE_TYPES,
+    "loanJob", "loanRepay", "loanRepaid", "loanBorrowed", "quizWinner", ...Notification.CRASH_TYPES, ...Notification.FORREST_TYPES, ...Notification.SERPENT_TYPES, ...Notification.RUIN_TYPES,
+    ...Notification.TRADE_TYPES,
 ];
 
 // The Farkle notifications that wait for the member to act, pinned to the
@@ -449,6 +450,29 @@ async function noteForrestBest(userId, { fruit, score, level, previous, site }) 
     await sendToEach(members, { type: site ? "forrestRecord" : "forrestBest", forrest: { fruit, score, level, previous }, actors: [userId] });
 }
 
+// Wormhole Serpent (utils/serpent.js), as Forrest Bounce's: a run cashed
+// out. 5 times the bet or more (SERPENT.bigWinTimes) is big news: every
+// member hears it, the player included. Anything less goes to the player's
+// followers: what came back, and what they won or lost on it.
+async function noteSerpentCashOut(run, total) {
+    const { SERPENT } = require("../../shared/serpent/rules.js");
+    const big = run.bet > 0 && total >= SERPENT.bigWinTimes * run.bet;
+    const recipients = big ? await User.find().distinct("_id") : await Follow.find({ following: run.user }).distinct("follower");
+    await sendToEach(recipients, {
+        type: big ? "serpentBigWin" : "serpentCashOut",
+        amount: total,
+        serpent: { bet: run.bet, length: run.length, net: total - run.bet },
+        actors: [run.user],
+    });
+}
+
+// Wormhole Serpent: a new longest length, the site's (`site`) or their
+// own. Every member hears it.
+async function noteSerpentBest(userId, { length, previous, site }) {
+    const members = await User.find().distinct("_id");
+    await sendToEach(members, { type: site ? "serpentRecord" : "serpentBest", serpent: { length, previous }, actors: [userId] });
+}
+
 // Catflix No Chill's Ruin Run (utils/catflix/ruinRun.js), as Forrest
 // Bounce's: a run cashed out. 5 times the bet or more (ruinRun.bigWinTimes)
 // is big news: every member hears it, the player included. Anything less
@@ -829,6 +853,8 @@ module.exports = {
     forgetKittyRaceInvites,
     noteForrestCashOut,
     noteForrestBest,
+    noteSerpentCashOut,
+    noteSerpentBest,
     noteRuinCashOut,
     noteRuinBest,
     noteCrashResults,

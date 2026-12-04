@@ -79,6 +79,8 @@ const PoolShop = lazy(() => import("./pages/PoolShop"));
 const Crash = lazy(() => import("./pages/Crash"));
 const ForrestBounce = lazy(() => import("./pages/ForrestBounce"));
 const ForrestPlay = lazy(() => import("./pages/ForrestPlay"));
+const WormholeSerpent = lazy(() => import("./pages/WormholeSerpent"));
+const WormholeSerpentPlay = lazy(() => import("./pages/WormholeSerpentPlay"));
 const Catflix = lazy(() => import("./pages/Catflix"));
 const AllCats = lazy(() => import("./pages/AllCats"));
 const LordGangOrca = lazy(() => import("./pages/LordGangOrca"));
@@ -275,6 +277,14 @@ function App() {
             {/* The game itself, on a screen that doesn't scroll. */}
             <Route path="/games/forrest-bounce/play" element={
               isAuthenticated ? (<ForrestPlay />) : (<Navigate to="/login" state={{ from: location.pathname }} />)
+            } />
+            {/* Wormhole Serpent: grow the longest serpent, cash the best runs out. */}
+            <Route path="/games/wormhole-serpent" element={
+              isAuthenticated ? (<WormholeSerpent />) : (<Navigate to="/login" state={{ from: location.pathname }} />)
+            } />
+            {/* The game itself, on a screen that doesn't scroll. */}
+            <Route path="/games/wormhole-serpent/play" element={
+              isAuthenticated ? (<WormholeSerpentPlay />) : (<Navigate to="/login" state={{ from: location.pathname }} />)
             } />
             <Route path="/games/pool/shop" element={
               isAuthenticated ? (<PoolShop />) : (<Navigate to="/login" state={{ from: location.pathname }} />)

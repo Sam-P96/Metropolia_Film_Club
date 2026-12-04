@@ -73,6 +73,10 @@ const Schema = mongoose.Schema;
 //   forrestEntry     a run's entry (PP first, then P-PP)
 //   forrestCashOut   a run cashed out: the entry back in its own coins, the
 //                    rest in P-PP (less than the entry: split like it)
+// Wormhole Serpent (utils/serpent.js), with the run in `serpent`:
+//   serpentBet       a run's bet (PP first, then P-PP)
+//   serpentCashOut   a run cashed out: the bet back in its own coins, the
+//                    rest in P-PP (less than the bet: split like it)
 // Lord Gang Orca (utils/orca/player.js):
 //   orcaBeg          a beg: PP (never past the PP cap), plus P-PP for a
 //                    question answered right
@@ -119,7 +123,7 @@ const walletTxSchema = new Schema({
             "gomokuBet", "gomokuWin", "gomokuRefund", "gomokuShop",
             "catflixShop", "ruinRunEntry", "ruinRunCashOut", "kittyRaceBet", "kittyRaceWin", "kittyRaceRefund", "catflixGift", "catflixStolen", "catflixTrade", "catflixTradeBack", "catflixCoin",
             "poolBet", "poolWin", "poolRefund", "poolSideBet", "poolSideWin", "poolSideRefund", "poolShop",
-            "crashBet", "crashWin", "crashRefund", "crashProtect", "forrestEntry", "forrestCashOut", "orcaBeg", "orcaForgive",
+            "crashBet", "crashWin", "crashRefund", "crashProtect", "forrestEntry", "forrestCashOut", "serpentBet", "serpentCashOut", "orcaBeg", "orcaForgive",
             "quizPrize", "quizStreak", "adminGrant",
         ],
         required: true,
@@ -148,6 +152,7 @@ const walletTxSchema = new Schema({
     poolBet: {type: Schema.Types.ObjectId, ref: "PoolBet", default: null},
     crash: {type: Schema.Types.ObjectId, ref: "CrashRound", default: null},
     forrest: {type: Schema.Types.ObjectId, ref: "ForrestRun", default: null},
+    serpent: {type: Schema.Types.ObjectId, ref: "SerpentRun", default: null},
     // The Catflix No Chill Ruin Run or Kitty Race a bet or win belongs to.
     catflix: {type: Schema.Types.ObjectId, default: null},
     // An admin's note with P-PP they sent (adminGrant), if they wrote one.
