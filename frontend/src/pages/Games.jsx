@@ -17,6 +17,7 @@ import { TICKET_TYPES, describeHours, ticketType } from '../../../shared/scratch
 import SymbolArt from '../components/slots/SymbolArt'
 import GameTitle from '../components/slots/GameTitle'
 import { SLOTS } from '../../../shared/slots/config.js'
+import { SERPENT } from '../../../shared/serpent/rules.js'
 import StealLogo from '../components/steal/StealLogo'
 import { getStealStatus } from '../services/steal'
 import PokerLogo from '../components/poker/PokerLogo'
@@ -26,6 +27,7 @@ import { GomokuLogo, GomokuTitle } from '../components/gomoku/GomokuChrome'
 import { PoolLogo, PoolTitle } from '../components/pool/PoolChrome'
 import { CrashLogo, CrashTitle } from '../components/crash/CrashChrome'
 import { ForrestLogo, ForrestTitle } from '../components/forrest/ForrestChrome'
+import { SerpentLogo, SerpentTitle } from '../components/serpent/SerpentChrome'
 import CatflixLogo from '../components/catflix/CatflixLogo'
 import { getCatflixMe } from '../services/catflix'
 
@@ -41,7 +43,7 @@ const SCRATCH_TIMED = SCRATCH_TICKETS.filter((type) => type.hours)
 
 // Every game on the site, as a card each, behind "Games" in the nav:
 // Loan Shark first, then Farkle, Box Office Scratch, Catflix No Chill, Infinite
-// Gomoku, 8 Ball Pool, Box Office Crash, Forrest Bounce, Kino Kasino, Kino Poker, Double or Nothing,
+// Gomoku, 8 Ball Pool, Box Office Crash, Forrest Bounce, Wormhole Serpent, Kino Kasino, Kino Poker, Double or Nothing,
 // Lord Gang Orca, and Steal and Defend last (its picture says "Require
 // PvP" until its PvP is on). Every row
 // is as tall as the tallest card, so the cards are all one size. Below them, the PP
@@ -191,6 +193,21 @@ export default function Games() {
                 runs, three a day.
               </p>
               <span className="mt-auto font-semibold text-brand-gold transition-colors group-hover:text-white">Play Forrest Bounce →</span>
+            </Link>
+          </li>
+          <li>
+            <Link to="/games/wormhole-serpent" className={CARD}>
+              <div className="self-start">
+                <SerpentLogo size={40} />
+              </div>
+              <h2 className="font-['Bebas_Neue'] text-3xl leading-none tracking-wide text-white">
+                <SerpentTitle />
+              </h2>
+              <p className="text-white/70">
+                Steer a glowing serpent through a field that loops at every edge. Eat orbs to grow, dodge the chasers, and get paid on your longest
+                length. Bet up to {SERPENT.maxBet.toLocaleString('en-US')} PP, cash out three a day.
+              </p>
+              <span className="mt-auto font-semibold text-brand-gold transition-colors group-hover:text-white">Play Wormhole Serpent →</span>
             </Link>
           </li>
           <li>

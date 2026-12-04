@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Neko Chase</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&family=Silkscreen&display=swap" rel="stylesheet">
+<style>
+/* VOICE: late-night arcade cabinet in the film club lobby, playful
+   IDEA: the playfield is a projected film frame between two sprocket strips
+   PICTURE: the game itself — glowing orbs on a dark screen
+   COLOUR and TYPE: plum-black, marquee gold, neko pink, alarm red; Rubik + Silkscreen numbers
+   LAYOUT: title, framed stage, stat row, status line, rules; stacks on phones */
+:root{color-scheme:dark;--bg:#120f1a;--panel:#1b1726;--line:#2c2640;--ink:#f3eefc;--mute:#a89fbf;--gold:#ffd23f;--pink:#ff8fcf;--red:#ff3b4e}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Rubik,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:960px;margin:0 auto;padding:0 16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;align-items:end;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;padding-top:28px;padding-bottom:14px}
+h1{margin:0;font:800 clamp(32px,6vw,48px)/1.05 Rubik,sans-serif}
+.tag{color:var(--mute);font-size:14px;margin:0}
+</style>
+<header class="wrap top">
+  <h1>Neko Chase</h1>
+  <p class="tag">Prototype — the triangle is a stand-in for the neko sprite</p>
+</header>
+
+<style>
+.reel{position:relative;background:#07060b;border-radius:14px;padding:20px 36px;box-shadow:0 24px 60px #0009}
+.reel::before,.reel::after{content:"";position:absolute;top:14px;bottom:14px;width:14px;border-radius:3px;background:repeating-linear-gradient(to bottom,#2c2640 0 12px,transparent 12px 24px)}
+.reel::before{left:11px}.reel::after{right:11px}
+.stage{position:relative;aspect-ratio:3/2;border-radius:6px;overflow:hidden;background:#0b0a12;touch-action:none;user-select:none;-webkit-user-select:none}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.ov{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;text-align:center;gap:10px;padding:16px;background:radial-gradient(circle,#0b0a12bb,#0b0a12f0);cursor:pointer}
+.ov[hidden]{display:none}
+.ov h2{margin:0;font:800 clamp(26px,5vw,44px)/1.05 Rubik,sans-serif}
+.ov p{margin:0;color:var(--mute);max-width:36ch}
+.btn{font:600 16px Rubik,sans-serif;background:var(--gold);color:#1a1300;border:0;border-radius:999px;padding:12px 28px;min-height:44px;cursor:pointer}
+.btn:focus-visible,.pad button:focus-visible{outline:3px solid var(--pink);outline-offset:3px}
+@media(max-width:600px){.reel{padding:10px 22px}.reel::before{left:6px;width:10px}.reel::after{right:6px;width:10px}}
+</style>
+<main class="wrap">
+  <div class="reel">
+    <div class="stage" id="stage">
+      <canvas id="cv"></canvas>
+      <div class="ov" id="ov">
+        <h2 id="ovT">Neko Chase</h2>
+        <p id="ovP">Eat the yellow orbs, dodge the red ones. Arrow keys or WASD to steer.</p>
+        <button class="btn" id="ovB" type="button">Start</button>
+      </div>
+    </div>
+  </div>
+
+<style>
+.hud{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin-top:14px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.stat b{display:block;font:400 22px/1.2 Silkscreen,monospace;white-space:nowrap}
+.stat small{color:var(--mute);font-size:13px}
+.status{margin:10px 0 0;padding:10px 14px;border-radius:10px;background:var(--panel);border:1px solid var(--line);color:var(--mute);font-size:15px}
+.status.hot{border-color:var(--red);color:#ffd9de;background:#2a121a}
+.pad{display:none;grid-template-columns:repeat(3,60px);grid-template-rows:repeat(2,60px);gap:8px;justify-content:center;margin-top:14px}
+.pad button{font:600 22px Rubik,sans-serif;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;touch-action:none}
+.pad .u{grid-column:2}.pad .l{grid-column:1;grid-row:2}.pad .d{grid-column:2;grid-row:2}.pad .r{grid-column:3;grid-row:2}
+@media(pointer:coarse){.pad{display:grid}}
+@media(max-width:600px){.hud{grid-template-columns:repeat(3,minmax(0,1fr))}.stat b{font-size:18px}}
+</style>
+  <div class="hud">
+    <div class="stat"><small>Score</small><b id="hScore">0</b></div>
+    <div class="stat"><small>Best</small><b id="hBest">0</b></div>
+    <div class="stat"><small>Speed</small><b id="hSpeed">1.0×</b></div>
+    <div class="stat"><small>Tail</small><b id="hTail">0</b></div>
+    <div class="stat"><small>Longest tail</small><b id="hMax">0</b></div>
+  </div>
+  <p class="status" id="status">Chasers are asleep.</p>
+  <div class="pad" aria-label="Direction pad">
+    <button class="u" data-d="0,-1" aria-label="Up">▲</button>
+    <button class="l" data-d="-1,0" aria-label="Left">◀</button>
+    <button class="d" data-d="0,1" aria-label="Down">▼</button>
+    <button class="r" data-d="1,0" aria-label="Right">▶</button>
+  </div>
+</main>
+
+<style>
+.rules{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;padding-top:28px;padding-bottom:40px}
+.rules h3{margin:0 0 6px;font:600 18px Rubik,sans-serif}
+.rules ul{margin:0;padding-left:20px;color:var(--mute)}
+.rules li{margin:4px 0}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;vertical-align:-1px;margin-right:4px}
+@media(max-width:600px){.rules{grid-template-columns:1fr}}
+</style>
+<section class="wrap rules">
+  <div>
+    <h3>How to play</h3>
+    <ul>
+      <li>Steer with the arrow keys or WASD. On a phone, swipe or use the pad. You only ever move in straight lines.</li>
+      <li><span class="dot" style="background:#ffd23f"></span>Yellow orb: +1 point, a white orb joins your tail, and you get faster.</li>
+      <li><span class="dot" style="background:#ff3b4e"></span>Every yellow orb also drops a red orb. Touch one and the run is over.</li>
+      <li>After 10 red orbs have spawned, the field always keeps at least 10 sleeping red orbs.</li>
+      <li>The edges loop: leave one side and you come out the other. Chasers can't — they hit the wall and curve back toward you. Biting your own tail ends the run. Space or P pauses.</li>
+    </ul>
+  </div>
+  <div>
+    <h3>The chasers</h3>
+    <ul>
+      <li>From the 16th yellow orb on, every yellow orb you eat instantly wakes the oldest sleeping red orb into a chaser.</li>
+      <li>Once chasers are out, every yellow orb you eat brings 2 new ones (up to 4 on screen at once).</li>
+      <li>Each of those yellow orbs also rolls a chance for one extra chaser. It starts at 1% and doubles every time. At 100% the extra chaser becomes guaranteed and a fresh 1% chance for one more begins.</li>
+      <li>Chasers can't turn sharply — they curve. Use your straight-line turns to shake them.</li>
+      <li>A chaser that hits another red orb (or another chaser) destroys both — no point lost.</li>
+      <li>A chaser that hits your tail dies, but it takes 1 point and 1 tail orb with it.</li>
+    </ul>
+  </div>
+</section>
+
+<script>
+{
+// ===== Tuning — tweak freely =====
+const W = 720, H = 480;              // logical playfield size
+const C = {
+  base: 110,        // starting speed (px/s)
+  perOrb: 7,        // speed added per yellow orb
+  max: 400,         // speed cap
+  headR: 10, orbR: 7, segR: 6,
+  spacing: 16,      // distance between tail orbs (px)
+  step: 2,          // path sample spacing (px)
+  minTurnGap: 12,   // px travelled before another queued turn applies
+  redEvery: 1,      // a red orb every N yellow orbs
+  chaseAfter: 15,   // every yellow orb eaten after this many wakes chaser(s) at once
+  chaseTail: 0,     // optional: tail must be longer than this for chasers (0 = off)
+  chaserFrom: 'oldest', // 'oldest' = oldest sleeping red orb chases, 'newest' = the one that just spawned
+  keepAfter: 10,    // after this many red spawns...
+  keepIdle: 10,     // ...always keep at least this many sleeping red orbs
+  extraStart: .01,  // starting chance of one extra chaser per yellow orb eaten
+  extraGrowth: 2,   // chance multiplies by this after every yellow orb that wakes chasers
+  yellowOnChase: 2, // once chasers are active, each yellow orb eaten spawns this many new ones
+  maxYellow: 4,     // most yellow orbs allowed on screen at once
+  chaseFactor: .8,  // chaser speed as share of player speed
+  chaseMin: 120,    // chaser minimum speed
+  turn: 2.4,        // chaser turn rate (rad/s) — lower = wider curves
+  wake: .4,         // short flash before a chaser starts moving (s)
+  safeSegs: 4       // tail orbs nearest the head that can't kill you
+};
+const K = C.spacing / C.step;
+const COL = { y: '#ffd23f', w: '#f4f1ff', r: '#ff3b4e', p: '#ff8fcf' };
+
+const stage = document.getElementById('stage'), cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const ov = document.getElementById('ov'), ovT = document.getElementById('ovT'), ovP = document.getElementById('ovP'), ovB = document.getElementById('ovB');
+const el = id => document.getElementById(id);
+const hScore = el('hScore'), hBest = el('hBest'), hSpeed = el('hSpeed'), hTail = el('hTail'), hMax = el('hMax'), status = el('status');
+
+let scale = 1;
+function fit() {
+  const r = stage.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+  cv.width = Math.max(1, Math.round(r.width * d)); cv.height = Math.max(1, Math.round(r.height * d));
+  scale = cv.width / W;
+}
+const stageObs = new ResizeObserver(fit); stageObs.observe(stage);
+
+// Pre-rendered glowing orb sprites
+function sprite(color, r, glow) {
+  const s = Math.ceil(r + glow) * 2, c = document.createElement('canvas');
+  c.width = c.height = s * 2;
+  const g = c.getContext('2d'); g.scale(2, 2);
+  const m = s / 2, gr = g.createRadialGradient(m, m, 0, m, m, m);
+  gr.addColorStop(0, '#ffffff'); gr.addColorStop(r / m * .45, color); gr.addColorStop(r / m * .95, color);
+  gr.addColorStop(r / m, color + '77'); gr.addColorStop(1, color + '00');
+  g.fillStyle = gr; g.fillRect(0, 0, s, s);
+  c.size = s; return c;
+}
+const SP = { y: sprite(COL.y, C.orbR, 11), w: sprite(COL.w, C.segR, 6), r: sprite(COL.r, C.orbR, 12) };
+const draw = (sp, x, y, k = 1, wrap = true) => {
+  const s = sp.size * k, put = (xx, yy) => ctx.drawImage(sp, xx - s / 2, yy - s / 2, s, s);
+  if (wrap) wrapped(x, y, s / 2, put); else put(x, y);
+};
+
+let S, mode = 'title', best = 0, overAt = -1e9;
+let bestTail = 0;
+try { best = +localStorage.getItem('nekoChaseBest') || 0; bestTail = +localStorage.getItem('nekoChaseBestTail') || 0; } catch (e) {}
+
+// The field loops: distances and directions take the shortest way, through the edges if needed
+const wrapD = (d, L) => { d = ((d % L) + L) % L; return d > L / 2 ? d - L : d; };
+const mod = (v, L) => ((v % L) + L) % L;
+const dist = (a, b) => Math.hypot(wrapD(a.x - b.x, W), wrapD(a.y - b.y, H));
+// Chasers can't use the loop: they measure and aim straight across the field
+const pdist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const aimAt = (from, to) => Math.atan2(to.y - from.y, to.x - from.x);
+// Run fn at (x, y) plus mirrored copies when the shape overlaps an edge
+function wrapped(x, y, r, fn) {
+  const xs = [x], ys = [y];
+  if (x < r) xs.push(x + W); else if (x > W - r) xs.push(x - W);
+  if (y < r) ys.push(y + H); else if (y > H - r) ys.push(y - H);
+  for (const xx of xs) for (const yy of ys) fn(xx, yy);
+}
+const segPos = i => S.path[Math.max(0, S.path.length - 1 - (i + 1) * K)];
+
+function reset() {
+  S = { x: W / 2 - 120, y: H / 2, dir: { x: 1, y: 0 }, queue: [], path: [], carry: 0, sinceTurn: 99,
+        tail: 0, score: 0, eaten: 0, speed: C.base, yellows: [], reds: [], spawns: 0,
+        parts: [], texts: [], shake: 0, time: 0, nextId: 0,
+        waveBase: 1, waveP: C.extraStart, maxTail: 0 };
+  for (let i = K * 8; i > 0; i--) S.path.push({ x: S.x - i * C.step, y: S.y });
+  S.path.push({ x: S.x, y: S.y });
+  S.yellows.push(spot(70));
+}
+
+function spot(minHead) {
+  for (let t = 0; t < 120; t++) {
+    const p = { x: 30 + Math.random() * (W - 60), y: 30 + Math.random() * (H - 60) };
+    if (dist(p, S) < minHead) continue;
+    if (S.yellows.some(y => dist(p, y) < 36)) continue;
+    if (S.reds.some(r => dist(p, r) < 36)) continue;
+    let ok = true;
+    for (let i = 0; i < S.tail; i++) if (dist(p, segPos(i)) < 22) { ok = false; break; }
+    if (ok) return p;
+  }
+  return { x: mod(S.x + W / 2, W), y: mod(S.y + H / 2, H) };   // the point farthest from the head
+}
+
+function burst(x, y, col, n) {
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, v = 40 + Math.random() * 140;
+    S.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, col });
+  }
+}
+const say = (x, y, s, col) => S.texts.push({ x, y, s, col, life: 1 });
+
+function turn(d) {
+  const last = S.queue.length ? S.queue[S.queue.length - 1] : S.dir;
+  if (d[0] === last.x && d[1] === last.y) return;
+  if (d[0] === -last.x && d[1] === -last.y) return;   // no instant reversing
+  if (S.queue.length < 2) S.queue.push({ x: d[0], y: d[1] });
+}
+
+function advance(d) {
+  let rem = d;
+  while (rem > 0) {
+    const m = Math.min(C.step - S.carry, rem);
+    S.x = mod(S.x + S.dir.x * m, W); S.y = mod(S.y + S.dir.y * m, H);
+    S.carry += m; rem -= m;
+    if (S.carry >= C.step - 1e-6) { S.path.push({ x: S.x, y: S.y }); S.carry = 0; }
+  }
+  S.sinceTurn += d;
+  const need = (S.tail + 10) * K;
+  if (S.path.length > need + 60) S.path.splice(0, S.path.length - need);
+}
+
+function eat(i) {
+  const y = S.yellows.splice(i, 1)[0];
+  S.eaten++; S.score++; S.tail++;
+  S.maxTail = Math.max(S.maxTail, S.tail);
+  S.speed = Math.min(C.max, C.base + S.eaten * C.perOrb);
+  burst(y.x, y.y, COL.y, 10); say(y.x, y.y - 14, '+1', COL.y);
+  if (S.eaten % C.redEvery === 0) {
+    spawnRed();
+    if (S.eaten > C.chaseAfter && S.tail > C.chaseTail) wakeChasers();
+  }
+  // One new yellow orb normally; more once chasers are active, capped on screen
+  const add = S.eaten > C.chaseAfter ? C.yellowOnChase : 1;
+  for (let n = 0; n < add && S.yellows.length < C.maxYellow; n++) S.yellows.push(spot(70));
+}
+function spawnRed() {
+  const p = spot(140);
+  S.reds.push({ x: p.x, y: p.y, id: S.nextId++, state: 'idle', t: 0, ang: 0, trail: [], pop: 0 });
+  S.spawns++;
+}
+
+function die(msg) {
+  mode = 'over'; overAt = performance.now();
+  burst(S.x, S.y, COL.p, 26); S.shake = .35;
+  const isBest = S.score > best, isTail = S.maxTail > bestTail;
+  if (isBest) { best = S.score; try { localStorage.setItem('nekoChaseBest', best); } catch (e) {} }
+  if (isTail) { bestTail = S.maxTail; try { localStorage.setItem('nekoChaseBestTail', bestTail); } catch (e) {} }
+  showOv(msg, `Score ${S.score}${isBest && S.score > 0 ? ' — new best!' : ''} · longest tail ${S.maxTail}${isTail && S.maxTail > 0 ? ' — new record!' : ` (record ${bestTail})`} · top speed ${(S.speed / C.base).toFixed(1)}×`, 'Play again');
+}
+
+function update(dt) {
+  S.time += dt;
+  if (S.queue.length && S.sinceTurn >= C.minTurnGap) { S.dir = S.queue.shift(); S.sinceTurn = 0; }
+  advance(S.speed * dt);
+
+  for (let i = C.safeSegs; i < S.tail; i++)
+    if (dist(S, segPos(i)) < C.headR + C.segR - 6) return die('You bit your own tail');
+  for (let i = S.yellows.length - 1; i >= 0; i--) if (dist(S, S.yellows[i]) < C.headR + C.orbR) eat(i);
+
+
+  for (const r of S.reds) {
+    if (r.dead) continue;
+    let hit = -1, crash = null;
+    r.pop = Math.min(1, r.pop + dt * 4);
+    if (r.state === 'waking') {
+      r.t -= dt; if (r.t <= 0) r.state = 'chase';
+    } else if (r.state === 'chase') {
+      let df = aimAt(r, S) - r.ang;
+      df = Math.atan2(Math.sin(df), Math.cos(df));
+      const mx = C.turn * dt;
+      r.ang += Math.max(-mx, Math.min(mx, df));
+      const sp = Math.max(C.chaseMin, S.speed * C.chaseFactor);
+      // Walls are solid for chasers: they slide along them while turning back toward you
+      r.x = Math.max(8, Math.min(W - 8, r.x + Math.cos(r.ang) * sp * dt));
+      r.y = Math.max(8, Math.min(H - 8, r.y + Math.sin(r.ang) * sp * dt));
+      r.trail.push({ x: r.x, y: r.y }); if (r.trail.length > 20) r.trail.shift();
+      for (const o of S.reds) if (o !== r && !o.dead && pdist(r, o) < C.orbR * 2 - 2) { crash = o; break; }
+      if (!crash) for (let j = 0; j < S.tail; j++) if (pdist(r, segPos(j)) < C.orbR + C.segR - 2) { hit = j; break; }
+    }
+    if ((r.state === 'idle' ? dist(S, r) : pdist(S, r)) < C.headR + C.orbR - 3) return die(r.state === 'idle' ? 'You touched a red orb' : 'A chaser caught you');
+    if (crash) {
+      // Chaser rams another red orb: both are destroyed, no point lost
+      const mx = (r.x + crash.x) / 2, my = (r.y + crash.y) / 2;
+      burst(r.x, r.y, COL.r, 18); burst(crash.x, crash.y, COL.r, 18); burst(mx, my, COL.y, 10);
+      say(mx, my - 16, 'BOOM', COL.y);
+      r.dead = crash.dead = true; S.shake = .3;
+    } else if (hit >= 0) {
+      const q = segPos(hit);
+      burst(q.x, q.y, COL.w, 14); burst(r.x, r.y, COL.r, 18);
+      say(q.x, q.y - 14, '-1', COL.r);
+      S.tail--; S.score = Math.max(0, S.score - 1);
+      r.dead = true; S.shake = .25;
+    }
+  }
+  S.reds = S.reds.filter(r => !r.dead);
+
+  // Keep a minimum number of sleeping red orbs once enough have spawned
+  if (S.spawns >= C.keepAfter) {
+    let n = S.reds.filter(r => r.state === 'idle').length;
+    while (n++ < C.keepIdle) spawnRed();
+  }
+  fx(dt);
+}
+
+// Called on every yellow orb eaten after the first C.chaseAfter
+function wakeChasers() {
+  const size = S.waveBase + (Math.random() < S.waveP ? 1 : 0);
+  S.lastWake = size;
+  const idle = S.reds.filter(r => r.state === 'idle').sort((a, b) => a.id - b.id);
+  if (C.chaserFrom === 'newest') idle.reverse();
+  for (const o of idle.slice(0, size)) {
+    o.state = 'waking'; o.t = C.wake; o.ang = aimAt(o, S);
+    say(o.x, o.y - 18, '!', COL.r);
+  }
+  // The extra-chaser chance grows after every yellow orb eaten.
+  // At 100% that extra chaser becomes guaranteed and a fresh 1% chance for one more starts.
+  S.waveP *= C.extraGrowth;
+  if (S.waveP >= 1) { S.waveBase++; S.waveP = C.extraStart; }
+}
+
+function fx(dt) {
+  for (const p of S.parts) { p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= .92; p.vy *= .92; p.life -= dt * 1.6; }
+  S.parts = S.parts.filter(p => p.life > 0);
+  for (const t of S.texts) { t.y -= 24 * dt; t.life -= dt * 1.2; }
+  S.texts = S.texts.filter(t => t.life > 0);
+  S.shake = Math.max(0, S.shake - dt);
+}
+
+function render() {
+  const now = performance.now() / 1000;
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  if (S.shake > 0) ctx.translate((Math.random() - .5) * 8 * S.shake, (Math.random() - .5) * 8 * S.shake);
+  ctx.fillStyle = '#0b0a12'; ctx.fillRect(-10, -10, W + 20, H + 20);
+  ctx.strokeStyle = '#ffffff0a'; ctx.lineWidth = 1; ctx.beginPath();
+  for (let x = 40; x < W; x += 40) { ctx.moveTo(x, 0); ctx.lineTo(x, H); }
+  for (let y = 40; y < H; y += 40) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
+  ctx.stroke();
+  const hunting = S.reds.some(r => r.state === 'chase');
+  if (hunting) {
+    const g = ctx.createRadialGradient(W / 2, H / 2, H * .35, W / 2, H / 2, W * .65);
+    g.addColorStop(0, '#ff3b4e00'); g.addColorStop(1, `rgba(255,59,78,${.12 + .05 * Math.sin(now * 5)})`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+
+  S.yellows.forEach((y, i) => draw(SP.y, y.x, y.y, 1 + .08 * Math.sin(now * 6 + i * 1.7)));
+
+  for (const r of S.reds) {
+    if (r.state === 'chase') {
+      r.trail.forEach((p, i) => { ctx.globalAlpha = i / r.trail.length * .35; draw(SP.r, p.x, p.y, .6, false); });
+      ctx.globalAlpha = 1; draw(SP.r, r.x, r.y, 1.2, false);
+    } else if (r.state === 'waking') {
+      const k = 1 - r.t / C.wake;
+      ctx.strokeStyle = COL.r; ctx.lineWidth = 2; ctx.globalAlpha = .4 + .6 * Math.abs(Math.sin(now * 14));
+      ctx.beginPath(); ctx.arc(r.x, r.y, 26 - k * 14, 0, Math.PI * 2); ctx.stroke();
+      ctx.globalAlpha = 1; draw(SP.r, r.x, r.y, 1 + .2 * k, false);
+    } else {
+      draw(SP.r, r.x, r.y, r.pop * (1 + .05 * Math.sin(now * 3 + r.id)));
+    }
+  }
+
+  for (let i = S.tail - 1; i >= 0; i--) { const q = segPos(i); draw(SP.w, q.x, q.y); }
+
+  if (mode !== 'over') {
+    wrapped(S.x, S.y, 16, (hx, hy) => {
+      ctx.save(); ctx.translate(hx, hy); ctx.rotate(Math.atan2(S.dir.y, S.dir.x));
+      ctx.shadowColor = COL.p; ctx.shadowBlur = 14;
+      ctx.fillStyle = COL.p; ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(-9, -10); ctx.lineTo(-5, 0); ctx.lineTo(-9, 10); ctx.closePath(); ctx.fill();
+      ctx.shadowBlur = 0; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.restore();
+    });
+  }
+
+  for (const p of S.parts) { ctx.globalAlpha = Math.max(0, p.life); ctx.fillStyle = p.col; ctx.fillRect(p.x - 2, p.y - 2, 4, 4); }
+  ctx.font = '18px Silkscreen, monospace'; ctx.textAlign = 'center';
+  for (const t of S.texts) { ctx.globalAlpha = Math.max(0, t.life); ctx.fillStyle = t.col; ctx.fillText(t.s, t.x, t.y); }
+  ctx.globalAlpha = 1;
+}
+
+function hud() {
+  hScore.textContent = S.score; hBest.textContent = best;
+  hSpeed.textContent = (S.speed / C.base).toFixed(1) + '×';
+  hTail.textContent = S.tail; hMax.textContent = S.maxTail;
+  const waking = S.reds.filter(r => r.state === 'waking').length, chasing = S.reds.filter(r => r.state === 'chase').length;
+  const pct = Math.round(S.waveP * 100);
+  const next = `Next yellow orb: ${S.waveBase} chaser${S.waveBase > 1 ? 's' : ''}, ${pct}% chance of ${S.waveBase + 1}.`;
+  let msg, hot = false;
+  if (S.eaten < C.chaseAfter) msg = `Chasers asleep — from yellow orb ${C.chaseAfter + 1} on, every yellow orb you eat wakes a chaser (eaten so far: ${S.eaten}).`;
+  else if (chasing || waking) { msg = `${chasing + waking} chaser${chasing + waking > 1 ? 's' : ''} hunting you — crash them into red orbs or each other, or let them hit your tail (−1 each). ${next}`; hot = true; }
+  else msg = `No chasers right now. ${next}`;
+  if (status.textContent !== msg) status.textContent = msg;
+  status.classList.toggle('hot', hot);
+}
+
+function showOv(t, p, b) { ovT.textContent = t; ovP.textContent = p; ovB.textContent = b; ov.hidden = false; }
+function start() {
+  if (performance.now() - overAt < 700) return;
+  reset(); mode = 'play'; ov.hidden = true;
+}
+function togglePause() {
+  if (mode === 'play') { mode = 'paused'; showOv('Paused', 'Press Space or P to keep going.', 'Resume'); }
+  else if (mode === 'paused') { mode = 'play'; ov.hidden = true; }
+}
+function act() { if (mode === 'paused') togglePause(); else if (mode !== 'play') start(); }
+
+const KEYS = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] };
+addEventListener('keydown', e => {
+  const d = KEYS[e.code];
+  if (d) {
+    e.preventDefault();
+    if (mode !== 'play') { act(); if (mode !== 'play') return; }
+    turn(d); return;
+  }
+  if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); if (mode === 'play') togglePause(); else act(); }
+  else if (e.code === 'KeyP' || e.code === 'Escape') { if (mode === 'play' || mode === 'paused') togglePause(); }
+});
+ov.addEventListener('click', act);
+
+let sw = null;
+stage.addEventListener('pointerdown', e => { sw = { x: e.clientX, y: e.clientY }; });
+stage.addEventListener('pointerup', e => {
+  if (!sw || mode !== 'play') { sw = null; return; }
+  const dx = e.clientX - sw.x, dy = e.clientY - sw.y; sw = null;
+  if (Math.hypot(dx, dy) < 24) return;
+  turn(Math.abs(dx) > Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy)]);
+});
+document.querySelectorAll('.pad button').forEach(b => b.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (mode !== 'play') { act(); if (mode !== 'play') return; }
+  turn(b.dataset.d.split(',').map(Number));
+}));
+document.addEventListener('visibilitychange', () => { if (document.hidden && mode === 'play') togglePause(); });
+
+reset(); fit();
+let last = performance.now();
+function frame(t) {
+  const dt = Math.min(.033, (t - last) / 1000); last = t;
+  if (mode === 'play') update(dt); else if (mode === 'over') fx(dt);
+  render(); hud();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

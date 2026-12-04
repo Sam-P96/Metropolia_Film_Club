@@ -170,6 +170,17 @@ const CRASH_TYPES = ["crashBigWin", "crashResult", "crashInvite"];
 // level, net (won or lost), previous (the best it beat) }.
 const FORREST_TYPES = ["forrestCashOut", "forrestBigWin", "forrestBest", "forrestRecord"];
 
+// Wormhole Serpent (utils/notify.js), like Forrest Bounce's:
+//   serpentCashOut  `actors[0]`, whom they follow, cashed a run out:
+//                   `amount` came back
+//   serpentBigWin   `actors[0]` cashed out 5 times their bet or more:
+//                   every member hears
+//   serpentBest     `actors[0]` beat their own longest length (every member)
+//   serpentRecord   `actors[0]` beat the site's longest (every member)
+// `serpent`: { bet (0: free play), length (the longest it got), net (won or
+// lost), previous (the best it beat) }.
+const SERPENT_TYPES = ["serpentCashOut", "serpentBigWin", "serpentBest", "serpentRecord"];
+
 // Catflix No Chill's Ruin Run (utils/notify.js), like Forrest Bounce's:
 //   ruinCashOut  `actors[0]`, whom they follow, cashed a run out: `amount`
 //                came back
@@ -226,6 +237,7 @@ const EVENT_RSVP_TYPES = { attending: "eventAttending", interested: "eventIntere
 const GAME_TYPES = [
     ...CRASH_TYPES,
     ...FORREST_TYPES,
+    ...SERPENT_TYPES,
     ...RUIN_TYPES,
     ...TRADE_TYPES,
     ...CATFLIX_TYPES,
@@ -245,7 +257,7 @@ const notificationSchema = new Schema({
     recipient: {type: Schema.Types.ObjectId, ref: "User", required: true},
     type: {
         type: String,
-        enum: ["like", "dislike", "review", "trending", "reply", "follow", "event", ...Object.values(EVENT_RSVP_TYPES), "pvp", "cut", "cutReply", "payout", "gift", "scratchWin", "scratchJackpot", "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...FARKLE_TYPES, ...GOMOKU_TYPES, ...POOL_TYPES, ...STEAL_TYPES, ...LOAN_TYPES, ...QUIZ_TYPES, ...ADMIN_TYPES, ...SITE_EVENT_TYPES, ...CRASH_TYPES, ...FORREST_TYPES, ...RUIN_TYPES, ...TRADE_TYPES, ...CATFLIX_TYPES, ...PACK_AWARD_TYPES, ...KITTY_RACE_TYPES, ...SCRATCH_RUSH_TYPES],
+        enum: ["like", "dislike", "review", "trending", "reply", "follow", "event", ...Object.values(EVENT_RSVP_TYPES), "pvp", "cut", "cutReply", "payout", "gift", "scratchWin", "scratchJackpot", "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...FARKLE_TYPES, ...GOMOKU_TYPES, ...POOL_TYPES, ...STEAL_TYPES, ...LOAN_TYPES, ...QUIZ_TYPES, ...ADMIN_TYPES, ...SITE_EVENT_TYPES, ...CRASH_TYPES, ...FORREST_TYPES, ...SERPENT_TYPES, ...RUIN_TYPES, ...TRADE_TYPES, ...CATFLIX_TYPES, ...PACK_AWARD_TYPES, ...KITTY_RACE_TYPES, ...SCRATCH_RUSH_TYPES],
         required: true,
     },
     review: {
@@ -253,7 +265,7 @@ const notificationSchema = new Schema({
         ref: "Review",
         default: null,
         required() {
-            return !["follow", "event", ...Object.values(EVENT_RSVP_TYPES), "pvp", "cut", "cutReply", "payout", "gift", "scratchWin", "scratchJackpot", "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...FARKLE_TYPES, ...GOMOKU_TYPES, ...POOL_TYPES, ...STEAL_TYPES, ...LOAN_TYPES, ...QUIZ_TYPES, ...ADMIN_TYPES, ...SITE_EVENT_TYPES, ...CRASH_TYPES, ...FORREST_TYPES, ...RUIN_TYPES, ...TRADE_TYPES, ...CATFLIX_TYPES, ...PACK_AWARD_TYPES, ...KITTY_RACE_TYPES, ...SCRATCH_RUSH_TYPES].includes(this.type);
+            return !["follow", "event", ...Object.values(EVENT_RSVP_TYPES), "pvp", "cut", "cutReply", "payout", "gift", "scratchWin", "scratchJackpot", "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...FARKLE_TYPES, ...GOMOKU_TYPES, ...POOL_TYPES, ...STEAL_TYPES, ...LOAN_TYPES, ...QUIZ_TYPES, ...ADMIN_TYPES, ...SITE_EVENT_TYPES, ...CRASH_TYPES, ...FORREST_TYPES, ...SERPENT_TYPES, ...RUIN_TYPES, ...TRADE_TYPES, ...CATFLIX_TYPES, ...PACK_AWARD_TYPES, ...KITTY_RACE_TYPES, ...SCRATCH_RUSH_TYPES].includes(this.type);
         },
     },
     match: {type: Schema.Types.ObjectId, ref: "FarkleMatch", default: null},
@@ -284,6 +296,13 @@ const notificationSchema = new Schema({
         score: {type: Number},
         fruit: {type: Number},
         level: {type: Number},
+        net: {type: Number},
+        previous: {type: Number},
+    },
+    // Wormhole Serpent: the run.
+    serpent: {
+        bet: {type: Number},
+        length: {type: Number},
         net: {type: Number},
         previous: {type: Number},
     },
@@ -373,6 +392,7 @@ Notification.QUIZ_TYPES = QUIZ_TYPES;
 Notification.GAME_TYPES = GAME_TYPES;
 Notification.CRASH_TYPES = CRASH_TYPES;
 Notification.FORREST_TYPES = FORREST_TYPES;
+Notification.SERPENT_TYPES = SERPENT_TYPES;
 Notification.RUIN_TYPES = RUIN_TYPES;
 Notification.TRADE_TYPES = TRADE_TYPES;
 Notification.CATFLIX_TYPES = CATFLIX_TYPES;

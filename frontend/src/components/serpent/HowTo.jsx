@@ -1,0 +1,67 @@
+import { BACK_SHARE, SERPENT, payoutFor } from '../../../../shared/serpent/rules.js'
+
+const Dot = ({ color }) => (
+  <span aria-hidden="true" className="inline-block size-[0.75em] shrink-0 rounded-full align-[-0.05em]" style={{ background: color, boxShadow: `0 0 0.5em ${color}` }} />
+)
+
+// The orbs, in a line: on the game's menu (sized to the stage) and in the
+// How to Play box.
+export function OrbLegend({ className = '' }) {
+  return (
+    <div className={`flex flex-wrap justify-center text-white/85 ${className}`}>
+      <span className="inline-flex items-center gap-[0.4em]">
+        <Dot color="#ffd23f" /> grow
+      </span>
+      <span className="inline-flex items-center gap-[0.4em]">
+        <Dot color="#4cc9ff" /> 3 s safe from chasers
+      </span>
+      <span className="inline-flex items-center gap-[0.4em]">
+        <Dot color="#ff3b4e" /> avoid
+      </span>
+    </div>
+  )
+}
+
+// The rules, as a list: the How to Play box on the start page.
+export function HowToList({ className = '' }) {
+  return (
+    <ul className={`flex list-disc flex-col gap-1.5 pl-5 text-[#ece6ff]/85 ${className}`}>
+      <li>
+        Steer with the <b>arrow keys</b> or <b>WASD</b>, or the arrows under the game: left and right on the left, up and down on the right. You only ever move in straight
+        lines, and you can&apos;t turn straight back on yourself.
+      </li>
+      <li>
+        <b>Hold</b> the arrow you&apos;re heading in (key or button) to go <b>30% faster</b> than your current speed, for as long as you hold it.
+        Chasers don&apos;t speed up with you.
+      </li>
+      <li>
+        The edges are wormholes: leave one side and you come out the other. Chasers can&apos;t use them: they hit the wall and curve back toward you.
+      </li>
+      <li>
+        <Dot color="#ffd23f" /> <b>Yellow orb:</b> a white orb joins your tail and you get faster. Every yellow orb also drops a sleeping red orb.
+      </li>
+      <li>
+        <Dot color="#ff3b4e" /> <b>Red orb:</b> touch a sleeping one and the run is over. Biting your own tail ends it too.
+      </li>
+      <li>
+        From the 16th yellow orb, every one you eat wakes the oldest red orb into a <b>chaser</b> (sometimes more). A chaser that catches your head ends
+        the run; one that hits your tail dies and takes a tail orb with it. Chasers that crash into other red orbs destroy both.
+      </li>
+      <li>
+        <Dot color="#4cc9ff" /> <b>Blue orb:</b> each yellow orb has a 10% chance of bringing one. Eat it and your arrow head turns blue: for 3 seconds
+        chasers can&apos;t hurt you. They pass through your head and tail: no shortening, no death. Sleeping red orbs and your own tail still count.
+      </li>
+      <li>Space or P pauses. Switching away from the tab pauses too.</li>
+    </ul>
+  )
+}
+
+// What a run pays, in a line.
+export function PayLine({ className = '' }) {
+  return (
+    <p className={className}>
+      You&apos;re paid on your <b>longest length</b>: every orb of it is worth {BACK_SHARE} × your bet. Longest length 12 on a 100 PP bet: 12 × {BACK_SHARE} ×
+      100 = {payoutFor(100, 12)} PP. Bets {SERPENT.bets[0]} to {SERPENT.maxBet} PP.
+    </p>
+  )
+}

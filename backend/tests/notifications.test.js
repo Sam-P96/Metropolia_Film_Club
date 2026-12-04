@@ -355,6 +355,20 @@ describe("unread notifications", { skip: !uri ? "set MONGO_TEST_URI to run these
         for (const filter of ["events", "reviews", "cuts"]) assert.deepEqual(await forrestIn(filter), [], filter);
     });
 
+    test("Wormhole Serpent shows with All and Games only: its big wins and site records too, never with Events, Reviews or Cuts", async () => {
+        const [player, reader] = [await member(), await member()];
+        const SERPENT = ["serpentBest", "serpentBigWin", "serpentCashOut", "serpentRecord"];
+        await Notification.create(
+            SERPENT.map((type) => ({ recipient: reader._id, type, actors: [player._id], amount: 420, serpent: { bet: 100, length: 12, net: 320, previous: 9 } }))
+        );
+        const serpentIn = async (filter) =>
+            (await call(reader, "GET", `/?filter=${filter}`)).body.items.filter((item) => item.type.startsWith("serpent"));
+        assert.deepEqual((await serpentIn("all")).map((item) => item.type).sort(), SERPENT);
+        assert.deepEqual((await serpentIn("games")).map((item) => item.type).sort(), SERPENT);
+        assert.deepEqual((await serpentIn("all"))[0].serpent, { bet: 100, length: 12, net: 320, previous: 9 });
+        for (const filter of ["events", "reviews", "cuts"]) assert.deepEqual(await serpentIn(filter), [], filter);
+    });
+
     test("while members are playing Kino Poker, the page shows the table at the top, with a way in", async () => {
         // The live table, on a stand-in for socket.io.
         const quiet = { emit() {} };

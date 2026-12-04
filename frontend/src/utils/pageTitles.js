@@ -55,6 +55,8 @@ const TITLES = [
   ['/games/crash', 'Box Office Crash'],
   ['/games/forrest-bounce', 'Forrest Bounce'],
   ['/games/forrest-bounce/play', 'Forrest Bounce'],
+  ['/games/wormhole-serpent', 'Wormhole Serpent'],
+  ['/games/wormhole-serpent/play', 'Wormhole Serpent'],
   ['/games/lord-gang-orca', 'Lord Gang Orca'],
   ['/games/scratch', 'Box Office Scratch'],
   ['/games/slots', SLOTS.name],
