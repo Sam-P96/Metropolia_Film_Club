@@ -10,7 +10,7 @@ import * as serpentSound from '../components/serpent/feedback'
 import useGameFrame from '../hooks/useGameFrame'
 import { cashOutSerpentRun, discardSerpentRun, finishSerpentRun, getSerpent, startSerpentRun } from '../services/serpent'
 import { CHEAT, CHEAT_WORD, RELEASE, newRun } from '../../../shared/serpent/engine.js'
-import { BACK_SHARE, SERPENT, payoutFor } from '../../../shared/serpent/rules.js'
+import { BACK_SHARE, SERPENT, speedText } from '../../../shared/serpent/rules.js'
 
 // Everything over the stage is sized in cqw (1% of the stage's width), so
 // the menu and the result fit it at any size without scrolling.
@@ -64,7 +64,7 @@ function Menu({ status, message, busy, onStart }) {
     ? `All ${SERPENT.cashOutsPerDay} cash-outs used today: free play until 12:00.`
     : status.points < SERPENT.bets[0]
       ? `You need at least ${SERPENT.bets[0]} PP to play.`
-      : `Cash-outs left today: ${status.cashOutsLeft}/${SERPENT.cashOutsPerDay} · every orb of your longest length pays ${BACK_SHARE} × your bet`
+      : `Cash-outs left today: ${status.cashOutsLeft}/${SERPENT.cashOutsPerDay} · a run pays top speed × longest length × ${BACK_SHARE} × your bet`
   return (
     <div className={OVERLAY}>
       {message && <p className="text-[max(2.6cqw,11px)] font-semibold text-[#ffd166]">{message}</p>}
@@ -80,7 +80,7 @@ function Menu({ status, message, busy, onStart }) {
             className={`${ENTRY} border-white/10 bg-[#1b1240] text-white hover:border-[#4cc9ff]/70`}
           >
             <b className="text-[max(3cqw,13px)]">{bet.toLocaleString('en-US')} PP</b>
-            <small className="text-[max(1.9cqw,9px)] text-white/60">+{+(bet * BACK_SHARE).toFixed(2)} PP a length</small>
+            <small className="text-[max(1.9cqw,9px)] text-white/60">+{+(bet * BACK_SHARE).toFixed(2)} PP × speed a length</small>
           </button>
         ))}
         <button type="button" disabled={busy || !locked} onClick={() => onStart(0)} className={`${ENTRY} border-[#4cc9ff]/30 bg-[#0e2a44] text-white hover:border-[#4cc9ff]/70`}>
@@ -119,20 +119,22 @@ function Paused() {
   )
 }
 
-// After a run: its longest length, the sum that makes what it's worth, and
+// After a run: its longest length and top speed, the sum that makes what
+// it's worth (the server's), and
 // Cashout or Throw Away (free play: again, or the menu).
 function Result({ result, status, busy, message, onCashOut, onDiscard, onAgain, onMenu }) {
   const { run, best } = result
-  const worth = run.free ? 0 : payoutFor(run.bet, run.length)
+  const worth = run.free ? 0 : run.worth
   return (
     <div className={OVERLAY}>
       <h2 className="font-['Bebas_Neue'] text-[max(5.5cqw,22px)] leading-none tracking-wide text-white">{ENDED[run.endedBy] ?? 'Run over'}</h2>
       <p className="text-[max(3.6cqw,14px)] text-white">
-        Your longest length is <b className="text-[max(5cqw,20px)] text-[#ffd166] tabular-nums">{run.length}</b>.
+        Your longest length is <b className="text-[max(5cqw,20px)] text-[#ffd166] tabular-nums">{run.length}</b>, your top speed{' '}
+        <b className="text-[max(5cqw,20px)] text-[#ffd166] tabular-nums">{speedText(run.speed)}×</b>.
       </p>
       {!run.free && (
         <p className="rounded-[2cqw] border border-white/10 bg-white/5 px-[3cqw] py-[1.4cqw] text-[max(3.2cqw,13px)] text-[#e6dcff] tabular-nums">
-          {run.length} × {BACK_SHARE} × {run.bet.toLocaleString('en-US')} PP bet = <b className="text-[#ffd166]">{worth.toLocaleString('en-US')} PP</b>
+          {speedText(run.speed)} × {run.length} × {BACK_SHARE} × {run.bet.toLocaleString('en-US')} PP bet = <b className="text-[#ffd166]">{worth.toLocaleString('en-US')} PP</b>
         </p>
       )}
       {(best?.site || best?.personal) && (

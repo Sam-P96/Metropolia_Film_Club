@@ -1,4 +1,4 @@
-import { BACK_SHARE, SERPENT, payoutFor } from '../../../../shared/serpent/rules.js'
+import { BACK_SHARE, SERPENT, payoutFor, speedText } from '../../../../shared/serpent/rules.js'
 
 const Dot = ({ color }) => (
   <span aria-hidden="true" className="inline-block size-[0.75em] shrink-0 rounded-full align-[-0.05em]" style={{ background: color, boxShadow: `0 0 0.5em ${color}` }} />
@@ -45,11 +45,11 @@ export function HowToList({ className = '' }) {
       </li>
       <li>
         From the 16th yellow orb, every one you eat wakes the oldest red orb into a <b>chaser</b> (sometimes more). A chaser that catches your head ends
-        the run; one that hits your tail dies and takes a tail orb with it. Chasers that crash into other red orbs destroy both.
+        the run; one that hits your tail dies and takes a tail orb with it. Chasers pull sleeping red orbs near them their way; any moving red orb (a chaser, or one being pulled) that crashes into another red orb destroys both.
       </li>
       <li>
         <Dot color="#4cc9ff" /> <b>Blue orb:</b> each yellow orb has a 10% chance of bringing one. Eat it and your arrow head turns blue: for 3 seconds
-        chasers can&apos;t hurt you. They pass through your head and tail: no shortening, no death. Sleeping red orbs and your own tail still count.
+        red orbs can&apos;t hurt you. Any red orb (sleeping or chasing) that touches your head or tail is destroyed: no shortening, no death. Biting your own tail still counts.
       </li>
       <li>Space or P pauses. Switching away from the tab pauses too.</li>
     </ul>
@@ -60,8 +60,9 @@ export function HowToList({ className = '' }) {
 export function PayLine({ className = '' }) {
   return (
     <p className={className}>
-      You&apos;re paid on your <b>longest length</b>: every orb of it is worth {BACK_SHARE} × your bet. Longest length 12 on a 100 PP bet: 12 × {BACK_SHARE} ×
-      100 = {payoutFor(100, 12)} PP. Bets {SERPENT.bets[0]} to {SERPENT.maxBet} PP.
+      You&apos;re paid on your <b>top speed</b> (the SPEED at the top, without holding to speed up) × your <b>longest length</b> × {BACK_SHARE} × your
+      bet. Top speed {speedText(18)}× and longest length 12 on a 100 PP bet: {speedText(18)} × 12 × {BACK_SHARE} × 100 = {payoutFor(100, 12, 18)} PP.
+      Bets {SERPENT.bets[0]} to {SERPENT.maxBet} PP.
     </p>
   )
 }

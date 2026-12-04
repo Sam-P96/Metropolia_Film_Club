@@ -11,12 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Wormhole Serpent, a new game (Games → Wormhole Serpent), from the Neko
   Chase prototype: steer a glowing serpent through a field that loops at
   every edge, eat yellow orbs to grow, dodge red orbs and the chasers they
-  wake into. Bets of 10 to 1,000 PP; a run pays its longest length × 0.35 ×
-  the bet, to the nearest 1 PP. Cashout or Throw Away, 3 cash-outs a play
+  wake into. Bets of 10 to 1,000 PP; a run pays its top speed × its longest
+  length × 0.1 × the bet, to the nearest 1 PP. Cashout or Throw Away, 3 cash-outs a play
   day, then free play. Each yellow orb has a 10% chance of bringing a blue
-  orb: 3 seconds safe from chasers, arrow head blue. Chasers pull sleeping
-  red orbs near them their way (a faint tether shows it), so they crash
-  into them more often. Holding the arrow
+  orb: for 3 seconds, arrow head blue, any red orb that touches the head
+  or tail is destroyed, at no cost. Chasers pull sleeping red orbs near
+  them their way (a faint tether shows it); any moving red orb, a chaser
+  or one being pulled, that hits another red orb destroys both. Holding the arrow
   you're heading in goes 30% faster. Arrow keys, WASD, swipes, or the
   arrows under the game (left and right on the left, up and down on the
   right). The server plays every run again and pays from its own replay.
