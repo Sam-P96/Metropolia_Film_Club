@@ -83,6 +83,7 @@ module.exports = {
         ],
         jobDone: ["See? I knew I could count on you."],
         allDone: ["Good. You've earned your seat at the table again."],
+        letGo: ["Two weeks, kid. I'm a patient man, but I'm not a stone. Forget the favours. Come, ask. I'll remember this, though."],
     },
 
     // Section 6: the favours, in his voice. {X} and {Y} become clickable

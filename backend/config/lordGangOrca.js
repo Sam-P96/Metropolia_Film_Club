@@ -34,6 +34,10 @@ const LORD_GANG_ORCA = {
         // day (at 00:00) while favour mode is on.
         needed: 3,
         perDay: 4,
+        // Favour mode lasts at most this many days: by then, three jobs done
+        // or not, he lets it go and begging pays again (from nothing built
+        // up, with a new threshold, as when three are done).
+        maxDays: 14,
     },
 
     // A member in the red (P-PP below 0: a Steal and Defend fine they

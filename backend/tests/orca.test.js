@@ -45,6 +45,12 @@ describe("his clock and his words", () => {
         assert.equal(clock.helsinkiWeekday(new Date("2026-11-17T12:00:00Z")), 2, "a Tuesday");
     });
 
+    test("favours: 3 jobs, or he lets them go after 2 weeks, with a line for it", () => {
+        const { favour } = require("../config/lordGangOrca").LORD_GANG_ORCA;
+        assert.deepEqual([favour.needed, favour.maxDays], [3, 14]);
+        assert.ok(SCRIPTS.lines.letGo.length > 0);
+    });
+
     test("every closed day has its story, every question its answer among its options", () => {
         for (const key of [1, 2, 3, 4, 5, "weekend"]) assert.ok(SCRIPTS.closed[key].steps.length > 2);
         assert.equal(SCRIPTS.questions.length, 20);
@@ -329,6 +335,43 @@ describe("against the database", { skip: !uri ? "set MONGO_TEST_URI to run these
         await jobs.sweep(new Date());
         assert.equal((await OrcaJob.findById(job._id).lean()).status, "expired");
         assert.ok((await OrcaJob.countDocuments({ player: kid._id, status: "open" })) >= 0, "and a new day's jobs are dealt");
+    });
+
+    test("favour mode runs out 2 weeks after it starts, three done or not: begging pays again", async () => {
+        const DAY = 24 * 60 * 60 * 1000;
+        const kid = await member({ reviews: 20 });
+        await openUp(kid);
+        const startedAt = new Date(Date.now() - 13 * DAY);
+        await OrcaPlayer.updateOne(
+            { user: kid._id },
+            { $set: { threshold: 750, built: 800, news: [], "favour.on": true, "favour.startedAt": startedAt, "favour.done": 2, "favour.jobsDay": null } }
+        );
+        await OrcaJob.deleteMany({ player: kid._id });
+
+        // 13 days in: still on, and the page says when he lets it go.
+        const status = await orca.statusOf(kid._id);
+        assert.equal(status.favour.on, true);
+        assert.equal(status.favour.endsAt.getTime(), startedAt.getTime() + 14 * DAY);
+        assert.ok(SCRIPTS.lines.favourMode.includes((await orca.beg(kid._id)).steps[0].text), "no PP yet");
+        assert.ok((await OrcaJob.countDocuments({ player: kid._id, status: "open" })) > 0, "today's jobs");
+
+        // 14 days in: the sweep lets it go.
+        await jobs.sweep(new Date(startedAt.getTime() + 14 * DAY));
+        let player = await OrcaPlayer.findOne({ user: kid._id }).lean();
+        assert.deepEqual([player.favour.on, player.favour.done, player.built, player.news], [false, 0, 0, ["letGo"]]);
+        assert.ok(player.threshold >= 750 && player.threshold <= 1050, "a new threshold");
+        assert.equal(await OrcaJob.countDocuments({ player: kid._id, status: "open" }), 0, "what's left is cancelled");
+        assert.deepEqual((await orca.statusOf(kid._id, { takeNews: true })).news.map((step) => step.text), [SCRIPTS.lines.letGo[0]]);
+
+        // Without waiting for the sweep: a beg past the 2 weeks lets it go and pays.
+        await OrcaPlayer.updateOne(
+            { user: kid._id },
+            { $set: { "favour.on": true, "favour.startedAt": new Date(Date.now() - 15 * DAY), "favour.done": 0, begs: 0, lastBegAt: null } }
+        );
+        const begged = await orca.beg(kid._id, { random: () => 0.5 });
+        assert.ok(begged.paid.pp > 0, "PP again");
+        player = await OrcaPlayer.findOne({ user: kid._id }).lean();
+        assert.deepEqual([player.favour.on, player.built], [false, 50]);
     });
 
     test("a job's dislike comes off 48 hours later", async () => {

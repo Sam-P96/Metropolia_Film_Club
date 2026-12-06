@@ -91,6 +91,15 @@ async function playerOf(userId) {
     );
 }
 
+// Their record, with favour mode ended first if it has run out (the sweep
+// does it too, every minute; this is so it's never a minute late).
+async function freshPlayer(userId, now = new Date()) {
+    const player = await playerOf(userId);
+    if (!jobs.favourRunOut(player, now)) return player;
+    await jobs.letFavourGo(userId, { now });
+    return playerOf(userId);
+}
+
 const reviewsOf = (userId) => Review.countDocuments({ user: userId });
 
 // One beg's worth: half their daily PP (BEG.share), rounded up, at least 1.
@@ -136,7 +145,7 @@ const questionView = (question) => (question ? { question: SCRIPTS.questions[que
 // Ask the boss: a beg, or why not. Resolves to { steps, paid?, question? }.
 async function beg(userId, { now = new Date(), random = secure } = {}) {
     const reviews = await reviewsOf(userId);
-    let player = await playerOf(userId);
+    let player = await freshPlayer(userId, now);
     if (reviews < 1) return { steps: [line("noReviews", random)] };
     if (!isOpen(clockOf(now, player.fakeClock)) && !(await debts.debtOfMember(userId))) throw new OrcaError("He's not in. Come back Monday to Friday, from 16:00.", 409);
     if (player.question) return { steps: [orcaSays(SCRIPTS.questions[player.question.index].question)], question: questionView(player.question) };
@@ -213,7 +222,7 @@ async function answer(userId, option, { now = new Date() } = {}) {
 // state too. In the red, he's open whatever the time, and `debt` has their
 // debt jobs (dealt now if any slots are empty).
 async function statusOf(userId, { now = new Date(), takeNews = false, admin = false } = {}) {
-    let player = await playerOf(userId);
+    let player = await freshPlayer(userId, now);
     if (player.favour.on && player.favour.jobsDay !== today(now)) {
         await jobs.dealJobs(userId, { now });
         player = await playerOf(userId);
@@ -262,6 +271,7 @@ async function statusOf(userId, { now = new Date(), takeNews = false, admin = fa
             jobs: player.favour.on ? await jobs.jobsFor(userId, now) : [],
             jobTexts: SCRIPTS.jobs,
             refreshAt: nextMidnight(now),
+            endsAt: player.favour.on ? jobs.favourEndsAt(player.favour.startedAt) : null,
         },
         debt: debt
             ? {
@@ -288,7 +298,8 @@ async function statusOf(userId, { now = new Date(), takeNews = false, admin = fa
 // The Games page's box: open or not, begs left, the cooldown, favours, and
 // whether they're in the red (open around the clock, with debt jobs).
 async function summaryOf(userId, now = new Date()) {
-    const player = await OrcaPlayer.findOne({ user: userId }).lean();
+    let player = await OrcaPlayer.findOne({ user: userId }).lean();
+    if (jobs.favourRunOut(player, now) && (await jobs.letFavourGo(userId, { now }))) player = await OrcaPlayer.findOne({ user: userId }).lean();
     const debt = await debts.debtOfMember(userId);
     const clock = clockOf(now, player?.fakeClock);
     const begs = player?.day === today(now) ? player.begs : 0;
