@@ -286,6 +286,10 @@ function App() {
             <Route path="/games/wormhole-serpent/play" element={
               isAuthenticated ? (<WormholeSerpentPlay />) : (<Navigate to="/login" state={{ from: location.pathname }} />)
             } />
+            {/* Endurance Mode: no red orbs, the longest serpent takes the pot. */}
+            <Route path="/games/wormhole-serpent/endurance" element={
+              isAuthenticated ? (<WormholeSerpentPlay key="endurance" endurance />) : (<Navigate to="/login" state={{ from: location.pathname }} />)
+            } />
             <Route path="/games/pool/shop" element={
               isAuthenticated ? (<PoolShop />) : (<Navigate to="/login" state={{ from: location.pathname }} />)
             } />

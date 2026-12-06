@@ -26,6 +26,10 @@ router.get("/", (req, res) => handle(req, res, async () => ({})));
 // the run and its seed.
 router.post("/runs", (req, res) => handle(req, res, async () => ({ run: await serpent.startRun(req.user._id, Number(req.body?.bet)) })));
 
+// A new Endurance Mode run: its entry (1,000 PP) into the round's pot.
+// Answers with the run and its seed; it finishes like any run.
+router.post("/endurance/runs", (req, res) => handle(req, res, async () => ({ run: await serpent.startEnduranceRun(req.user._id) })));
+
 // The run's over on the page: { inputs, endTick }. Scored here.
 router.post("/runs/:id/finish", (req, res) =>
     handle(req, res, () => serpent.finishRun(req.user._id, req.params.id, { inputs: req.body?.inputs, endTick: req.body?.endTick }))
@@ -36,7 +40,8 @@ router.post("/runs/:id/cashout", (req, res) => handle(req, res, () => serpent.ca
 router.post("/runs/:id/discard", (req, res) => handle(req, res, async () => ({ run: await serpent.discard(req.user._id, req.params.id) })));
 
 // Developer tool only (middleware/devTools.js: on your own computer, with
-// GOMOKU_DEV_TOOLS=true; a 404 anywhere else): today's cash-outs back.
+// GOMOKU_DEV_TOOLS=true; a 404 anywhere else): today's cash-outs and
+// Endurance runs back.
 router.post("/dev/reset-day", requireDevTools, (req, res) => handle(req, res, async () => ({ reset: Boolean(await serpent.resetDay(req.user._id)) })));
 
 module.exports = router;

@@ -13,9 +13,17 @@ const Schema = mongoose.Schema;
 //   cashed     paid out (one of the day's cash-outs)
 //   discarded  thrown away (the cash-out kept), or left when a new run
 //              started, or free play (never cashed out)
+//   entered    an Endurance Mode run, scored: on its round's standings
+//              (never cashed out: the round's best takes the pot)
 const serpentRunSchema = new Schema(
     {
         user: { type: Schema.Types.ObjectId, ref: "User", default: null },
+        // A normal run, or Endurance Mode (shared/serpent/rules.js
+        // ENDURANCE): no red orbs, a 1,000 PP entry into the round's pot.
+        mode: { type: String, enum: ["normal", "endurance"], default: "normal" },
+        // Endurance Mode: the round it's in, by the Monday it pays out on
+        // (rules.js enduranceRound).
+        round: { type: String, default: null },
         // The play day it started on (12:00 to 12:00 Helsinki).
         day: { type: String, required: true },
         seed: { type: Number, required: true },
@@ -27,7 +35,7 @@ const serpentRunSchema = new Schema(
             pp: { type: Number, default: 0 },
             ppp: { type: Number, default: 0 },
         },
-        status: { type: String, enum: ["playing", "finished", "cashed", "discarded"], default: "playing" },
+        status: { type: String, enum: ["playing", "finished", "cashed", "discarded", "entered"], default: "playing" },
         startedAt: { type: Date, default: Date.now },
         finishedAt: { type: Date, default: null },
         // From the server's replay: steps played, inputs sent, the longest the
@@ -35,6 +43,8 @@ const serpentRunSchema = new Schema(
         ticks: { type: Number, default: 0 },
         inputs: { type: Number, default: 0 },
         length: { type: Number, default: 0 },
+        // The step it first got to that length (Endurance Mode's tie-break).
+        reachTicks: { type: Number, default: 0 },
         // The fastest it got, in tenths of the starting speed (1.8× is 18).
         speed: { type: Number, default: 0 },
         eaten: { type: Number, default: 0 },
@@ -58,5 +68,7 @@ serpentRunSchema.index({ user: 1, startedAt: -1 });
 serpentRunSchema.index({ status: 1, startedAt: 1 });
 // For the best runs.
 serpentRunSchema.index({ length: -1, finishedAt: 1 });
+// For Endurance Mode's rounds: their runs, best first.
+serpentRunSchema.index({ mode: 1, round: 1, length: -1, reachTicks: 1, finishedAt: 1 });
 
 module.exports = mongoose.model("SerpentRun", serpentRunSchema);

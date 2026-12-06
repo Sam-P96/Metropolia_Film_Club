@@ -367,13 +367,15 @@ async function hydrate(rows, viewer) {
             return [{ _id: row._id, type: row.type, at: row.at, actors: members, amount: row.amount, forrest }];
         }
 
-        // Wormhole Serpent: a cash-out, or a new longest length.
+        // Wormhole Serpent: a cash-out, a new longest length, or an Endurance
+        // Mode pot won (with how many played for it).
         if (Notification.SERPENT_TYPES.includes(row.type)) {
             const serpent = {
                 bet: row.serpent?.bet ?? 0,
                 length: row.serpent?.length ?? 0,
                 net: row.serpent?.net ?? 0,
                 previous: row.serpent?.previous ?? 0,
+                ...(row.type === "serpentEndurance" && { players: row.serpent?.players ?? 0 }),
             };
             return [{ _id: row._id, type: row.type, at: row.at, actors: members, amount: row.amount, serpent }];
         }

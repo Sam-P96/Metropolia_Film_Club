@@ -51,6 +51,8 @@ const REASONS = {
   forrestCashOut: 'Forrest Bounce: cashed out',
   serpentBet: 'Wormhole Serpent bet',
   serpentCashOut: 'Wormhole Serpent: cashed out',
+  serpentEnduranceEntry: 'Wormhole Serpent: Endurance Mode entry',
+  serpentEndurancePot: 'Wormhole Serpent: Endurance Mode pot won',
   catflixShop: 'Catflix No Chill shop',
   ruinRunEntry: 'Ruin Run bet',
   ruinRunCashOut: 'Ruin Run: cashed out',

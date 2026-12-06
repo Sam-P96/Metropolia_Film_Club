@@ -299,16 +299,16 @@ export function createRenderer(canvas) {
     rims(now)
 
     s.yellows.forEach((y, i) => put(SP.y, y.x, y.y, 1 + 0.08 * Math.sin(now * 6 + i * 1.7)))
-    if (s.blue) {
-      const k = Math.min(1, (s.tick - (s.blue.born ?? 0)) / 30)
+    for (const blue of s.blues) {
+      const k = Math.min(1, (s.tick - (blue.born ?? 0)) / 30)
       ctx.strokeStyle = COL.b
       ctx.globalAlpha = 0.35 + 0.25 * Math.sin(now * 4)
       ctx.lineWidth = 1.5
       ctx.beginPath()
-      ctx.arc(s.blue.x, s.blue.y, 14 + 3 * Math.sin(now * 4), 0, Math.PI * 2)
+      ctx.arc(blue.x, blue.y, 14 + 3 * Math.sin(now * 4), 0, Math.PI * 2)
       ctx.stroke()
       ctx.globalAlpha = 1
-      put(SP.b, s.blue.x, s.blue.y, k * (1.05 + 0.12 * Math.sin(now * 7)))
+      put(SP.b, blue.x, blue.y, k * (1.05 + 0.12 * Math.sin(now * 7)))
     }
 
     // A chaser's pull on the sleeping red orbs near it: a faint tether,

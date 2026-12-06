@@ -24,6 +24,60 @@ export const SERPENT = {
   bigWinTimes: 5,
 }
 
+// Endurance Mode: no red orbs (and so no blue ones), and a run lasts until
+// you bite your own tail, or 10 minutes (engine.js ENDURANCE_MAX_TICKS).
+// Every run costs `entry` (PP first, then P-PP) and the house puts in
+// `houseMatch` too: it all goes in the round's pot. The round's longest
+// serpent takes the whole pot, in P-PP; of two as long, the one that got
+// there sooner (then the one played first). Rounds end every `roundDays`
+// days on a Monday at 12:00 Helsinki, the first on `firstPayout`; a run
+// belongs to the round it started in. `playsPerDay` runs a play day
+// (12:00 to 12:00), whatever the round.
+export const ENDURANCE = {
+  entry: 1000,
+  houseMatch: 1000,
+  playsPerDay: 3,
+  minutes: 10,
+  roundDays: 14,
+  firstPayout: '2026-12-14',
+}
+
+// What each run puts in the pot.
+export const ENDURANCE_PER_RUN = ENDURANCE.entry + ENDURANCE.houseMatch
+
+const DAY_MS = 24 * 60 * 60 * 1000
+const dayNumber = (day) => Date.parse(`${day}T00:00:00Z`) / DAY_MS
+const dayString = (n) => new Date(n * DAY_MS).toISOString().slice(0, 10)
+
+// The round a play day (like "2026-12-20": from 12:00 that day to 12:00 the
+// next) is in, by the Monday it pays out on ("2026-12-28"): every play day
+// before the first payout's is in the first round.
+export function enduranceRound(day) {
+  const since = dayNumber(day) - dayNumber(ENDURANCE.firstPayout)
+  const k = since < 0 ? 0 : Math.floor(since / ENDURANCE.roundDays) + 1
+  return dayString(dayNumber(ENDURANCE.firstPayout) + k * ENDURANCE.roundDays)
+}
+
+// The round before `round` (null before the first).
+export function roundBefore(round) {
+  return round <= ENDURANCE.firstPayout ? null : dayString(dayNumber(round) - ENDURANCE.roundDays)
+}
+
+// The Monday a round pays out on ("2026-12-14"), as "Mon 14 Dec, 12:00".
+export function payoutText(round) {
+  const day = new Date(`${round}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })
+  return `${day}, 12:00`
+}
+
+// A time from a run's start in steps (engine.js TICK_HZ, 120 a second), as
+// "1:23.4".
+export function clockText(ticks) {
+  const tenths = Math.floor(ticks / 12)
+  const minutes = Math.floor(tenths / 600)
+  const seconds = ((tenths % 600) / 10).toFixed(1).padStart(4, '0')
+  return `${minutes}:${seconds}`
+}
+
 // 0.1, for showing the sum.
 export const BACK_SHARE = SERPENT.backPercent / 100
 

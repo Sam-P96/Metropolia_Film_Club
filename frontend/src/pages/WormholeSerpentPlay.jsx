@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { motion } from 'motion/react'
+import { useNavigate } from 'react-router-dom'
 import { FrameBackdrop } from '../components/GameBackdrop'
 import SoundToggle from '../components/SoundToggle'
 import DirectionPad from '../components/serpent/DirectionPad'
@@ -8,9 +9,9 @@ import { CYAN, SERPENT_BACKDROP, WormholeGlow } from '../components/serpent/Serp
 import SerpentStage from '../components/serpent/SerpentStage'
 import * as serpentSound from '../components/serpent/feedback'
 import useGameFrame from '../hooks/useGameFrame'
-import { cashOutSerpentRun, discardSerpentRun, finishSerpentRun, getSerpent, startSerpentRun } from '../services/serpent'
+import { cashOutSerpentRun, discardSerpentRun, finishSerpentRun, getSerpent, startEnduranceRun, startSerpentRun } from '../services/serpent'
 import { CHEAT, CHEAT_WORD, RELEASE, newRun } from '../../../shared/serpent/engine.js'
-import { BACK_SHARE, SERPENT, speedText } from '../../../shared/serpent/rules.js'
+import { BACK_SHARE, ENDURANCE, SERPENT, clockText, payoutText, speedText } from '../../../shared/serpent/rules.js'
 
 // Everything over the stage is sized in cqw (1% of the stage's width), so
 // the menu and the result fit it at any size without scrolling.
@@ -52,9 +53,88 @@ const ENDED = {
   stopped: 'Run over',
 }
 
-// A run to play, from the server's start ({ id, seed, bet, free }): its
-// state, the inputs taken, and the inputs waiting for the next step.
-const liveRun = (run) => ({ run, s: newRun({ seed: run.seed }), inputs: [], pending: [], told: false })
+// A run to play, from the server's start ({ id, seed, bet, free, mode }):
+// its state, the inputs taken, and the inputs waiting for the next step.
+const liveRun = (run) => ({ run, s: newRun({ seed: run.seed, endurance: run.mode === 'endurance' }), inputs: [], pending: [], told: false })
+const pp = (n) => `${n.toLocaleString('en-US')} PP`
+
+// Endurance Mode's menu: the round's pot and when it pays, where they
+// stand, and one button: play for the entry (three a play day).
+function EnduranceMenu({ status, message, busy, onStart }) {
+  const e = status.endurance
+  const note =
+    e.playsLeft <= 0
+      ? `All ${e.playsPerDay} Endurance runs used today. More at 12:00.`
+      : status.points < e.entry
+        ? `You need ${pp(e.entry)} to play.`
+        : `Runs left today: ${e.playsLeft}/${e.playsPerDay} · each puts ${pp(e.entry)} in the pot, and the house adds ${pp(ENDURANCE.houseMatch)}`
+  return (
+    <div className={OVERLAY}>
+      {message && <p className="text-[max(2.6cqw,11px)] font-semibold text-[#ffd166]">{message}</p>}
+      <h2 className="font-['Bebas_Neue'] text-[max(5cqw,20px)] leading-none tracking-wide text-white">Endurance Mode</h2>
+      <p className="max-w-[80cqw] text-[max(2.4cqw,10px)] text-white/75">
+        No red orbs. Grow the longest serpent you can before you bite your own tail or the {ENDURANCE.minutes} minutes run out.
+      </p>
+      <p className="rounded-[2cqw] border border-[#ffd166]/40 bg-[#ffd166]/10 px-[3cqw] py-[1.4cqw] text-[max(2.8cqw,12px)] text-[#ffe8b0]">
+        Pot <b className="text-[max(4cqw,16px)] text-[#ffd166] tabular-nums">{pp(e.pot)}</b> · the longest serpent takes it {payoutText(e.round)}
+      </p>
+      {e.mine && (
+        <p className="text-[max(2.4cqw,10px)] text-white/75 tabular-nums">
+          You&apos;re #{e.mine.rank} of {e.players}: length {e.mine.length} in {clockText(e.mine.reachTicks)}
+        </p>
+      )}
+      <button type="button" className={`${PRIMARY} w-full max-w-[50cqw] flex-none`} disabled={busy || e.playsLeft <= 0 || status.points < e.entry} onClick={() => onStart()}>
+        Play for {pp(e.entry)}
+      </button>
+      <p className="text-[max(2.1cqw,10px)] text-white/60">{note}</p>
+    </div>
+  )
+}
+
+// After an Endurance run: its longest length and how soon it got there,
+// their place in the round, and again or Menu (back to the start page, on
+// the Endurance standings). Nothing to cash out: the round's longest
+// serpent takes the pot.
+function EnduranceResult({ result, status, busy, message, onAgain, onMenu }) {
+  const { run } = result
+  const e = status.endurance
+  return (
+    <div className={OVERLAY}>
+      <h2 className="font-['Bebas_Neue'] text-[max(5.5cqw,22px)] leading-none tracking-wide text-white">{ENDED[run.endedBy] ?? 'Run over'}</h2>
+      <p className="text-[max(3.6cqw,14px)] text-white">
+        Length <b className="text-[max(5cqw,20px)] text-[#ffd166] tabular-nums">{run.length}</b>, reached in{' '}
+        <b className="text-[max(5cqw,20px)] text-[#ffd166] tabular-nums">{clockText(run.reachTicks)}</b>.
+      </p>
+      {e.mine && (
+        <p
+          className="rounded-[2cqw] border px-[3cqw] py-[1.2cqw] text-[max(2.8cqw,12px)] font-semibold tabular-nums"
+          style={{ color: CYAN, borderColor: `${CYAN}99`, background: `${CYAN}1a` }}
+        >
+          {e.mine.rank === 1 ? '🏆 ' : ''}Your best this round: #{e.mine.rank} of {e.players}, length {e.mine.length} in {clockText(e.mine.reachTicks)}
+        </p>
+      )}
+      <p className="text-[max(2.6cqw,11px)] text-[#ffe8b0]">
+        Pot {pp(e.pot)} · the longest serpent takes it {payoutText(e.round)}
+      </p>
+      <div className="flex w-full max-w-[70cqw] gap-[2cqw]">
+        <button type="button" className={PRIMARY} disabled={busy || e.playsLeft <= 0 || status.points < e.entry} onClick={onAgain}>
+          Play again ({pp(e.entry)})
+        </button>
+        <button type="button" className={SECONDARY} disabled={busy} onClick={onMenu}>
+          Menu
+        </button>
+      </div>
+      <p className="text-[max(2.1cqw,10px)] text-white/55">
+        Runs left today: {e.playsLeft}/{e.playsPerDay}
+      </p>
+      {message && (
+        <p role="alert" className="text-[max(2.4cqw,11px)] text-red-300">
+          {message}
+        </p>
+      )}
+    </div>
+  )
+}
 
 // The menu over the stage: the bets (at most 1000 PP), and free play once
 // the day's cash-outs are used.
@@ -95,9 +175,10 @@ function Menu({ status, message, busy, onStart }) {
 
 // After picking a bet: nothing moves until they press something.
 function Ready({ run }) {
+  const taken = run.mode === 'endurance' ? `Endurance Mode: entry ${pp(run.bet)} taken` : run.free ? 'Free play' : `Bet ${pp(run.bet)} taken`
   return (
     <div className={`${OVERLAY} cursor-pointer bg-[#06041a]/60`}>
-      <p className="text-[max(2.6cqw,11px)] text-white/70">{run.free ? 'Free play' : `Bet ${run.bet.toLocaleString('en-US')} PP taken`}</p>
+      <p className="text-[max(2.6cqw,11px)] text-white/70">{taken}</p>
       <motion.p
         className="font-['Bebas_Neue'] text-[max(7cqw,24px)] leading-none tracking-wide text-white drop-shadow-[0_0_18px_rgba(76,201,255,0.6)]"
         animate={{ opacity: [1, 0.55, 1] }}
@@ -189,9 +270,12 @@ function Result({ result, status, busy, message, onCashOut, onDiscard, onAgain, 
 // (hooks/useGameFrame.js). Pick a bet, press any button to begin, steer
 // until something gets you, then cash the run out (three a day) or throw it
 // away. The server plays every run again from its turns and pays from that
-// (backend/utils/serpent.js).
-export default function WormholeSerpentPlay() {
+// (backend/utils/serpent.js). `endurance`: Endurance Mode instead (its own
+// address): no red orbs, a 1,000 PP entry into the round's pot, and the
+// run goes on the round's standings.
+export default function WormholeSerpentPlay({ endurance = false }) {
   const frame = useGameFrame()
+  const navigate = useNavigate()
   const [status, setStatus] = useState(null)
   const [loadError, setLoadError] = useState('')
   // menu → ready (bet taken, waiting for a press) → playing ⇄ paused →
@@ -230,13 +314,13 @@ export default function WormholeSerpentPlay() {
       .then(({ status: loaded }) => {
         setStatus(loaded)
         // A scored run still waiting (they refreshed, or came back, before deciding).
-        if (loaded.waiting) {
+        if (!endurance && loaded.waiting) {
           setResult({ run: loaded.waiting, best: null })
           setView('result')
         }
       })
       .catch((error) => setLoadError(error.message))
-  }, [])
+  }, [endurance])
 
   const toMenu = (said = '') => {
     live.current = null
@@ -249,7 +333,7 @@ export default function WormholeSerpentPlay() {
     setBusy(true)
     setMessage('')
     try {
-      const { run, status: next } = await startSerpentRun(bet)
+      const { run, status: next } = endurance ? await startEnduranceRun() : await startSerpentRun(bet)
       setStatus(next)
       live.current = liveRun(run)
       setStarted(run)
@@ -427,9 +511,19 @@ export default function WormholeSerpentPlay() {
         className="fixed inset-x-0 z-40 flex touch-none flex-col items-center gap-3 overflow-hidden overscroll-none px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
         style={{ top: frame.top, height: frame.height }}
       >
-        <h1 className="sr-only">Wormhole Serpent</h1>
+        <h1 className="sr-only">{endurance ? 'Wormhole Serpent: Endurance Mode' : 'Wormhole Serpent'}</h1>
         <div className="flex shrink-0 flex-wrap justify-center gap-2 text-sm font-semibold text-white/85 tabular-nums">
-          {status ? (
+          {status && endurance ? (
+            <>
+              <span className={PILL}>
+                💰 {status.pp} PP · {status.ppp} P-PP
+              </span>
+              <span className={PILL}>
+                🎟️ {status.endurance.playsLeft}/{status.endurance.playsPerDay} runs
+              </span>
+              <span className={PILL}>🏆 Pot {pp(status.endurance.pot)}</span>
+            </>
+          ) : status ? (
             <>
               <span className={PILL}>
                 💰 {status.pp} PP · {status.ppp} P-PP
@@ -456,7 +550,12 @@ export default function WormholeSerpentPlay() {
                 style={{ width, height }}
               >
                 {!status && <div className={OVERLAY}>{loadError || 'Loading…'}</div>}
-                {status && view === 'menu' && <Menu status={status} message={message} busy={busy} onStart={start} />}
+                {status && view === 'menu' &&
+                  (endurance ? (
+                    <EnduranceMenu status={status} message={message} busy={busy} onStart={start} />
+                  ) : (
+                    <Menu status={status} message={message} busy={busy} onStart={start} />
+                  ))}
                 {view === 'ready' && started && <Ready run={started} />}
                 {view === 'paused' && <Paused />}
                 {view === 'sending' && (
@@ -464,7 +563,17 @@ export default function WormholeSerpentPlay() {
                     <p className="text-[max(3cqw,13px)] font-semibold text-[#e6dcff]">Measuring your serpent…</p>
                   </div>
                 )}
-                {status && view === 'result' && result && (
+                {status && view === 'result' && result && endurance && (
+                  <EnduranceResult
+                    result={result}
+                    status={status}
+                    busy={busy}
+                    message={message}
+                    onAgain={() => start()}
+                    onMenu={() => navigate('/games/wormhole-serpent?board=endurance')}
+                  />
+                )}
+                {status && view === 'result' && result && !endurance && (
                   <Result
                     result={result}
                     status={status}

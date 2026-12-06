@@ -1,7 +1,9 @@
 import { api } from './api'
 
 // Wormhole Serpent (backend/routes/serpentRouter.js). Every answer carries
-// `status`: { pp, ppp, points, cashOutsLeft, best, leaderboard, waiting }.
+// `status`: { pp, ppp, points, cashOutsLeft, best, leaderboard, waiting,
+// endurance (Endurance Mode: entry, playsLeft, round, pot, standings, mine,
+// last) }.
 
 export function getSerpent() {
   return api('/serpent')
@@ -10,6 +12,12 @@ export function getSerpent() {
 // A new run (bet 0: free play): { run: { id, seed, bet, free }, status }.
 export function startSerpentRun(bet) {
   return api('/serpent/runs', { method: 'POST', body: { bet } })
+}
+
+// A new Endurance Mode run: its entry into the round's pot. { run: { id,
+// seed, mode, round, bet }, status }. It finishes like any run.
+export function startEnduranceRun() {
+  return api('/serpent/endurance/runs', { method: 'POST' })
 }
 
 // The run's over: its inputs (turns, arrows held and let go) and the

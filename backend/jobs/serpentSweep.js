@@ -1,11 +1,22 @@
 const cron = require("node-cron");
-const { sweepSerpentRuns } = require("../utils/serpent");
+const { settleEnduranceRounds, sweepSerpentRuns } = require("../utils/serpent");
 
 // Every 10 minutes: Wormhole Serpent runs nobody came back to finish (a
 // page closed mid-run) are let go, and their bets go to the Box Office
 // Scratch jackpots (utils/serpent.js sweepSerpentRuns). A member's next run
 // lets theirs go too, so this is only for runs nobody comes back for.
+// Every minute: Endurance Mode rounds whose Monday 12:00 has come are paid
+// out (settleEnduranceRounds).
 let task = null;
+
+async function runSettle() {
+    try {
+        const count = await settleEnduranceRounds();
+        if (count) console.log(`Serpent Endurance: ${count} round${count === 1 ? "" : "s"} paid out.`);
+    } catch (error) {
+        console.error("Serpent Endurance payout failed:", error.message);
+    }
+}
 
 async function runSweep() {
     try {
@@ -21,7 +32,9 @@ function startSerpentSweep() {
     if (task) return;
 
     task = cron.schedule("*/10 * * * *", runSweep, { name: "serpent-sweep", noOverlap: true });
+    cron.schedule("* * * * *", runSettle, { name: "serpent-endurance", noOverlap: true });
     runSweep();
+    runSettle();
 }
 
-module.exports = { startSerpentSweep, runSweep };
+module.exports = { startSerpentSweep, runSweep, runSettle };
