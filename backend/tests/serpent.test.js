@@ -8,7 +8,7 @@
 const { test, describe, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const engine = require("../../shared/serpent/engine.js");
-const { SERPENT, payoutFor } = require("../../shared/serpent/rules.js");
+const { ENDURANCE, SERPENT, clockText, enduranceRound, payoutFor, roundBefore } = require("../../shared/serpent/rules.js");
 
 const wrapD = (d, L) => {
     const m = engine.mod(d, L);
@@ -19,8 +19,8 @@ const wrapD = (d, L) => {
 // the edges if that's shorter), and holds the arrow it's going in for a
 // while now and then. What it does depends only on the seed. `visual`: as
 // the browser plays it, keeping the cues.
-function play(seed, { maxTicks = engine.MAX_TICKS, visual = false } = {}) {
-    const s = engine.newRun({ seed, visual });
+function play(seed, { maxTicks = engine.MAX_TICKS, visual = false, endurance = false } = {}) {
+    const s = engine.newRun({ seed, visual, endurance });
     const inputs = [];
     const send = (code) => {
         if (engine.applyInput(s, code)) inputs.push(engine.encodeInput(s.tick, code));
@@ -283,9 +283,9 @@ describe("the engine", () => {
     test("eating a blue orb gives the shield; a sleeping red orb on the head or tail is destroyed under it", () => {
         const s = engine.newRun({ seed: 3, visual: true });
         s.yellows = [];
-        s.blue = { x: s.x + 12, y: s.y };
+        s.blues = [{ x: s.x + 12, y: s.y }];
         engine.step(s);
-        assert.equal(s.blue, null);
+        assert.deepEqual(s.blues, []);
         assert.ok(s.shield > engine.SHIELD_TICKS - 2);
         assert.ok(s.cues.some((cue) => cue.type === "shield"));
 
@@ -317,8 +317,93 @@ describe("the engine", () => {
             blues += s.cues.filter((cue) => cue.type === "blueSpawn").length;
         }
         assert.ok(eaten > 100, `eaten ${eaten}`);
-        // Never more than 1 in 10 (one on the field at a time), and not far under.
+        // Never more than 1 in 10, and not far under.
         assert.ok(blues <= eaten * 0.1 + 10 && blues >= eaten * 0.04, `${blues} blue for ${eaten} eaten`);
+    });
+
+    test("chaser waves stop at 2; after that each yellow orb brings more and more sleeping red orbs", () => {
+        const s = engine.newRun({ seed: 7 });
+        const waves = [];
+        while (s.eaten < 60 && !s.over) {
+            s.shield = engine.SHIELD_TICKS; // nothing can end the run
+            s.yellows = [{ x: s.x + 4 * engine.DIRS[s.dir].x, y: s.y + 4 * engine.DIRS[s.dir].y }];
+            s.cues.length = 0;
+            const before = s.eaten;
+            engine.step(s);
+            if (s.eaten > before) waves.push(s.cues.filter((cue) => cue.type === "wake").length);
+        }
+        assert.equal(s.eaten, 60);
+        assert.ok(waves.slice(0, 15).every((n) => n === 0), "no chasers before the 16th");
+        assert.ok(waves.slice(15, 22).every((n) => n === 1 || n === 2), "1, sometimes 2");
+        assert.ok(waves.slice(22).every((n) => n === 2), `then always 2, never 3: ${waves.slice(22)}`);
+        assert.equal(s.waveBase, engine.C.maxWave);
+        // Orbs 23 to 29 take the chance from 1% past 100%: one more for good,
+        // then every 7 orbs after that (30 to 36, 37 to 43, ...).
+        assert.equal(s.sleepBase, Math.floor((60 - 22) / 7));
+        assert.ok(s.sleepP >= engine.C.extraStart && s.sleepP < 1);
+    });
+
+    test("up to 3 blue orbs on the field at once", () => {
+        const chance = engine.C.blueChance;
+        engine.C.blueChance = 1;
+        try {
+            let most = 0;
+            for (let seed = 1; seed <= 10; seed++) {
+                const s = engine.newRun({ seed });
+                while (!s.over && s.tick < 3000) {
+                    if (s.tick % 9 === 0 && s.yellows.length) s.yellows = [{ x: s.x + 4, y: s.y }];
+                    engine.step(s);
+                    most = Math.max(most, s.blues.length);
+                }
+            }
+            assert.equal(engine.C.maxBlue, 3);
+            assert.equal(most, 3);
+        } finally {
+            engine.C.blueChance = chance;
+        }
+    });
+
+    test("Endurance Mode: no red orbs and no blue ones, 10 minutes at most, and when the longest length came", () => {
+        assert.equal(engine.ENDURANCE_MAX_TICKS, ENDURANCE.minutes * 60 * engine.TICK_HZ);
+        let longest = 0;
+        for (let seed = 1; seed <= 6; seed++) {
+            const s = engine.newRun({ seed, visual: false, endurance: true });
+            while (!s.over) {
+                // Straight at the yellow orb, every step: nothing else can end it.
+                if (s.yellows.length) {
+                    const dx = wrapD(s.yellows[0].x - s.x, engine.W);
+                    const dy = wrapD(s.yellows[0].y - s.y, engine.H);
+                    engine.applyInput(s, Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : dy > 0 ? 2 : 0);
+                }
+                engine.step(s);
+                assert.deepEqual([s.reds.length, s.blues.length], [0, 0]);
+            }
+            assert.ok(["tail", "time"].includes(s.endedBy), s.endedBy);
+            assert.ok(s.tick <= engine.ENDURANCE_MAX_TICKS);
+            assert.ok(s.eaten > 15, "past where the chasers would have come");
+            longest = Math.max(longest, s.maxTail);
+        }
+        assert.ok(longest > 20);
+
+        // The same run comes back the same, with when it got to its longest.
+        const { s, inputs } = play(11, { endurance: true });
+        const again = engine.replay({ seed: 11, inputs, endTick: s.tick, endurance: true });
+        assert.deepEqual([again.length, again.reachTicks, again.ticks], [s.maxTail, s.maxTailTick, s.tick]);
+        assert.ok(again.reachTicks > 0 && again.reachTicks <= again.ticks);
+        const normal = engine.replay({ seed: 11, inputs, endTick: s.tick });
+        assert.notDeepEqual([normal.length, normal.ticks], [again.length, again.ticks], "not the same game");
+    });
+
+    test("Endurance Mode's rounds: Mondays every two weeks from 14 December, 12:00 to 12:00", () => {
+        assert.deepEqual([ENDURANCE.entry, ENDURANCE.houseMatch, ENDURANCE.playsPerDay, ENDURANCE.roundDays], [1000, 1000, 3, 14]);
+        assert.equal(enduranceRound("2026-12-06"), "2026-12-14");
+        assert.equal(enduranceRound("2026-12-13"), "2026-12-14", "Monday 11:59 is still Sunday's play day");
+        assert.equal(enduranceRound("2026-12-14"), "2026-12-28", "Monday 12:00 on: the next round");
+        assert.equal(enduranceRound("2026-12-27"), "2026-12-28");
+        assert.equal(enduranceRound("2027-01-11"), "2027-01-25");
+        assert.equal(new Date("2027-01-25T00:00:00Z").getUTCDay(), 1, "a Monday");
+        assert.deepEqual([roundBefore("2026-12-14"), roundBefore("2026-12-28")], [null, "2026-12-14"]);
+        assert.deepEqual([clockText(0), clockText(120 * 83.45), clockText(engine.ENDURANCE_MAX_TICKS)], ["0:00.0", "1:23.4", "10:00.0"]);
     });
 
     test("a run pays its top speed × its longest length × 0.1 × the bet, to the nearest 1 PP", () => {
@@ -361,6 +446,8 @@ describe("the server", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbNam
     let SerpentRun;
     let SerpentDay;
     let WalletTx;
+    let SerpentRound;
+    let Notification;
     let serpent;
     let playDay;
 
@@ -371,9 +458,12 @@ describe("the server", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbNam
         SerpentRun = require("../models/serpentRunModel");
         SerpentDay = require("../models/serpentDayModel");
         WalletTx = require("../models/walletTxModel");
+        SerpentRound = require("../models/serpentRoundModel");
+        Notification = require("../models/notificationModel");
         serpent = require("../utils/serpent");
         ({ playDay } = require("../utils/wallet"));
         await SerpentDay.syncIndexes();
+        await SerpentRound.syncIndexes();
     });
     after(async () => {
         await mongoose.disconnect();
@@ -522,5 +612,104 @@ describe("the server", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbNam
         const lengths = top.map((row) => row.length);
         assert.deepEqual(lengths, [...lengths].sort((a, b) => b - a));
         assert.equal(new Set(top.map((row) => String(row.user._id))).size, top.length);
+    });
+
+    // ---- Endurance Mode ----
+
+    // When round `round` pays out: its Monday at 12:00 in Helsinki.
+    const paysAt = (round) => [9, 10].map((h) => new Date(`${round}T${String(h).padStart(2, "0")}:00:00Z`)).find((d) => playDay(d) === round && playDay(new Date(d - 1)) !== round);
+    async function enduranceRun(user, seed) {
+        const run = await serpent.startEnduranceRun(user._id);
+        await SerpentRun.updateOne({ _id: run.id }, { $set: { seed, startedAt: new Date(Date.now() - 11 * 60 * 1000) } });
+        const { s, inputs } = play(seed, { endurance: true });
+        return { run, s, finish: () => serpent.finishRun(user._id, run.id, { inputs, endTick: s.tick }) };
+    }
+
+    test("Endurance Mode: 1,000 PP in (PP first), 1,000 more from the house, three a play day; scored on the round's standings, never cashed out", async () => {
+        const round = enduranceRound(playDay());
+        const before = (await serpent.enduranceStatus(null)).pot;
+        const player = await member({ pp: 400, ppp: 5000 });
+        const { run, s, finish } = await enduranceRun(player, 21);
+        assert.deepEqual([run.mode, run.round, run.bet], ["endurance", round, 1000]);
+        assert.deepEqual(await walletOf(player), { pp: 0, ppp: 4400 });
+        assert.equal(await WalletTx.countDocuments({ user: player._id, reason: "serpentEnduranceEntry", serpent: run.id }), 1);
+
+        const { run: scored, best } = await finish();
+        assert.deepEqual([scored.status, scored.length, scored.reachTicks, scored.worth, best], ["entered", s.maxTail, s.maxTailTick, 0, null]);
+        await assert.rejects(serpent.cashOut(player._id, run.id), /can't be cashed out/);
+        await assert.rejects(serpent.discard(player._id, run.id), /That run is over/);
+
+        await (await enduranceRun(player, 22)).finish();
+        await (await enduranceRun(player, 23)).finish();
+        await assert.rejects(serpent.startEnduranceRun(player._id), /3 Endurance runs today are used/);
+        const status = await serpent.statusOf(player._id);
+        assert.equal(status.endurance.playsLeft, 0);
+        assert.equal(status.endurance.pot, before + 3 * 2000, "each run: its entry and the house's");
+        assert.equal(status.endurance.mine.rank >= 1, true);
+        assert.equal(status.cashOutsLeft, 3, "the normal game's cash-outs are untouched");
+        assert.equal(status.best, 0, "Endurance runs aren't on the normal game's bests");
+        assert.ok(!(await serpent.leaderboard()).some((row) => String(row.user._id) === String(player._id)));
+
+        const poor = await member({ pp: 500, ppp: 0 });
+        await assert.rejects(serpent.startEnduranceRun(poor._id), /need 1000 points/);
+        assert.equal((await serpent.statusOf(poor._id)).endurance.playsLeft, 3, "a run that couldn't be paid for isn't one of the day's");
+        await serpent.resetDay(player._id);
+    });
+
+    test("Endurance Mode standings: the longest, then the one that got there sooner, one a member; the pot to the best, in P-PP, once its Monday 12:00 comes", async () => {
+        const round = enduranceRound(playDay());
+        await SerpentRun.deleteMany({ mode: "endurance" });
+        const [a, b, c] = [await member({ pp: 0, ppp: 3000 }), await member({ pp: 0, ppp: 3000 }), await member({ pp: 0, ppp: 3000 })];
+        const runs = [];
+        for (const [user, seed] of [[a, 31], [b, 32], [c, 33], [a, 34]]) {
+            const played = await enduranceRun(user, seed);
+            await played.finish();
+            runs.push(played.run.id);
+        }
+        // a: 30 at 50 s and 28; b: 30 at 40 s; c: 31 at 90 s.
+        const set = (id, length, reachTicks) => SerpentRun.updateOne({ _id: id }, { $set: { length, reachTicks } });
+        await set(runs[0], 30, 6000);
+        await set(runs[1], 30, 4800);
+        await set(runs[2], 31, 10800);
+        await set(runs[3], 28, 100);
+        const status = await serpent.enduranceStatus(a._id);
+        assert.deepEqual(status.standings.map((row) => [row.user.username, row.length, row.reachTicks]), [
+            [c.username, 31, 10800],
+            [b.username, 30, 4800],
+            [a.username, 30, 6000],
+        ]);
+        assert.deepEqual([status.mine.rank, status.players, status.runs, status.pot], [3, 3, 4, 8000]);
+
+        // Not yet: still before its Monday 12:00. Then, a run still being played holds it up.
+        await serpent.settleEnduranceRounds(new Date(paysAt(round) - 60 * 1000));
+        assert.equal(await SerpentRound.exists({ round }), null);
+        const holding = await serpent.startEnduranceRun(b._id);
+        await serpent.settleEnduranceRounds(paysAt(round));
+        assert.equal(await SerpentRound.exists({ round }), null, "waits for the run still being played");
+        await SerpentRun.updateOne({ _id: holding.id }, { $set: { status: "discarded" } });
+
+        assert.ok((await serpent.settleEnduranceRounds(paysAt(round))) >= 1);
+        assert.deepEqual(await walletOf(c), { pp: 0, ppp: 2000 + 10000 }, "all 5 runs' entries and the house's");
+        const paid = await SerpentRound.findOne({ round }).lean();
+        assert.deepEqual([paid.status, String(paid.winner), paid.pot, paid.players, paid.length], ["paid", String(c._id), 10000, 3, 31]);
+        assert.equal((await WalletTx.findOne({ user: c._id, reason: "serpentEndurancePot" }).lean()).serpent.toString(), String(runs[2]));
+        assert.equal(await serpent.settleEnduranceRounds(paysAt(round)), 0, "only ever once");
+        assert.deepEqual(await walletOf(c), { pp: 0, ppp: 12000 });
+        const until = async (check) => {
+            for (let i = 0; i < 50 && !(await check()); i++) await new Promise((done) => setTimeout(done, 20));
+        };
+        await until(async () => (await Notification.countDocuments({ type: "serpentEndurance", actors: c._id })) === (await User.countDocuments()));
+        assert.equal(await Notification.countDocuments({ type: "serpentEndurance", actors: c._id }), await User.countDocuments(), "every member hears");
+        assert.equal((await serpent.enduranceStatus(a._id, round)).last.winner.username, c.username);
+
+        // A round where nobody finished a run: its pot carries into the next one.
+        const next = enduranceRound(round);
+        await SerpentRun.create({ user: a._id, mode: "endurance", round: next, day: round, seed: 1, bet: 1000, status: "discarded" });
+        await serpent.settleEnduranceRounds(paysAt(next));
+        assert.deepEqual(
+            await SerpentRound.findOne({ round: next }).select("-_id winner pot status").lean(),
+            { winner: null, pot: 2000, status: "paid" }
+        );
+        assert.equal((await serpent.enduranceStatus(null, next)).pot, 2000, "carried into the round after");
     });
 });

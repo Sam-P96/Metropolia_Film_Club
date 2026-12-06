@@ -7,14 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Lord Gang Orca's favours run out: 2 weeks after favour mode starts, three
+  jobs done or not, he lets it go and begging pays again (from nothing
+  built up, with a new secret threshold, as when three are done). The
+  Favours panel shows when, and he has a line for it on the next visit.
+- The Games page's cards drop in one after another, fading in with a sheen
+  of light, with shimmering stand-ins while they load (still for anyone who
+  prefers reduced motion). In the Black Friday Sale, Catflix No Chill's
+  card says its aura crystals are half price.
+
 ### Added
+- Wormhole Serpent's Endurance Mode (a button on its start page, between
+  Play and How to Play): the same serpent with no red orbs (and no blue
+  ones), until you bite your own tail or 10 minutes are up. Every run costs
+  1,000 PP and the house adds 1,000 PP more, all into the round's pot,
+  however many play; 3 runs a play day (from 12:00). Every 2 weeks on a
+  Monday at 12:00 Helsinki (the first on 14 December 2026), the round's
+  longest serpent takes the whole pot in P-PP: a member's best run counts,
+  and of two as long, the one that got there sooner. Every member hears who
+  won; a round nobody finished a run in carries its pot into the next.
+  Longest serpents on the start page has an All time / Endurance toggle:
+  the round's pot, when it pays, and its standings with each length's time.
+  Endurance runs aren't on the all-time board or its bests.
 - Wormhole Serpent, a new game (Games → Wormhole Serpent), from the Neko
   Chase prototype: steer a glowing serpent through a field that loops at
   every edge, eat yellow orbs to grow, dodge red orbs and the chasers they
-  wake into. Bets of 10 to 1,000 PP; a run pays its top speed × its longest
+  wake into. From the 16th yellow orb each one eaten wakes a chaser, now
+  and then two, the chance of two doubling every orb from 1% until it's
+  always two (never three); from then on each yellow orb brings extra
+  sleeping red orbs, by the same doubling chance, one more for good each
+  time it passes 100%. Bets of 10 to 1,000 PP; a run pays its top speed × its longest
   length × 0.1 × the bet, to the nearest 1 PP. Cashout or Throw Away, 3 cash-outs a play
   day, then free play. Each yellow orb has a 10% chance of bringing a blue
-  orb: for 3 seconds, arrow head blue, any red orb that touches the head
+  orb (up to 3 on the field at once): for 3 seconds, arrow head blue, any red orb that touches the head
   or tail is destroyed, at no cost. Chasers pull sleeping red orbs near
   them their way (a faint tether shows it); any moving red orb, a chaser
   or one being pulled, that hits another red orb destroys both. Holding the arrow

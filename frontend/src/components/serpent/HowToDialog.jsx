@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { motion } from 'motion/react'
 import { SERPENT } from '../../../../shared/serpent/rules.js'
-import { HowToList, OrbLegend, PayLine } from './HowTo'
+import { EnduranceList, HowToList, OrbLegend, PayLine } from './HowTo'
 
 // The start page's How to Play: the controls, the orbs, and how bets,
 // cash-outs and free play work. Escape, the close button or a tap outside
@@ -67,6 +67,8 @@ export default function HowToDialog({ onClose }) {
             (yours, or the site&apos;s) goes to every member.
           </li>
         </ul>
+        <h3 className="font-['Bebas_Neue'] text-2xl tracking-wide text-[#ffd166]">Endurance Mode</h3>
+        <EnduranceList className="text-[15px] leading-relaxed" />
       </motion.section>
     </motion.div>
   )

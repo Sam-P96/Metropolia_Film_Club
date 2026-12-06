@@ -1,4 +1,4 @@
-import { BACK_SHARE, SERPENT, payoutFor, speedText } from '../../../../shared/serpent/rules.js'
+import { BACK_SHARE, ENDURANCE, SERPENT, payoutFor, speedText } from '../../../../shared/serpent/rules.js'
 
 const Dot = ({ color }) => (
   <span aria-hidden="true" className="inline-block size-[0.75em] shrink-0 rounded-full align-[-0.05em]" style={{ background: color, boxShadow: `0 0 0.5em ${color}` }} />
@@ -44,7 +44,7 @@ export function HowToList({ className = '' }) {
         <Dot color="#ff3b4e" /> <b>Red orb:</b> touch a sleeping one and the run is over. Biting your own tail ends it too.
       </li>
       <li>
-        From the 16th yellow orb, every one you eat wakes the oldest red orb into a <b>chaser</b> (sometimes more). A chaser that catches your head ends
+        From the 16th yellow orb, every one you eat wakes the oldest red orb into a <b>chaser</b> (sometimes two, and soon always two; after that, every yellow orb drops more and more sleeping red orbs). A chaser that catches your head ends
         the run; one that hits your tail dies and takes a tail orb with it. Chasers pull sleeping red orbs near them their way; any moving red orb (a chaser, or one being pulled) that crashes into another red orb destroys both.
       </li>
       <li>
@@ -52,6 +52,29 @@ export function HowToList({ className = '' }) {
         red orbs can&apos;t hurt you. Any red orb (sleeping or chasing) that touches your head or tail is destroyed: no shortening, no death. Biting your own tail still counts.
       </li>
       <li>Space or P pauses. Switching away from the tab pauses too.</li>
+    </ul>
+  )
+}
+
+// Endurance Mode's rules, as a list: the How to Play box.
+export function EnduranceList({ className = '' }) {
+  const per = ENDURANCE.entry + ENDURANCE.houseMatch
+  return (
+    <ul className={`flex list-disc flex-col gap-1.5 pl-5 text-[#ece6ff]/85 ${className}`}>
+      <li>
+        The same serpent, with <b>no red orbs</b> (and no blue ones): a run ends when you bite your own tail, or after {ENDURANCE.minutes} minutes.
+      </li>
+      <li>
+        Every run costs <b>{ENDURANCE.entry.toLocaleString('en-US')} PP</b> (PP first, then P-PP), and the house adds {ENDURANCE.houseMatch.toLocaleString('en-US')} PP more:
+        each run puts {per.toLocaleString('en-US')} PP in the pot, however many people play.
+      </li>
+      <li>
+        The <b>longest serpent</b> takes the whole pot, in P-PP. Your best run is the one that counts. Tied lengths go to whoever got there sooner.
+      </li>
+      <li>
+        The pot pays out every {ENDURANCE.roundDays / 7} weeks, on a <b>Monday at 12:00</b>. Then a new round starts. {ENDURANCE.playsPerDay} runs a day, from 12:00.
+      </li>
+      <li>See the round&apos;s standings with the Endurance toggle on Longest serpents. Every member hears who won.</li>
     </ul>
   )
 }

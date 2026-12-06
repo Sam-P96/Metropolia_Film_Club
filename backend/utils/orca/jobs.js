@@ -130,21 +130,39 @@ async function dealJobs(playerId, { now = new Date(), random = Math.random, forc
     return OrcaJob.insertMany(picked.map((job) => ({ ...job, player: playerId, day, createdAt: now, expiresAt })));
 }
 
-// Favour mode over: three jobs done. Begging opens again, from nothing
-// built up, with a new secret threshold; any jobs left are cancelled.
-async function endFavour(playerId, random = Math.random) {
+// When favour mode that started at `startedAt` runs out: FAVOUR.maxDays
+// later (null for none, or one from before it was remembered).
+const favourEndsAt = (startedAt) => (startedAt ? new Date(new Date(startedAt).getTime() + FAVOUR.maxDays * DAY_MS) : null);
+// Whether `player`'s favour mode has run out by `now`.
+const favourRunOut = (player, now = new Date()) => {
+    const endsAt = player?.favour?.on ? favourEndsAt(player.favour.startedAt) : null;
+    return Boolean(endsAt && endsAt <= now);
+};
+
+// Ends favour mode for the member `filter` finds, with `news` for their next
+// visit. Begging opens again, from nothing built up, with a new secret
+// threshold; any jobs left are cancelled.
+async function closeFavour(playerId, filter, news, random) {
     const { rollThreshold } = require("./player");
     const ended = await OrcaPlayer.findOneAndUpdate(
-        { user: playerId, "favour.on": true, "favour.done": { $gte: FAVOUR.needed } },
+        { user: playerId, "favour.on": true, ...filter },
         {
             $set: { "favour.on": false, "favour.done": 0, "favour.startedAt": null, "favour.jobsDay": null, built: 0, threshold: rollThreshold(random) },
-            $push: { news: "allDone" },
+            $push: { news },
         },
         { returnDocument: "after" }
     ).lean();
     if (ended) await OrcaJob.updateMany({ player: playerId, status: "open", mode: { $ne: "debt" } }, { $set: { status: "cancelled" } });
     return Boolean(ended);
 }
+
+// Favour mode over: three jobs done.
+const endFavour = (playerId, random = Math.random) => closeFavour(playerId, { "favour.done": { $gte: FAVOUR.needed } }, "allDone", random);
+
+// Favour mode over: FAVOUR.maxDays since it started, without three done. He
+// lets it go. Returns whether it ended.
+const letFavourGo = (playerId, { now = new Date(), random = Math.random } = {}) =>
+    closeFavour(playerId, { "favour.done": { $lt: FAVOUR.needed }, "favour.startedAt": { $lte: new Date(now.getTime() - FAVOUR.maxDays * DAY_MS) } }, "letGo", random);
 
 // A job's action happened: it's done. A favour counts towards the player's
 // three (if their favour mode is still on); a debt job forgives some of
@@ -244,12 +262,18 @@ async function undoJobDislikes(now = new Date()) {
     return due.length;
 }
 
-// Every minute (jobs/orcaSweep.js): jobs past their time expire, members in
-// favour mode get today's four, members in the red get their debt jobs
+// Every minute (jobs/orcaSweep.js): jobs past their time expire, favour
+// mode FAVOUR.maxDays old ends, members in favour mode get today's four, members in the red get their debt jobs
 // topped up to ten (and members out of it lose theirs: debt.js), and job
 // dislikes 48 hours old come off.
 async function sweep(now = new Date()) {
     await OrcaJob.updateMany({ status: "open", expiresAt: { $lte: now } }, { $set: { status: "expired" } });
+    const runOut = await OrcaPlayer.find({ "favour.on": true, "favour.startedAt": { $lte: new Date(now.getTime() - FAVOUR.maxDays * DAY_MS) } })
+        .select("user")
+        .lean();
+    for (const player of runOut) {
+        await letFavourGo(player.user, { now }).catch((error) => console.error("Lord Gang Orca couldn't let favours go:", error.message));
+    }
     const due = await OrcaPlayer.find({ "favour.on": true, "favour.jobsDay": { $ne: today(now) } }).select("user").lean();
     for (const player of due) {
         await dealJobs(player.user, { now }).catch((error) => console.error("Lord Gang Orca couldn't deal jobs:", error.message));
@@ -286,4 +310,4 @@ async function jobViews(jobs) {
     }));
 }
 
-module.exports = { DAY_MS, rollType, pickJobs, dealJobs, endFavour, completeJob, onReviewPosted, beforeVote, onGameFinished, undoJobDislikes, sweep, jobsFor, jobViews };
+module.exports = { DAY_MS, rollType, pickJobs, dealJobs, favourEndsAt, favourRunOut, endFavour, letFavourGo, completeJob, onReviewPosted, beforeVote, onGameFinished, undoJobDislikes, sweep, jobsFor, jobViews };

@@ -177,9 +177,11 @@ const FORREST_TYPES = ["forrestCashOut", "forrestBigWin", "forrestBest", "forres
 //                   every member hears
 //   serpentBest     `actors[0]` beat their own longest length (every member)
 //   serpentRecord   `actors[0]` beat the site's longest (every member)
+//   serpentEndurance  `actors[0]` won an Endurance Mode round's pot
+//                   (`amount`), with the longest serpent (every member)
 // `serpent`: { bet (0: free play), length (the longest it got), net (won or
-// lost), previous (the best it beat) }.
-const SERPENT_TYPES = ["serpentCashOut", "serpentBigWin", "serpentBest", "serpentRecord"];
+// lost), previous (the best it beat), players (an Endurance round's) }.
+const SERPENT_TYPES = ["serpentCashOut", "serpentBigWin", "serpentBest", "serpentRecord", "serpentEndurance"];
 
 // Catflix No Chill's Ruin Run (utils/notify.js), like Forrest Bounce's:
 //   ruinCashOut  `actors[0]`, whom they follow, cashed a run out: `amount`
@@ -305,6 +307,7 @@ const notificationSchema = new Schema({
         length: {type: Number},
         net: {type: Number},
         previous: {type: Number},
+        players: {type: Number},
     },
     // Catflix No Chill's Trade Spell: the trade.
     trade: {type: Schema.Types.ObjectId, ref: "CatflixTrade"},

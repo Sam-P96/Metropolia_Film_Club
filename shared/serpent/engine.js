@@ -23,8 +23,10 @@ export const W = 720
 export const H = 480
 export const TICK_HZ = 120
 export const DT = 1 / TICK_HZ
-// A run ends after 20 minutes of play, however it's going.
+// A run ends after 20 minutes of play, however it's going; an Endurance
+// Mode run (rules.js ENDURANCE) after 10.
 export const MAX_TICKS = TICK_HZ * 60 * 20
+export const ENDURANCE_MAX_TICKS = TICK_HZ * 60 * 10
 
 // Up, right, down, left: a turn is one of these (0 to 3).
 export const DIRS = [
@@ -53,6 +55,11 @@ export const C = {
   keepIdle: 10, // ...always keep at least this many sleeping red orbs
   extraStart: 0.01, // starting chance of one extra chaser per yellow orb eaten
   extraGrowth: 2, // that chance multiplies by this after every wave
+  maxWave: 2, // most chasers one wave wakes: once the extra chaser's chance
+  // reaches 100% it stays at this many, and instead each yellow orb eaten
+  // brings extra sleeping red orbs, by the same chance (extraStart,
+  // multiplied by extraGrowth every orb; past 100% one more for good, and
+  // the chance starts over)
   yellowOnChase: 2, // once chasers are out, each yellow orb eaten brings this many
   maxYellow: 4, // most yellow orbs on screen at once
   chaseFactor: 0.8, // chaser speed as a share of the serpent's
@@ -61,6 +68,7 @@ export const C = {
   wake: 0.4, // a chaser's flash before it starts moving (s)
   safeSegs: 4, // tail orbs nearest the head that can't be bitten
   blueChance: 0.1, // each yellow orb eaten: the chance a blue orb appears
+  maxBlue: 3, // most blue orbs on screen at once
   shield: 3, // a blue orb's shield: red orbs touching the serpent are destroyed (s)
   boost: 1.3, // holding the direction the head is going: this times the speed
   // Chasers pull sleeping red orbs near them their way, so they crash into
@@ -136,10 +144,14 @@ function cue(s, type, about = {}) {
 
 // A new run from `seed` (a whole number). `visual`: keep the cues and the
 // chasers' trails for the page (the server doesn't need either).
-export function newRun({ seed, visual = true }) {
+// `endurance`: Endurance Mode (rules.js ENDURANCE): no red orbs and no blue
+// ones, so only biting your own tail ends it, or the 10 minutes running out.
+export function newRun({ seed, visual = true, endurance = false }) {
   const s = {
     rng: seed | 0,
     visual,
+    endurance,
+    maxTicks: endurance ? ENDURANCE_MAX_TICKS : MAX_TICKS,
     tick: 0,
     over: false,
     endedBy: null,
@@ -154,6 +166,9 @@ export function newRun({ seed, visual = true }) {
     sinceTurn: 99,
     tail: 0,
     maxTail: 0,
+    // The step the tail first got to maxTail: in Endurance Mode, of two runs
+    // as long, the one that got there sooner ranks higher.
+    maxTailTick: 0,
     eaten: 0,
     speed: C.base,
     // The fastest the run got, as the HUD shows it: speed ÷ the starting
@@ -162,7 +177,7 @@ export function newRun({ seed, visual = true }) {
     topSpeed: 10,
     yellows: [],
     reds: [],
-    blue: null,
+    blues: [],
     // The rainbowserpent cheat just cleared the field: no sleeping red orbs
     // are topped up again until the next yellow orb is eaten.
     cleared: false,
@@ -171,6 +186,10 @@ export function newRun({ seed, visual = true }) {
     nextId: 0,
     waveBase: 1,
     waveP: C.extraStart,
+    // Extra sleeping red orbs each yellow orb brings, once waves are at
+    // C.maxWave: this many for sure, and one more by this chance.
+    sleepBase: 0,
+    sleepP: C.extraStart,
     cues: [],
   }
   for (let i = K * 8; i > 0; i--) s.path.push({ x: s.x - i * C.step, y: s.y })
@@ -187,7 +206,7 @@ function spot(s, minHead) {
     if (near(p, s, minHead)) continue
     if (s.yellows.some((y) => near(p, y, 36))) continue
     if (s.reds.some((r) => near(p, r, 36))) continue
-    if (s.blue && near(p, s.blue, 36)) continue
+    if (s.blues.some((b) => near(p, b, 36))) continue
     let ok = true
     for (let i = 0; i < s.tail; i++) {
       if (near(p, segPos(s, i), 22)) {
@@ -288,23 +307,27 @@ function eat(s, i) {
   s.eaten += 1
   s.cleared = false
   s.tail += 1
-  if (s.tail > s.maxTail) s.maxTail = s.tail
+  if (s.tail > s.maxTail) {
+    s.maxTail = s.tail
+    s.maxTailTick = s.tick
+  }
   s.speed = Math.min(C.max, C.base + s.eaten * C.perOrb)
   const tenths = Math.round((s.speed * 10) / C.base)
   if (tenths > s.topSpeed) s.topSpeed = tenths
   cue(s, 'eat', { x: y.x, y: y.y, length: s.tail, record: s.tail === s.maxTail })
-  if (s.eaten % C.redEvery === 0) {
+  if (!s.endurance && s.eaten % C.redEvery === 0) {
     spawnRed(s)
     if (s.eaten > C.chaseAfter && s.tail > C.chaseTail) wakeChasers(s)
   }
   // One new yellow orb normally; more once chasers are out, capped on screen.
   const add = s.eaten > C.chaseAfter ? C.yellowOnChase : 1
   for (let n = 0; n < add && s.yellows.length < C.maxYellow; n++) s.yellows.push(spot(s, 70))
-  // Now and then a blue orb (one on the field at a time).
-  if (!s.blue && random(s) < C.blueChance) {
-    s.blue = spot(s, 70)
-    s.blue.born = s.tick
-    cue(s, 'blueSpawn', { x: s.blue.x, y: s.blue.y })
+  // Now and then a blue orb (up to C.maxBlue on the field at a time).
+  if (!s.endurance && s.blues.length < C.maxBlue && random(s) < C.blueChance) {
+    const b = spot(s, 70)
+    b.born = s.tick
+    s.blues.push(b)
+    cue(s, 'blueSpawn', { x: b.x, y: b.y })
   }
 }
 
@@ -322,7 +345,8 @@ function aim(r, s) {
 // sleeping red orbs wake into chasers. The chance of one extra grows every
 // time; at 100% the extra is guaranteed and a fresh 1% chance starts.
 function wakeChasers(s) {
-  const size = s.waveBase + (random(s) < s.waveP ? 1 : 0)
+  const growing = s.waveBase < C.maxWave
+  const size = s.waveBase + (growing && random(s) < s.waveP ? 1 : 0)
   const idle = s.reds.filter((r) => r.state === 'idle').sort((a, b) => a.id - b.id)
   for (const o of idle.slice(0, size)) {
     o.state = 'waking'
@@ -330,10 +354,26 @@ function wakeChasers(s) {
     aim(o, s)
     cue(s, 'wake', { x: o.x, y: o.y })
   }
-  s.waveP *= C.extraGrowth
-  if (s.waveP >= 1) {
-    s.waveBase += 1
-    s.waveP = C.extraStart
+  if (growing) {
+    s.waveP *= C.extraGrowth
+    if (s.waveP >= 1) {
+      s.waveBase += 1
+      s.waveP = C.extraStart
+    }
+  } else {
+    moreSleepers(s)
+  }
+}
+
+// Waves are at their most: each yellow orb eaten brings extra sleeping red
+// orbs instead, more and more of them.
+function moreSleepers(s) {
+  const n = s.sleepBase + (random(s) < s.sleepP ? 1 : 0)
+  for (let i = 0; i < n; i++) spawnRed(s)
+  s.sleepP *= C.extraGrowth
+  if (s.sleepP >= 1) {
+    s.sleepBase += 1
+    s.sleepP = C.extraStart
   }
 }
 
@@ -438,9 +478,11 @@ function update(s) {
     if (near(s, segPos(s, i), C.headR + C.segR - 6)) return die(s, 'tail')
   }
   for (let i = s.yellows.length - 1; i >= 0; i--) if (near(s, s.yellows[i], C.headR + C.orbR)) eat(s, i)
-  if (s.blue && near(s, s.blue, C.headR + C.blueR)) {
-    cue(s, 'shield', { x: s.blue.x, y: s.blue.y })
-    s.blue = null
+  for (let i = s.blues.length - 1; i >= 0; i--) {
+    const b = s.blues[i]
+    if (!near(s, b, C.headR + C.blueR)) continue
+    cue(s, 'shield', { x: b.x, y: b.y })
+    s.blues.splice(i, 1)
     s.shield = SHIELD_TICKS
   }
 
@@ -506,7 +548,7 @@ function update(s) {
 
   // A minimum of sleeping red orbs, once enough have come (not straight
   // after the cheat has cleared them).
-  if (s.spawns >= C.keepAfter && !s.cleared) {
+  if (!s.endurance && s.spawns >= C.keepAfter && !s.cleared) {
     let n = s.reds.filter((r) => r.state === 'idle').length
     while (n++ < C.keepIdle) spawnRed(s)
   }
@@ -517,14 +559,15 @@ export function step(s) {
   if (s.over) return
   update(s)
   s.tick += 1
-  if (!s.over && s.tick >= MAX_TICKS) die(s, 'time')
+  if (!s.over && s.tick >= s.maxTicks) die(s, 'time')
 }
 
 // A whole run again from its seed and inputs (encodeInput, steps in
-// order), up to `endTick` steps: how the server scores a run.
-export function replay({ seed, inputs, endTick }) {
-  const s = newRun({ seed, visual: false })
-  const end = Math.min(endTick, MAX_TICKS)
+// order), up to `endTick` steps: how the server scores a run. `reachTicks`:
+// the step it first got to its longest length.
+export function replay({ seed, inputs, endTick, endurance = false }) {
+  const s = newRun({ seed, visual: false, endurance })
+  const end = Math.min(endTick, s.maxTicks)
   let next = 0
   while (!s.over && s.tick < end) {
     while (next < inputs.length && inputTick(inputs[next]) <= s.tick) {
@@ -533,5 +576,5 @@ export function replay({ seed, inputs, endTick }) {
     }
     step(s)
   }
-  return { length: s.maxTail, speed: s.topSpeed, eaten: s.eaten, ticks: s.tick, over: s.over, endedBy: s.endedBy }
+  return { length: s.maxTail, reachTicks: s.maxTailTick, speed: s.topSpeed, eaten: s.eaten, ticks: s.tick, over: s.over, endedBy: s.endedBy }
 }

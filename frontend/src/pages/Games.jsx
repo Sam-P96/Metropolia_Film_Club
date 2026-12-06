@@ -1,68 +1,66 @@
-import '@fontsource/bebas-neue'
-import '@fontsource/cinzel'
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import Die from '../components/farkle/Die'
-import StatusBadge from '../components/double/StatusBadge'
-import useApi from '../hooks/useApi'
-import { getDoubleStatus } from '../services/double'
+import { Suspense, lazy, useState } from 'react'
 import { getCurrentUser } from '../utils/currentUser'
 import useSiteEvent from '../hooks/useSiteEvent'
-import { doublePrizeWeekend } from '../../../shared/events.js'
+import { blackFridaySale, doublePrizeWeekend } from '../../../shared/events.js'
 import PpLeaderboard from '../components/wallet/PpLeaderboard'
-import { GoldenTicketIcon, StarIcon } from '../components/scratch/TileFace'
-import { BOT_MODE } from '../../../shared/farkle/rules.js'
-import { SCRATCH } from '../../../shared/scratch/config.js'
-import { TICKET_TYPES, describeHours, ticketType } from '../../../shared/scratch/tickets.js'
-import SymbolArt from '../components/slots/SymbolArt'
-import GameTitle from '../components/slots/GameTitle'
-import { SLOTS } from '../../../shared/slots/config.js'
-import { SERPENT } from '../../../shared/serpent/rules.js'
-import StealLogo from '../components/steal/StealLogo'
-import { getStealStatus } from '../services/steal'
-import PokerLogo from '../components/poker/PokerLogo'
-import SharkBadge from '../components/loanShark/SharkBadge'
-import OrcaCard from '../components/orca/OrcaCard'
-import { GomokuLogo, GomokuTitle } from '../components/gomoku/GomokuChrome'
-import { PoolLogo, PoolTitle } from '../components/pool/PoolChrome'
-import { CrashLogo, CrashTitle } from '../components/crash/CrashChrome'
-import { ForrestLogo, ForrestTitle } from '../components/forrest/ForrestChrome'
-import { SerpentLogo, SerpentTitle } from '../components/serpent/SerpentChrome'
-import CatflixLogo from '../components/catflix/CatflixLogo'
-import { getCatflixMe } from '../services/catflix'
 
-const CARD = 'group flex h-full flex-col gap-4 rounded-2xl border border-white/10 bg-plum/40 p-6 shadow-xl shadow-black/40 backdrop-blur-md transition-colors hover:border-brand-gold/60'
+// The cards' code (components/games/GameCards.jsx) loads after the page
+// itself, so the page stays light. Until it's in, each card has a
+// shimmering stand-in.
+const card = (name) => lazy(() => import('../components/games/GameCards').then((cards) => ({ default: cards[name] })))
 
-// Box Office Scratch's tickets for its blurb, from shared/scratch/config.js:
-// "Standard, Premium and VIP", their prices, and the ones sold only at
-// certain hours.
-const SCRATCH_TICKETS = TICKET_TYPES.map((key) => ticketType(key))
-const listed = (items) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`)
-const SCRATCH_PRICES = SCRATCH_TICKETS.map((type) => type.price)
-const SCRATCH_TIMED = SCRATCH_TICKETS.filter((type) => type.hours)
+// Every game on the site, as a card each, in this order: Loan Shark first,
+// then Farkle, Box Office Scratch, Catflix No Chill, Infinite Gomoku, 8 Ball
+// Pool, Box Office Crash, Forrest Bounce, Wormhole Serpent, Kino Kasino, Kino
+// Poker, Double or Nothing, Lord Gang Orca, and Steal and Defend last.
+const GAMES = [
+  ['loanShark', card('LoanSharkCard')],
+  ['farkle', card('FarkleCard')],
+  ['scratch', card('ScratchCard')],
+  ['catflix', card('CatflixCard')],
+  ['gomoku', card('GomokuCard')],
+  ['pool', card('PoolCard')],
+  ['crash', card('CrashCard')],
+  ['forrest', card('ForrestCard')],
+  ['serpent', card('SerpentCard')],
+  ['slots', card('SlotsCard')],
+  ['poker', card('PokerCard')],
+  ['double', card('DoubleCard')],
+  ['orca', card('OrcaCard')],
+  ['steal', card('StealCard')],
+]
 
-// Every game on the site, as a card each, behind "Games" in the nav:
-// Loan Shark first, then Farkle, Box Office Scratch, Catflix No Chill, Infinite
-// Gomoku, 8 Ball Pool, Box Office Crash, Forrest Bounce, Wormhole Serpent, Kino Kasino, Kino Poker, Double or Nothing,
-// Lord Gang Orca, and Steal and Defend last (its picture says "Require
-// PvP" until its PvP is on). Every row
-// is as tall as the tallest card, so the cards are all one size. Below them, the PP
+// A card's stand-in while the cards' code loads: its shape, shimmering.
+function CardSkeleton() {
+  const bar = 'games-skeleton-bar rounded-md'
+  return (
+    <div aria-hidden="true" className="games-card-in flex h-full min-h-64 flex-col gap-4 rounded-2xl border border-white/10 bg-plum/30 p-6">
+      <div className={`${bar} size-12 rounded-xl`} />
+      <div className={`${bar} h-7 w-3/5`} />
+      <div className="flex flex-col gap-2">
+        <div className={`${bar} h-3.5 w-full`} />
+        <div className={`${bar} h-3.5 w-11/12`} />
+        <div className={`${bar} h-3.5 w-2/3`} />
+      </div>
+      <div className={`${bar} mt-auto h-4 w-2/5`} />
+    </div>
+  )
+}
+
+// Every game on the site, behind "Games" in the nav, in one grid. Every row
+// is as tall as the tallest card, so the cards are all one size. They drop
+// in one after another, fading in with a sheen of light (index.css), with
+// shimmering stand-ins until their code is in. Site events change their
+// game's card: the Black Friday Sale (Catflix No Chill's aura crystals) and
+// the Double Prize Weekend (Box Office Scratch). Below them, the PP
 // Leaderboard, like the Critics Leaderboard under Movie Reviews. Anyone can
-// look; playing needs a login, since games are played for points. Double or
-// Nothing's picture is the member's standing in it, which logged-out
-// visitors always see as AVAILABLE.
+// look; playing needs a login, since games are played for points.
 export default function Games() {
   const [loggedIn] = useState(() => Boolean(getCurrentUser()))
-  // Box Office Scratch's Double Prize Weekend (shared/events.js).
-  const doubled = useSiteEvent(doublePrizeWeekend)
-  const double = useApi(() => getDoubleStatus(), [loggedIn], { enabled: loggedIn })
-  const doubleStatus = loggedIn ? (double.data?.status ?? (double.error ? 'AVAILABLE' : null)) : 'AVAILABLE'
-  // Steal and Defend's card shows its logo only to members with its PvP on.
-  const steal = useApi(() => getStealStatus(), [loggedIn], { enabled: loggedIn })
-  const stealPvp = Boolean(steal.data?.pvp)
-  // Catflix No Chill's card shows your pet (null: no pet yet, or logged out).
-  const catflix = useApi(() => getCatflixMe(), [loggedIn], { enabled: loggedIn })
-  const myPet = loggedIn ? (catflix.error ? null : catflix.data?.pet) : null
+  const events = {
+    blackFriday: useSiteEvent(blackFridaySale),
+    doublePrizes: useSiteEvent(doublePrizeWeekend),
+  }
 
   return (
     <>
@@ -73,210 +71,15 @@ export default function Games() {
         </p>
 
         <ul className="mt-8 grid auto-rows-fr gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          <li>
-            <Link to="/games/loan-shark" className={CARD}>
-              <SharkBadge />
-              <h2 className="font-['Bebas_Neue'] text-3xl leading-none tracking-wide text-white">
-                Loan <span className="text-brand-gold">Shark</span>
-              </h2>
-              <p className="text-white/70">
-                Borrow P-PP from King Loan Shark, or lend your PP to other members for interest. Pay on time, or the bunny comes.
-              </p>
-              <span className="mt-auto font-semibold text-brand-gold transition-colors group-hover:text-white">Visit Loan Shark →</span>
-            </Link>
-          </li>
-          <li>
-            <Link to="/games/farkle" className={CARD}>
-              <div className="flex gap-2" aria-hidden="true">
-                {[1, 5, 5, 1].map((face, i) => (
-                  <Die key={i} value={face} size="small" />
-                ))}
-              </div>
-              <h2 className="font-['Cinzel'] text-2xl text-white">
-                Kino <span className="text-brand-gold">Farkle</span>
-              </h2>
-              <p className="text-white/70">
-                The push-your-luck dice game. Play {BOT_MODE} any time, or challenge another member and take turns by
-                notification.
-              </p>
-              <span className="mt-auto font-semibold text-brand-gold transition-colors group-hover:text-white">Play Farkle →</span>
-            </Link>
-          </li>
-          <li>
-            {/* Double Prize Weekend: a rainbow edge and glow, and the logo
-                breathing a rainbow glow (index.css). */}
-            <Link to="/games/scratch" className={`${CARD} ${doubled ? 'rainbow-card' : ''}`}>
-              <div className={`flex items-center gap-2 self-start rounded-lg bg-ticket/80 px-2 py-1.5 ${doubled ? 'rainbow-breathe' : ''}`} aria-hidden="true">
-                {[0, 1, 2].map((i) => (
-                  <StarIcon key={i} className="size-7" />
-                ))}
-                <GoldenTicketIcon className="w-9" />
-              </div>
-              <h2 className="font-['Bebas_Neue'] text-3xl leading-none tracking-wide text-white">
-                Box Office <span className="text-brand-gold">Scratch</span>
-              </h2>
-              {doubled && <p className="rainbow-text -mt-2 text-sm font-bold">Double Prize Weekend: prizes doubled</p>}
-              <p className="text-white/70">
-                {listed(SCRATCH_TICKETS.map((type) => type.name))} scratch cards, from {Math.min(...SCRATCH_PRICES)} to{' '}
-                {Math.max(...SCRATCH_PRICES)} points. Find {SCRATCH.starsToWin} stars in {SCRATCH.scratches} scratches to win P-PP, and hunt
-                for the Golden Ticket and your ticket&apos;s jackpot.
-                {SCRATCH_TIMED.map((type) => ` ${type.name} is on sale ${describeHours(type.hours)}.`).join('')}
-              </p>
-              <span className="mt-auto font-semibold text-brand-gold transition-colors group-hover:text-white">Play Box Office Scratch →</span>
-            </Link>
-          </li>
-          <li>
-            <Link to="/games/catflix" className={CARD}>
-              <CatflixLogo pet={myPet} />
-              <h2 className="font-['Bebas_Neue'] text-3xl leading-none tracking-wide text-white">
-                Catflix <span className="text-brand-gold">No Chill</span>
-              </h2>
-              <p className="text-white/70">
-                Hatch a magical egg cat and look after it: feed it, brush it, scoop its poop. Then go exploring with it to play with, pet or bully
-                the cats of other members.
-              </p>
-              <span className="mt-auto font-semibold text-brand-gold transition-colors group-hover:text-white">Play Catflix No Chill →</span>
-            </Link>
-          </li>
-          <li>
-            <Link to="/games/gomoku" className={CARD}>
-              <GomokuLogo size={30} />
-              <h2 className="font-['Cinzel'] text-2xl text-white">
-                <GomokuTitle />
-              </h2>
-              <p className="text-white/70">
-                Five in a row wins. Play a friend on this device or any member online, for fun or for PP, and land every piece with a shockwave.
-              </p>
-              <span className="mt-auto font-semibold text-brand-gold transition-colors group-hover:text-white">Play Infinite Gomoku →</span>
-            </Link>
-          </li>
-          <li>
-            <Link to="/games/pool" className={CARD}>
-              <div className="self-start">
-                <PoolLogo size={30} />
-              </div>
-              <h2 className="font-['Bebas_Neue'] text-3xl leading-none tracking-wide text-white">
-                <PoolTitle gold />
-              </h2>
-              <p className="text-white/70">
-                Pot your group, then the 8. Play Clanker on Easy or Hard, or any member online for fun or for PP, and watch and bet on games the
-                members you follow are playing.
-              </p>
-              <span className="mt-auto font-semibold text-brand-gold transition-colors group-hover:text-white">Play 8 Ball Pool →</span>
-            </Link>
-          </li>
-          <li>
-            <Link to="/games/crash" className={CARD}>
-              <div className="self-start">
-                <CrashLogo size={40} />
-              </div>
-              <h2 className="font-['Bebas_Neue'] text-3xl leading-none tracking-wide text-white">
-                <CrashTitle />
-              </h2>
-              <p className="text-white/70">
-                The multiplier climbs and dips like a stock chart until it crashes: cash out before it does. Play alone, or in a room of up to 30 for
-                more rounds a day and, with 5 or more, half of every loss back.
-              </p>
-              <span className="mt-auto font-semibold text-brand-gold transition-colors group-hover:text-white">Play Box Office Crash →</span>
-            </Link>
-          </li>
-          <li>
-            <Link to="/games/forrest-bounce" className={CARD}>
-              <div className="self-start">
-                <ForrestLogo size={40} />
-              </div>
-              <h2 className="font-['Bebas_Neue'] text-3xl leading-none tracking-wide text-white">
-                <ForrestTitle />
-              </h2>
-              <p className="text-white/70">
-                Bounce two buddies on a seesaw between the trees, through the fruit and past the shurikens. Pick an entry, then cash out your best
-                runs, three a day.
-              </p>
-              <span className="mt-auto font-semibold text-brand-gold transition-colors group-hover:text-white">Play Forrest Bounce →</span>
-            </Link>
-          </li>
-          <li>
-            <Link to="/games/wormhole-serpent" className={CARD}>
-              <div className="self-start">
-                <SerpentLogo size={40} />
-              </div>
-              <h2 className="font-['Bebas_Neue'] text-3xl leading-none tracking-wide text-white">
-                <SerpentTitle />
-              </h2>
-              <p className="text-white/70">
-                Steer a glowing serpent through a field that loops at every edge. Eat orbs to grow, dodge the chasers, and get paid on your longest
-                length. Bet up to {SERPENT.maxBet.toLocaleString('en-US')} PP, cash out three a day.
-              </p>
-              <span className="mt-auto font-semibold text-brand-gold transition-colors group-hover:text-white">Play Wormhole Serpent →</span>
-            </Link>
-          </li>
-          <li>
-            <Link to="/games/slots" className={CARD}>
-              <div className="flex gap-1.5 self-start" aria-hidden="true">
-                {['logo', 'gauntlet', 'ring'].map((key) => (
-                  <span key={key} className="grid size-10 place-items-center rounded-lg bg-dice-ivory">
-                    <SymbolArt symbolKey={key} size={30} />
-                  </span>
-                ))}
-              </div>
-              <h2 className="font-['Bebas_Neue'] text-3xl leading-none tracking-wide text-white">
-                <GameTitle />
-              </h2>
-              <p className="text-white/70">
-                Five reels, {SLOTS.paylines.length} lines. Load it with points, pull the lever, and line up five Kino Kaveri logos for the jackpot.
-              </p>
-              <span className="mt-auto font-semibold text-brand-gold transition-colors group-hover:text-white">Play {SLOTS.name} →</span>
-            </Link>
-          </li>
-          <li>
-            <Link to="/games/poker" className={CARD}>
-              <PokerLogo />
-              <h2 className="font-['Bebas_Neue'] text-3xl leading-none tracking-wide text-white">
-                Kino <span className="text-brand-gold">Poker</span>
-              </h2>
-              <p className="text-white/70">
-                5-Card Draw at one live table for up to six. Take on the house bots, or fill the seats with other members. Winnings pay in P-PP.
-              </p>
-              <span className="mt-auto font-semibold text-brand-gold transition-colors group-hover:text-white">Play Kino Poker →</span>
-            </Link>
-          </li>
-          <li>
-            <Link to="/games/double-or-nothing" className={CARD}>
-              <div className="self-start">
-                <span className="sr-only">Your status: </span>
-                <StatusBadge status={doubleStatus} />
-              </div>
-              <h2 className="font-['Bebas_Neue'] text-3xl leading-none tracking-wide text-white">
-                Double <span className="text-brand-gold">or Nothing</span>
-              </h2>
-              <p className="text-white/70">
-                Double it, give it to the next person! Match the bet and win 2 of 3 throws of rock, paper, scissors to double it. Lose, and the pot
-                doubles for the next player.
-              </p>
-              <span className="mt-auto font-semibold text-brand-gold transition-colors group-hover:text-white">Play Double or Nothing →</span>
-            </Link>
-          </li>
-          <li>
-            <OrcaCard className={CARD} loggedIn={loggedIn} />
-          </li>
-          <li>
-            <Link to="/games/steal-and-defend" className={CARD}>
-              {stealPvp ? (
-                <StealLogo />
-              ) : (
-                <span className="self-start rounded-lg border border-brand-red/60 bg-brand-red/15 px-3 py-1.5 font-['Bebas_Neue'] text-2xl leading-none tracking-wide text-white">
-                  Requires PvP
-                </span>
-              )}
-              <h2 className="font-['Bebas_Neue'] text-3xl leading-none tracking-wide text-white">
-                Steal and <span className="text-brand-gold">Defend</span>
-              </h2>
-              <p className="text-white/70">
-                Follow a member, win a quiz about them, and steal a slice of their points. Defend your own with items from the daily shop.
-              </p>
-              <span className="mt-auto font-semibold text-brand-gold transition-colors group-hover:text-white">Play Steal and Defend →</span>
-            </Link>
-          </li>
+          {GAMES.map(([key, Card], i) => (
+            <li key={key} style={{ '--i': i }}>
+              <Suspense fallback={<CardSkeleton />}>
+                <div className="games-card-in games-card-sheen">
+                  <Card loggedIn={loggedIn} events={events} />
+                </div>
+              </Suspense>
+            </li>
+          ))}
         </ul>
       </div>
 

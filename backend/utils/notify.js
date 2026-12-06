@@ -473,6 +473,14 @@ async function noteSerpentBest(userId, { length, previous, site }) {
     await sendToEach(members, { type: site ? "serpentRecord" : "serpentBest", serpent: { length, previous }, actors: [userId] });
 }
 
+// Wormhole Serpent: an Endurance Mode round's pot won (utils/serpent.js
+// settleEnduranceRounds), with the longest serpent of `players`. Every
+// member hears it, the winner included.
+async function noteSerpentEnduranceWin(userId, { pot, length, players }) {
+    const members = await User.find().distinct("_id");
+    await sendToEach(members, { type: "serpentEndurance", amount: pot, serpent: { length, players }, actors: [userId] });
+}
+
 // Catflix No Chill's Ruin Run (utils/catflix/ruinRun.js), as Forrest
 // Bounce's: a run cashed out. 5 times the bet or more (ruinRun.bigWinTimes)
 // is big news: every member hears it, the player included. Anything less
@@ -855,6 +863,7 @@ module.exports = {
     noteForrestBest,
     noteSerpentCashOut,
     noteSerpentBest,
+    noteSerpentEnduranceWin,
     noteRuinCashOut,
     noteRuinBest,
     noteCrashResults,

@@ -3,11 +3,12 @@ const mongoose = require("mongoose");
 const User = require("../models/userModel");
 const SerpentRun = require("../models/serpentRunModel");
 const SerpentDay = require("../models/serpentDayModel");
+const SerpentRound = require("../models/serpentRoundModel");
 const { WalletError, changeWallet, playDay, spend } = require("./wallet");
 const { splitPayout } = require("./forrest");
 const { feedFromSerpent } = require("./jackpotFeed");
-const { noteSerpentCashOut, noteSerpentBest } = require("./notify");
-const { SERPENT, payoutFor } = require("../../shared/serpent/rules.js");
+const { noteSerpentCashOut, noteSerpentBest, noteSerpentEnduranceWin } = require("./notify");
+const { ENDURANCE, ENDURANCE_PER_RUN, SERPENT, enduranceRound, payoutFor, roundBefore } = require("../../shared/serpent/rules.js");
 const engine = require("../../shared/serpent/engine.js");
 
 // Wormhole Serpent in the database: runs from start (the bet taken, the
@@ -17,6 +18,11 @@ const engine = require("../../shared/serpent/engine.js");
 // utils/wallet.js. Everything a run loses goes to the Box Office Scratch
 // jackpots (config/jackpotFeed.js): see letGo. Run like Forrest Bounce's
 // (utils/forrest.js): the same day, cash-outs and free play.
+//
+// Endurance Mode (shared/serpent/rules.js ENDURANCE) is played the same way,
+// with no red orbs: each run's entry and the house's match go in its
+// round's pot, it's never cashed out, and every two weeks the round's
+// longest serpent takes the pot (settleEnduranceRounds).
 
 class SerpentError extends Error {
     constructor(message, status = 400) {
@@ -28,12 +34,17 @@ class SerpentError extends Error {
 // A run can't have played more steps than the clock allows since it
 // started, give or take this much (the page starts a moment after).
 const SLACK_MS = 3000;
+// The most steps a run of `mode` can play: 20 minutes, or Endurance Mode's 10.
+const maxTicksOf = (mode) => (mode === "endurance" ? engine.ENDURANCE_MAX_TICKS : engine.MAX_TICKS);
 // The inputs have to come back within this long of the start: a run lasts
-// 20 minutes of play at most, and the rest is for waiting to begin and
-// pausing.
-const RUN_LIFETIME_MS = (engine.MAX_TICKS / engine.TICK_HZ) * 1000 + 25 * 60 * 1000;
+// 20 minutes of play at most (Endurance Mode, 10), and the rest is for
+// waiting to begin and pausing.
+const lifetimeOf = (mode) => (maxTicksOf(mode) / engine.TICK_HZ) * 1000 + 25 * 60 * 1000;
+const RUN_LIFETIME_MS = lifetimeOf("normal");
 // A run still playing this long after it started is let go by the sweep.
-const ABANDONED_MS = RUN_LIFETIME_MS + 5 * 60 * 1000;
+const abandonedAfter = (mode) => lifetimeOf(mode) + 5 * 60 * 1000;
+// Runs that aren't Endurance Mode's (from before it, they have no mode).
+const NORMAL = { mode: { $ne: "endurance" } };
 
 const isId = (id) => mongoose.isValidObjectId(id);
 
@@ -45,15 +56,15 @@ const BEST_FIRST = { length: -1, finishedAt: 1 };
 // ---- The best runs ----
 // Every run that was played (the server's replay gave it ticks: never one
 // let go before it came back, or one faster than the clock), free play
-// included.
+// included. Endurance Mode's runs (no red orbs) have their own standings.
 
-const bestRunOf = (filter) => SerpentRun.findOne({ ticks: { $gt: 0 }, ...filter }).sort(BEST_FIRST).select("length").lean();
+const bestRunOf = (filter) => SerpentRun.findOne({ ticks: { $gt: 0 }, ...NORMAL, ...filter }).sort(BEST_FIRST).select("length").lean();
 
 // The site's best runs, best first, one a member (their best):
 // [{ user, length, at }].
 async function leaderboard(limit = LEADERBOARD_SIZE) {
     const rows = await SerpentRun.aggregate([
-        { $match: { ticks: { $gt: 0 }, length: { $gt: 0 }, user: { $ne: null } } },
+        { $match: { ticks: { $gt: 0 }, length: { $gt: 0 }, user: { $ne: null }, ...NORMAL } },
         { $sort: BEST_FIRST },
         { $group: { _id: "$user", length: { $first: "$length" }, at: { $first: "$finishedAt" } } },
         { $sort: { length: -1, at: 1 } },
@@ -76,6 +87,9 @@ async function bestsBeaten(userId, run) {
 function runView(run) {
     return {
         id: String(run._id),
+        mode: run.mode ?? "normal",
+        round: run.round ?? null,
+        reachTicks: run.reachTicks ?? 0,
         bet: run.bet,
         free: run.free,
         status: run.status,
@@ -90,14 +104,16 @@ function runView(run) {
 
 // Everything the page shows: { pp, ppp, points (the two together),
 // cashOutsLeft, best (their longest length), leaderboard, waiting (a scored
-// run still to be cashed out or thrown away, after a refresh) }.
+// run still to be cashed out or thrown away, after a refresh), endurance
+// (Endurance Mode: enduranceStatus) }.
 async function statusOf(userId, day = playDay()) {
-    const [user, today, best, top, waiting] = await Promise.all([
+    const [user, today, best, top, waiting, endurance] = await Promise.all([
         User.findById(userId).select("wallet").lean(),
         SerpentDay.findOne({ user: userId, day }).select("cashOuts").lean(),
         bestRunOf({ user: userId }),
         leaderboard(),
-        SerpentRun.findOne({ user: userId, status: "finished" }).sort({ finishedAt: -1 }).lean(),
+        SerpentRun.findOne({ user: userId, status: "finished", ...NORMAL }).sort({ finishedAt: -1 }).lean(),
+        enduranceStatus(userId, day),
     ]);
     return {
         pp: user?.wallet?.pp ?? 0,
@@ -107,7 +123,160 @@ async function statusOf(userId, day = playDay()) {
         best: best?.length ?? 0,
         leaderboard: top,
         waiting: waiting ? runView(waiting) : null,
+        endurance,
     };
+}
+
+// ---- Endurance Mode ----
+
+const ENDURANCE_FIRST = { length: -1, reachTicks: 1, finishedAt: 1 };
+
+// A round's standings, best first, one a member (their best run): the
+// longest, then the one that got there soonest, then the one played
+// first. [{ user (an id), run, length, reachTicks }]. Members who've left
+// aren't on them.
+async function standingsOf(round) {
+    const rows = await SerpentRun.aggregate([
+        { $match: { mode: "endurance", round, status: "entered", user: { $ne: null } } },
+        { $sort: ENDURANCE_FIRST },
+        { $group: { _id: "$user", run: { $first: "$_id" }, length: { $first: "$length" }, reachTicks: { $first: "$reachTicks" }, at: { $first: "$finishedAt" } } },
+        { $sort: { length: -1, reachTicks: 1, at: 1 } },
+    ]);
+    const there = new Set((await User.find({ _id: { $in: rows.map((row) => row._id) } }).distinct("_id")).map(String));
+    return rows.filter((row) => there.has(String(row._id))).map((row) => ({ user: row._id, run: row.run, length: row.length, reachTicks: row.reachTicks }));
+}
+
+// What the round before `round` left in the pot: all of it, if nobody won
+// it (no run finished), once it's been settled.
+async function carriedInto(round) {
+    const before = roundBefore(round);
+    const settled = before ? await SerpentRound.findOne({ round: before }).select("pot winner").lean() : null;
+    return settled && !settled.winner ? settled.pot : 0;
+}
+
+// Endurance Mode on the page: { entry, playsPerDay, playsLeft (today's),
+// round (the Monday it pays out on), pot, runs, players, standings (the top
+// 10: { user, length, reachTicks }), mine (their place: { rank, length,
+// reachTicks }, or null), last (the last round won: { round, winner, pot,
+// length }) }.
+async function enduranceStatus(userId, day = playDay()) {
+    const round = enduranceRound(day);
+    const [today, runs, rows, carried, last] = await Promise.all([
+        userId ? SerpentDay.findOne({ user: userId, day }).select("endurance").lean() : null,
+        SerpentRun.countDocuments({ mode: "endurance", round }),
+        standingsOf(round),
+        carriedInto(round),
+        SerpentRound.findOne({ status: "paid", winner: { $ne: null } }).sort({ round: -1 }).populate("winner", "username avatarUrl").lean(),
+    ]);
+    const top = rows.slice(0, LEADERBOARD_SIZE);
+    const users = await User.find({ _id: { $in: top.map((row) => row.user) } }).select("username avatarUrl").lean();
+    const byId = new Map(users.map((user) => [String(user._id), user]));
+    const mine = userId ? rows.findIndex((row) => String(row.user) === String(userId)) : -1;
+    return {
+        entry: ENDURANCE.entry,
+        playsPerDay: ENDURANCE.playsPerDay,
+        playsLeft: Math.max(0, ENDURANCE.playsPerDay - (today?.endurance ?? 0)),
+        round,
+        pot: runs * ENDURANCE_PER_RUN + carried,
+        runs,
+        players: rows.length,
+        standings: top.map((row) => ({ user: byId.get(String(row.user)), length: row.length, reachTicks: row.reachTicks })),
+        mine: mine >= 0 ? { rank: mine + 1, length: rows[mine].length, reachTicks: rows[mine].reachTicks } : null,
+        last: last?.winner ? { round: last.round, winner: last.winner, pot: last.pot, length: last.length } : null,
+    };
+}
+
+// Starts an Endurance Mode run: one of today's plays (three a play day),
+// and the entry (PP first, then P-PP), which goes in the pot with the
+// house's match. An Endurance run of theirs still playing is let go (its
+// entry stays in the pot). Resolves to the run, with its seed.
+async function startEnduranceRun(userId) {
+    const day = playDay();
+    const round = enduranceRound(day);
+    try {
+        await SerpentDay.updateOne(
+            { user: userId, day, $or: [{ endurance: { $lt: ENDURANCE.playsPerDay } }, { endurance: { $exists: false } }] },
+            { $inc: { endurance: 1 } },
+            { upsert: true }
+        );
+    } catch (error) {
+        // The day's there, but full: the upsert tried to make another.
+        if (error.code === 11000) throw new SerpentError(`Your ${ENDURANCE.playsPerDay} Endurance runs today are used. More at 12:00.`, 409);
+        throw error;
+    }
+
+    const id = new mongoose.Types.ObjectId();
+    let taken;
+    try {
+        taken = await spend(userId, ENDURANCE.entry, { reason: "serpentEnduranceEntry", serpent: id });
+    } catch (error) {
+        await SerpentDay.updateOne({ user: userId, day, endurance: { $gt: 0 } }, { $inc: { endurance: -1 } });
+        throw error;
+    }
+    await SerpentRun.updateMany({ user: userId, mode: "endurance", status: "playing" }, { $set: { status: "discarded", finishedAt: new Date() } });
+    const run = await SerpentRun.create({
+        _id: id,
+        user: userId,
+        mode: "endurance",
+        round,
+        day,
+        seed: crypto.randomInt(0, 0x7fffffff),
+        bet: ENDURANCE.entry,
+        paid: { pp: 0 - taken.pp, ppp: 0 - taken.ppp },
+    });
+    return { ...runView(run), seed: run.seed };
+}
+
+// Pays round `round` out, if none of its runs is still being played:
+// everything in its pot, in P-PP, to its longest serpent, and every member
+// hears. Nobody finished a run in it: the pot carries into the next round.
+// Resolves to false if it has to wait.
+async function settleRound(round, now = new Date()) {
+    if (await SerpentRun.exists({ mode: "endurance", round, status: "playing" })) return false;
+    const [runs, rows, carried] = await Promise.all([SerpentRun.countDocuments({ mode: "endurance", round }), standingsOf(round), carriedInto(round)]);
+    const pot = runs * ENDURANCE_PER_RUN + carried;
+    const top = rows[0] ?? null;
+    let claimed;
+    try {
+        claimed = await SerpentRound.create({
+            round,
+            pot,
+            carried,
+            runs,
+            players: rows.length,
+            winner: top?.user ?? null,
+            run: top?.run ?? null,
+            length: top?.length ?? 0,
+            reachTicks: top?.reachTicks ?? 0,
+        });
+    } catch (error) {
+        // Settled already, by another call.
+        if (error.code === 11000) return true;
+        throw error;
+    }
+    if (top && pot > 0) await changeWallet(top.user, () => ({ pp: 0, ppp: pot }), { reason: "serpentEndurancePot", serpent: top.run });
+    await SerpentRound.updateOne({ _id: claimed._id }, { $set: { status: "paid", paidAt: now } });
+    if (top) {
+        noteSerpentEnduranceWin(top.user, { pot, length: top.length, players: rows.length }).catch((error) =>
+            console.error("Wormhole Serpent couldn't send an Endurance win:", error)
+        );
+    }
+    return true;
+}
+
+// Every minute (jobs/serpentSweep.js): every round whose Monday 12:00 has
+// come is paid out, in order (a round waits for its runs still being
+// played, and the ones after it wait for it, for what it carries).
+// Resolves to how many were.
+async function settleEnduranceRounds(now = new Date()) {
+    const today = playDay(now);
+    const latest = await SerpentRound.findOne().sort({ round: -1 }).select("round").lean();
+    let count = 0;
+    for (let round = latest ? enduranceRound(latest.round) : ENDURANCE.firstPayout; round <= today; round = enduranceRound(round)) {
+        if (!(await settleRound(round, now))) break;
+        count += 1;
+    }
+    return count;
 }
 
 // ---- A run ----
@@ -119,9 +288,10 @@ const lostBy = (run, back = 0) => Math.max(0, (run.paid?.pp ?? 0) + (run.paid?.p
 // Lets a run go (discarded, with `set`) if it's still as `filter` says, and
 // its whole bet goes to the scratch jackpots. Only the call that lets it go
 // feeds them, so a bet is only ever fed once. Resolves to the run, or null.
+// An Endurance Mode run's entry stays in its round's pot instead.
 async function letGo(filter, set = {}) {
     const run = await SerpentRun.findOneAndUpdate(filter, { $set: { ...set, status: "discarded" } }, { new: true }).lean();
-    if (run) await feedFromSerpent(lostBy(run));
+    if (run && run.mode !== "endurance") await feedFromSerpent(lostBy(run));
     return run;
 }
 
@@ -140,7 +310,7 @@ async function startRun(userId, bet) {
     if (free && used < SERPENT.cashOutsPerDay) throw new SerpentError(`Free play opens once your ${SERPENT.cashOutsPerDay} cash-outs today are used.`, 409);
     if (!free && used >= SERPENT.cashOutsPerDay) throw new SerpentError(`Your ${SERPENT.cashOutsPerDay} cash-outs today are used: free play until 12:00.`, 409);
 
-    const waiting = await SerpentRun.find({ user: userId, status: { $in: ["playing", "finished"] } }).select("_id").lean();
+    const waiting = await SerpentRun.find({ user: userId, status: { $in: ["playing", "finished"] }, ...NORMAL }).select("_id").lean();
     for (const { _id } of waiting) await letGo({ _id, status: { $in: ["playing", "finished"] } });
 
     const id = new mongoose.Types.ObjectId();
@@ -155,10 +325,10 @@ async function startRun(userId, bet) {
 
 // The inputs the page sends (engine.js encodeInput: step × 16 + a turn,
 // an arrow held, let go, or the cheat): whole numbers, real codes, steps in order,
-// never past the end, and no more than a few a step.
-function checkInputs(inputs, endTick) {
+// never past the end (`maxTicks`), and no more than a few a step.
+function checkInputs(inputs, endTick, maxTicks = engine.MAX_TICKS) {
     const bad = () => new SerpentError("That run doesn't add up.");
-    if (!Number.isInteger(endTick) || endTick < 1 || endTick > engine.MAX_TICKS) throw bad();
+    if (!Number.isInteger(endTick) || endTick < 1 || endTick > maxTicks) throw bad();
     if (!Array.isArray(inputs) || inputs.length > endTick * 4) throw bad();
     for (let i = 0; i < inputs.length; i++) {
         const value = inputs[i];
@@ -170,41 +340,45 @@ function checkInputs(inputs, endTick) {
 // A run is over on the page: `inputs` (its turns, and arrows held and let
 // go) and `endTick` (the steps it played).
 // Played again here: that's the longest length, and what it's worth. A new
-// best (theirs, or the site's) goes out to every member.
+// best (theirs, or the site's) goes out to every member. An Endurance Mode
+// run goes on its round's standings instead (best: null).
 // Resolves to { run, best: { personal, site, previous } }.
 async function finishRun(userId, runId, { inputs, endTick } = {}, now = new Date()) {
     if (!isId(runId)) throw new SerpentError("That run is over.", 404);
-    checkInputs(inputs, endTick);
     const run = await SerpentRun.findOne({ _id: runId, user: userId, status: "playing" }).lean();
     if (!run) throw new SerpentError("That run is over.", 404);
+    const endurance = run.mode === "endurance";
+    checkInputs(inputs, endTick, maxTicksOf(run.mode));
 
     const elapsed = now.getTime() - run.startedAt.getTime();
     const tooFast = (endTick / engine.TICK_HZ) * 1000 > elapsed + SLACK_MS;
-    if (tooFast || elapsed > RUN_LIFETIME_MS) {
+    if (tooFast || elapsed > lifetimeOf(run.mode)) {
         await letGo({ _id: run._id, status: "playing" }, { finishedAt: now });
         throw new SerpentError(tooFast ? "That run went faster than the clock, so it doesn't count." : "That run took too long to come back, so it doesn't count.", 409);
     }
 
-    const result = engine.replay({ seed: run.seed, inputs, endTick });
+    const result = engine.replay({ seed: run.seed, inputs, endTick, endurance });
     const finished = await SerpentRun.findOneAndUpdate(
         { _id: run._id, status: "playing" },
         {
             $set: {
                 // Free play is never cashed out: nothing to wait for.
-                status: run.free ? "discarded" : "finished",
+                status: endurance ? "entered" : run.free ? "discarded" : "finished",
                 finishedAt: now,
                 ticks: result.ticks,
                 inputs: inputs.length,
                 length: result.length,
+                reachTicks: result.reachTicks,
                 speed: result.speed,
                 eaten: result.eaten,
                 endedBy: result.over ? result.endedBy : "stopped",
-                worth: run.free ? 0 : payoutFor(run.bet, result.length, result.speed),
+                worth: run.free || endurance ? 0 : payoutFor(run.bet, result.length, result.speed),
             },
         },
         { new: true }
     ).lean();
     if (!finished) throw new SerpentError("That run is over.", 404);
+    if (endurance) return { run: runView(finished), best: null };
 
     const best = await bestsBeaten(userId, finished);
     if (best.site || best.personal) {
@@ -257,9 +431,18 @@ async function discard(userId, runId) {
 }
 
 // Every 10 minutes (jobs/serpentSweep.js): runs nobody came back to finish
-// are let go, their bets to the scratch jackpots. Resolves to how many.
+// are let go, their bets to the scratch jackpots (Endurance Mode's entries
+// stay in the pot). Resolves to how many.
 async function sweepSerpentRuns(now = Date.now()) {
-    const stale = await SerpentRun.find({ status: "playing", startedAt: { $lt: new Date(now - ABANDONED_MS) } }).select("_id").lean();
+    const stale = await SerpentRun.find({
+        status: "playing",
+        $or: [
+            { mode: "endurance", startedAt: { $lt: new Date(now - abandonedAfter("endurance")) } },
+            { ...NORMAL, startedAt: { $lt: new Date(now - abandonedAfter("normal")) } },
+        ],
+    })
+        .select("_id")
+        .lean();
     let count = 0;
     for (const { _id } of stale) {
         if (await letGo({ _id, status: "playing" }, { finishedAt: new Date(now) })) count += 1;
@@ -277,11 +460,18 @@ async function serpentDataOf(userId) {
     return { runs, days };
 }
 
+// Their Endurance Mode runs stay, with nobody's name on them, so what they
+// put in a round's pot stays in it.
 async function forgetSerpentPlayer(userId) {
-    await Promise.all([SerpentRun.deleteMany({ user: userId }), SerpentDay.deleteMany({ user: userId })]);
+    await Promise.all([
+        SerpentRun.deleteMany({ user: userId, ...NORMAL }),
+        SerpentRun.updateMany({ user: userId, mode: "endurance" }, { $set: { user: null } }),
+        SerpentDay.deleteMany({ user: userId }),
+    ]);
 }
 
-// Developer tool only (routes/serpentRouter.js): today's cash-outs back.
+// Developer tool only (routes/serpentRouter.js): today's cash-outs and
+// Endurance runs back.
 function resetDay(userId, day = playDay()) {
     return SerpentDay.deleteOne({ user: userId, day });
 }
@@ -291,6 +481,9 @@ module.exports = {
     WalletError,
     statusOf,
     leaderboard,
+    enduranceStatus,
+    startEnduranceRun,
+    settleEnduranceRounds,
     startRun,
     finishRun,
     cashOut,

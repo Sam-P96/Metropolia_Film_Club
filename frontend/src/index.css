@@ -763,6 +763,61 @@ img.slot-symbol {
   }
 }
 
+/* ---------- The Games page's cards (pages/Games.jsx) ---------- */
+/* Each card (and its stand-in) drops in and fades in, one after another
+   (--i is its place on the page). */
+.games-card-in {
+  position: relative;
+  height: 100%;
+  animation: games-card-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 60ms + 80ms);
+}
+@keyframes games-card-in {
+  from {
+    opacity: 0;
+    translate: 0 -16px;
+    scale: 0.97;
+  }
+}
+/* As a card arrives, a sheen of light passes over it once. */
+.games-card-sheen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 1rem;
+  pointer-events: none;
+  background: linear-gradient(105deg, transparent 38%, rgb(255 255 255 / 0.13) 50%, transparent 62%);
+  background-size: 250% 100%;
+  animation: games-sheen 0.9s ease-out both;
+  animation-delay: calc(var(--i, 0) * 60ms + 0.25s);
+}
+@keyframes games-sheen {
+  from { background-position: 130% 0; }
+  to { background-position: -30% 0; }
+}
+
+/* The stand-ins' bars while the cards load: a shimmer running across. */
+.games-skeleton-bar {
+  background: linear-gradient(90deg, rgb(255 255 255 / 0.06) 25%, rgb(255 255 255 / 0.15) 50%, rgb(255 255 255 / 0.06) 75%);
+  background-size: 200% 100%;
+  animation: games-shimmer 1.3s linear infinite;
+}
+@keyframes games-shimmer {
+  from { background-position: 150% 0; }
+  to { background-position: -50% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .games-card-in,
+  .games-card-sheen::after,
+  .games-skeleton-bar {
+    animation: none;
+  }
+  .games-card-sheen::after {
+    content: none;
+  }
+}
+
 /* 8 Ball Pool's background (components/pool/PoolChrome.jsx): the club's
    dark ink with a red glow rising from the bottom left and a purple one
    from the top right, both breathing slowly, out of step. Only the glows'

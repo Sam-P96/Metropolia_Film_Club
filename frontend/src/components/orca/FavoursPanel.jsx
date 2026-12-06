@@ -30,8 +30,9 @@ const BADGES = {
 }
 const LABELS = { done: 'Done', expired: 'Expired', open: 'To do' }
 
-// His favours: how many done of the three (they count across days), and
-// today's jobs, new at 00:00. Shown even while he's closed.
+// His favours: how many done of the three (they count across days), when he
+// lets them go (2 weeks on, done or not), and today's jobs, new at 00:00.
+// Shown even while he's closed.
 export default function FavoursPanel({ favour }) {
   return (
     <section aria-labelledby="orca-favours" className="rounded-2xl border border-white/10 bg-[#070d18]/80 p-5 shadow-xl shadow-black/40 sm:p-6">
@@ -58,6 +59,7 @@ export default function FavoursPanel({ favour }) {
           <p className="mt-1 text-sm text-white/60">
             Do {favour.needed} of these and he&apos;ll pay again. Done ones count across days; the rest expire at 00:00, when there are new ones (
             {formatDeadline(favour.refreshAt)}).
+            {favour.endsAt && <> Done or not, he lets it go {formatDeadline(favour.endsAt)}, and begging pays again.</>}
           </p>
           {favour.jobs.length === 0 ? (
             <p className="mt-3 text-sm text-white/55">Nothing today. Check back after 00:00.</p>

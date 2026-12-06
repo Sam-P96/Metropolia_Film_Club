@@ -57,6 +57,7 @@ const TITLES = [
   ['/games/forrest-bounce/play', 'Forrest Bounce'],
   ['/games/wormhole-serpent', 'Wormhole Serpent'],
   ['/games/wormhole-serpent/play', 'Wormhole Serpent'],
+  ['/games/wormhole-serpent/endurance', 'Wormhole Serpent: Endurance Mode'],
   ['/games/lord-gang-orca', 'Lord Gang Orca'],
   ['/games/scratch', 'Box Office Scratch'],
   ['/games/slots', SLOTS.name],
