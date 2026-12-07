@@ -7,7 +7,8 @@
 export const SCRATCH = {
   // ---- The rules, the same on every ticket ----
 
-  // The card: a grid of tiles, this many of them stars, the rest blank.
+  // The card: a grid of tiles, this many of them stars, the rest blank (a
+  // star ticket's; Gamma deals its own, below).
   rows: 4,
   cols: 4,
   stars: 5,
@@ -39,13 +40,19 @@ export const SCRATCH = {
   // Not enough stars by the last scratch.
   loss: { key: 'bomb', name: 'Box Office Bomb' },
 
-  // How much of what every ticket costs goes into its own type's jackpot:
-  // 90%, so a 10 point ticket adds 9 (tickets.js ticketType, as
+  // How much of what every star ticket costs goes into its own type's
+  // jackpot: 90%, so a 10 point ticket adds 9 (tickets.js ticketType, as
   // `jackpotContribution`).
   jackpotShare: 0.9,
 
+  // How points shared between the three jackpot pools are split: what's fed
+  // in from elsewhere on the site (backend/config/jackpotFeed.js), and what
+  // a Gamma ticket feeds in. Adds up to 1.
+  jackpotSplit: { standard: 0.15, premium: 0.35, vip: 0.5 },
+
   // ---- The tickets on sale ----
-  // Cheapest first: the page lists them in this order. Each one has:
+  // The page lists them in this order: the star tickets cheapest first,
+  // then Gamma. A star ticket has:
   //   price                what it costs, in points: PP first, then P-PP
   //                        for the rest, like every other bet on the site
   //   prizes               what a win pays, by the scratch the last needed
@@ -82,6 +89,30 @@ export const SCRATCH = {
       prizes: { 3: { ppp: 265 }, 4: { ppp: 130 }, 5: { ppp: 65 }, 6: { ppp: 50 }, 7: { refund: true } },
       jackpotSeed: 485,
       hours: { timeZone: 'Europe/Helsinki', opens: '16:00', closes: '24:00' },
+    },
+
+    // No stars and no jackpot of its own: its jackpot is whichever of the
+    // three pools is the biggest. Every card hides one Golden Ticket and one
+    // radioactive tile among blanks, and gets the same scratches as the
+    // others. Finding the Golden Ticket wins the biggest pool at that moment,
+    // all of it (it goes back to its seed, like any jackpot win). Either
+    // special tile ends the card: the radioactive one with nothing won, its
+    // scratches left lost.
+    //   price: null  it has no fixed price: it costs `priceShare` of the
+    //                biggest pool at the moment it's bought, rounded up to
+    //                a whole point (a 180,000 pool: 90,000)
+    //   card         what's dealt: `stars`, one card in `goldenOneIn` with a
+    //                Golden Ticket (1: every card), and `radioactive` tiles
+    //   poolFeed     this share of what it cost, rounded up, goes back into
+    //                the three pools, split by jackpotSplit. The rest is
+    //                gone for good
+    gamma: {
+      name: 'Gamma',
+      price: null,
+      priceShare: 0.5,
+      card: { stars: 0, goldenOneIn: 1, radioactive: 1 },
+      poolFeed: 0.5,
+      hours: null,
     },
   },
 }

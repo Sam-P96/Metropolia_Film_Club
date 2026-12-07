@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import ScratchTile from './ScratchTile'
 import TierBanner from './TierBanner'
 import { Bulbs, Skeleton } from './Marquee'
@@ -7,7 +7,7 @@ import { ticketTheme } from './ticketThemes'
 import useStarMotion from '../../hooks/useStarMotion'
 import { askTiltPermission } from '../../utils/tilt'
 import { SCRATCH } from '../../../../shared/scratch/config.js'
-import { DEFAULT_TICKET_TYPE, ticketType, ticketTypeOf } from '../../../../shared/scratch/tickets.js'
+import { DEFAULT_TICKET_TYPE, cardRules, hasStars, ticketType, ticketTypeOf } from '../../../../shared/scratch/tickets.js'
 
 // The perforation between the ticket's header and its tiles sits this far
 // down, and the notches cut into the ticket's sides line up with it.
@@ -162,13 +162,18 @@ function CollectButton({ scratchesLeft, onCollect }) {
 // scratch, Collect, or once it's done, Reveal card. It looks like its
 // ticket type (ticketThemes.js); on a VIP card the stars come alive
 // (useStarMotion), and coming back to one, the first scratch is the tap
-// that asks an iPhone for its tilt (the Buy tap asked for a new card).
+// that asks an iPhone for its tilt (the Buy tap asked for a new card). A
+// Gamma card has no stars: it's a hunt for its Golden Ticket past its
+// radioactive tile, and hitting that shakes the card in a green flash.
 export default function ScratchTicket({ game }) {
   const { card, uncovered, pending, busy, reveal, scratch, uncover, collect, revealAll } = game
   const type = ticketTypeOf(card)
   const theme = ticketTheme(type)
   const starMotion = useStarMotion(theme.liveStars)
   const askTilt = theme.liveStars ? () => askTiltPermission() : undefined
+  const calm = useReducedMotion()
+  const gamma = !hasStars(type)
+  const rules = cardRules(type)
 
   const done = card.status === 'complete'
   const layout = reveal?.cardId === card._id ? reveal.layout : null
@@ -180,16 +185,20 @@ export default function ScratchTicket({ game }) {
   const settled = done && (lastTile === undefined || uncovered.has(lastTile))
   const tierTile = card.tier ? card.scratched[card.tier.scratch - 1] : null
   const goldenTile = card.goldenFound ? card.scratched.find((tile) => card.tiles[tile] === 'golden') : null
+  const radioactiveTile = card.radioactive ? card.scratched.find((tile) => card.tiles[tile] === 'radioactive') : null
+  const radioactiveSeen = Boolean(card.radioactive) && uncovered.has(radioactiveTile)
 
   // Everything the card has won, each on its own marquee as it's
   // uncovered: a tier and the jackpot can both be won on one card. A card
-  // with neither, once done, closes on the Bomb.
+  // with neither, once done, closes on the Bomb, or on a Gamma card's
+  // radioactive tile, the Meltdown.
   const banners = []
   if (card.tier && uncovered.has(tierTile)) banners.push({ key: 'tier', kind: 'tier', tier: card.tier })
   if (card.goldenFound && uncovered.has(goldenTile) && card.jackpotAmount) {
     banners.push({ key: 'jackpot', kind: 'jackpot', amount: card.jackpotAmount })
   }
-  if (settled && !card.tier && !card.goldenFound) banners.push({ key: 'bomb', kind: 'bomb' })
+  if (radioactiveSeen) banners.push({ key: 'meltdown', kind: 'meltdown' })
+  else if (settled && !card.tier && !card.goldenFound) banners.push({ key: 'bomb', kind: 'bomb', gamma })
 
   const missedGolden = Boolean(layout) && !card.goldenFound && layout.includes('golden')
   const unscratched = [...Array(SCRATCH.rows * SCRATCH.cols).keys()].filter((tile) => card.tiles[tile] === null)
@@ -200,11 +209,14 @@ export default function ScratchTicket({ game }) {
   let status
   if (missedGolden) status = 'So close… the Golden Ticket was on this card.'
   else if (layout) status = 'Every tile, revealed. The dim ones are those you didn\'t scratch.'
+  else if (radioactiveSeen) status = 'Radioactive! The card is spent.'
+  else if (settled && gamma && goldenSeen) status = 'The Golden Ticket! The biggest jackpot is yours.'
   else if (settled) status = 'Card finished.'
   else if (busy !== null) status = pending !== null ? 'Scratching…' : 'Rub away, or let go to uncover it.'
   else if (tierSeen && goldenSeen) status = 'A win and the jackpot! Scratch the rest for fun, or Collect.'
   else if (goldenSeen) status = 'The Golden Ticket! Keep scratching for stars.'
   else if (tierSeen) status = 'Tier locked in! Your scratches left hunt for the Golden Ticket.'
+  else if (gamma) status = 'Find the Golden Ticket. One tile is radioactive.'
   else status = 'Tap or rub any tile to scratch it.'
 
   return (
@@ -222,7 +234,14 @@ export default function ScratchTicket({ game }) {
         stats={
           <div className="mt-3 flex flex-wrap justify-center gap-x-6 gap-y-1 text-sm" aria-live="polite">
             <Count label="Scratches left:" value={card.scratchesLeft} of={SCRATCH.scratches} />
-            <Count label="Stars found:" value={Math.min(shownStars, SCRATCH.starsToWin)} of={SCRATCH.starsToWin} />
+            {gamma ? (
+              <span className="text-(--tk-label)">
+                Golden Ticket <span className="font-bold text-(--tk-value)">1</span> · Radioactive{' '}
+                <span className="font-bold text-(--tk-value)">{rules.radioactive}</span>
+              </span>
+            ) : (
+              <Count label="Stars found:" value={Math.min(shownStars, SCRATCH.starsToWin)} of={SCRATCH.starsToWin} />
+            )}
           </div>
         }
         footer={
@@ -254,8 +273,25 @@ export default function ScratchTicket({ game }) {
             scrolls the page and one rubbing sideways scratches
             (ScratchTile.jsx). On a VIP card, the end of a tap here
             (touchend, or click with a mouse) asks an iPhone for its tilt, if
-            nobody has yet. */}
-        <div className="grid touch-pan-y grid-cols-4 gap-2 select-none" onTouchEnd={askTilt} onClick={askTilt}>
+            nobody has yet. A radioactive tile shakes the tiles and flashes
+            them green, once, as it's uncovered (not again on coming back:
+            initial={false}). */}
+        <motion.div
+          className="relative grid touch-pan-y grid-cols-4 gap-2 select-none"
+          onTouchEnd={askTilt}
+          onClick={askTilt}
+          initial={false}
+          animate={radioactiveSeen && !calm ? { x: [0, -8, 8, -6, 6, -3, 0] } : { x: 0 }}
+          transition={{ duration: 0.55, ease: 'easeOut' }}
+        >
+          <motion.span
+            aria-hidden="true"
+            className="pointer-events-none absolute -inset-2 z-10 rounded-2xl"
+            style={{ background: 'radial-gradient(circle, rgba(150,255,60,0.55) 0%, transparent 70%)' }}
+            initial={false}
+            animate={radioactiveSeen ? { opacity: [0, 1, 0] } : { opacity: 0 }}
+            transition={{ duration: 0.8, ease: 'easeOut' }}
+          />
           {Array.from({ length: SCRATCH.rows * SCRATCH.cols }, (_, tile) => {
             const scratchedHere = card.tiles[tile] !== null
             const content = card.tiles[tile] ?? layout?.[tile] ?? null
@@ -285,7 +321,7 @@ export default function ScratchTicket({ game }) {
               />
             )
           })}
-        </div>
+        </motion.div>
 
         <AnimatePresence mode="wait" initial={false}>
           <motion.p

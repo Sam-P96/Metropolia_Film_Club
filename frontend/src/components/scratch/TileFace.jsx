@@ -10,7 +10,8 @@ import { TICKET_THEMES, ticketTheme } from './ticketThemes'
 // card's ticket type, for its stars' colours (ticketThemes.js): gold, or on
 // a VIP card, red, glowing in a slow pulse and drifting with the phone's
 // tilt (`starMotion`, hooks/useStarMotion.js). The Golden Ticket is the
-// same on every card.
+// same on every card. A radioactive tile (Gamma) jolts as it's uncovered,
+// its green halo throbbing.
 
 // An id for an icon's gradient, different for every icon on the page (a
 // card shows sixteen tiles, and ids have to be unique).
@@ -72,6 +73,30 @@ export function GoldenTicketIcon({ className }) {
       />
       <path d="M22 4v14" stroke="#8A5A06" strokeWidth="0.8" strokeDasharray="1.6 1.4" />
       <path d="M11.5 7.4l1.1 2.2 2.4.35-1.75 1.7.42 2.4-2.17-1.14-2.17 1.14.42-2.4-1.75-1.7 2.4-.35z" fill="#8A5A06" />
+    </svg>
+  )
+}
+
+// The radiation trefoil: three black blades round a hub, on a yellow disc.
+// Blades 60 degrees wide, at the bottom, upper left and upper right.
+const TREFOIL = (() => {
+  const point = (r, degrees) => {
+    const a = (degrees * Math.PI) / 180
+    return `${(12 + r * Math.cos(a)).toFixed(2)} ${(12 + r * Math.sin(a)).toFixed(2)}`
+  }
+  const blade = (centre) => {
+    const [from, to] = [centre - 30, centre + 30]
+    return `M${point(3.3, from)}L${point(9.6, from)}A9.6 9.6 0 0 1 ${point(9.6, to)}L${point(3.3, to)}A3.3 3.3 0 0 0 ${point(3.3, from)}Z`
+  }
+  return [90, 210, 330].map(blade).join('')
+})()
+
+export function RadioactiveIcon({ className }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+      <circle cx="12" cy="12" r="11.4" fill="#FFD60A" stroke="#3A2E00" strokeWidth="0.6" />
+      <path d={TREFOIL} fill="#111" />
+      <circle cx="12" cy="12" r="2.1" fill="#111" />
     </svg>
   )
 }
@@ -187,6 +212,29 @@ export default function TileFace({ content, uncovered, dim = false, missed = fal
             <StarIcon className="size-full" colors={colors} />
           </motion.span>
         )}
+      </motion.div>
+    )
+  }
+
+  if (content === 'radioactive') {
+    const live = uncovered && !dim
+    return (
+      <motion.div
+        className="relative flex size-full items-center justify-center overflow-hidden rounded-[inherit] bg-lime-400/10"
+        initial={false}
+        animate={
+          live
+            ? { opacity: 1, scale: 1, rotate: [0, -14, 12, -8, 5, 0], boxShadow: '0 0 22px 3px rgba(132,255,52,0.7) inset' }
+            : { ...settled, scale: uncovered ? 1 : 0.8, boxShadow: '0 0 0px 0px rgba(132,255,52,0) inset' }
+        }
+        transition={live ? { duration: 0.6, ease: 'easeOut' } : { duration: 0.3 }}
+      >
+        <span
+          aria-hidden="true"
+          className={`absolute inset-[8%] rounded-full ${live ? 'radioactive-pulse' : 'opacity-0'}`}
+          style={{ background: 'radial-gradient(circle, rgba(140,255,60,0.9) 0%, transparent 65%)' }}
+        />
+        <RadioactiveIcon className="relative w-[64%]" />
       </motion.div>
     )
   }

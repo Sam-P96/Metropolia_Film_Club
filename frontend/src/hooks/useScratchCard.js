@@ -23,8 +23,8 @@ async function checkSeal(layout, salt, hash) {
 //   pending    the tile waiting on the server, or null
 //   busy       the tile being scratched, from the first touch until its
 //              foil is gone; every other tile is locked meanwhile
-//   buying     the ticket type being bought ('standard', 'premium' or
-//              'vip'), or null
+//   buying     the ticket type being bought ('standard', 'premium', 'vip'
+//              or 'gamma'), or null
 //   reveal     after "Reveal card": { cardId, layout, verified }
 // Coming back to the page picks up the card where they left it.
 export default function useScratchCard() {
@@ -74,12 +74,12 @@ export default function useScratchCard() {
     }
   }, [showCard])
 
-  // Buys a ticket of `type`.
-  const buy = useCallback(async (type) => {
+  // Buys a ticket of `type`, for at most `maxPrice` (Gamma's moving price).
+  const buy = useCallback(async (type, maxPrice) => {
     setBuying(type)
     setError('')
     try {
-      const next = await buyCard(type)
+      const next = await buyCard(type, maxPrice)
       walletChanged()
       setReveal(null)
       unlock()
@@ -120,7 +120,7 @@ export default function useScratchCard() {
 
   // A tile's foil is gone: it's uncovered, the other tiles unlock, and a
   // phone buzzes for a star, harder for the star that wins, and hardest
-  // for the Golden Ticket.
+  // for the Golden Ticket. A radioactive tile gets a long, ugly rattle.
   const uncover = useCallback((index) => {
     setUncovered((previous) => new Set(previous).add(index))
     if (busyRef.current === index) unlock()
@@ -129,6 +129,7 @@ export default function useScratchCard() {
     if (!current?.scratched.includes(index)) return
     const content = current.tiles[index]
     if (content === 'golden') vibrate([60, 40, 60, 40, 220])
+    else if (content === 'radioactive') vibrate([180, 50, 180, 50, 400])
     else if (current.tier && current.scratched[current.tier.scratch - 1] === index) vibrate([40, 30, 120])
     else if (content === 'star') vibrate(25)
   }, [])

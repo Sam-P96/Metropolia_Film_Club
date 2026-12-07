@@ -1,11 +1,15 @@
+const { SCRATCH } = require("../../shared/scratch/config.js");
+
 // What fills the Box Office Scratch jackpots besides the tickets themselves
 // (shared/scratch/config.js jackpotContribution): a share of what's lost
 // elsewhere on the site (utils/jackpotFeed.js). Each share is rounded up to
 // a whole point.
 const JACKPOT_FEED = {
-    // How each amount fed in is shared between the three pools. Adds up to
-    // 1, so all of it goes in (utils/scratch.js splitFeed).
-    split: { standard: 0.15, premium: 0.35, vip: 0.5 },
+    // How each amount fed in is shared between the three pools:
+    // shared/scratch/config.js jackpotSplit, the same split that shares
+    // out what a Gamma ticket feeds back in. Adds up to 1, so all of it
+    // goes in (utils/scratch.js splitFeed).
+    split: SCRATCH.jackpotSplit,
 
     // Of a stake (PP and P-PP) lost to Clanker at Kino Farkle, however the
     // game was lost: beaten, resigned, left or timed out. The other half

@@ -20,7 +20,8 @@ import { DEFAULT_TICKET_TYPE } from '../../../../shared/scratch/tickets.js'
 //              play, jackpot notifications)
 //   jackpotGlow  the glow breathing round its jackpot notification
 //
-// Standard is the ticket as it always was: deep blue, gold stars.
+// Standard is the ticket as it always was: deep blue, gold stars. Gamma is
+// Hulk green, bubbling like something radioactive.
 
 const GOLD_STAR = {
   hi: '#FFE7A3',
@@ -95,6 +96,13 @@ const STANDARD = {
 // sweeps and glitter twinkles (bodyClass, ticket-gold).
 const VIP_GOLD =
   'linear-gradient(135deg, #CF9A33 0%, #F2C964 16%, #E0AE45 32%, #FFE7A6 50%, #DDA944 68%, #F5D07A 84%, #D29D36 100%)'
+
+// Gamma's green: dark at the top, glowing up from a toxic pool at the
+// bottom. Bubbles rise through it and the pool's glow pulses (bodyClass,
+// ticket-gamma).
+const GAMMA_GREEN =
+  'radial-gradient(130% 60% at 50% 112%, rgb(150 255 60 / 0.42) 0%, rgb(90 200 30 / 0.12) 45%, transparent 70%), linear-gradient(170deg, #2C7419 0%, #1E5A11 42%, #123A09 100%)'
+const LIME = '#C6FF6B'
 
 // The glow that breathes round a jackpot notification, from small to big.
 const glow = (rgb, small, big) => ({ small: `0 0 14px 1px rgba(${rgb}, ${small})`, big: `0 0 30px 4px rgba(${rgb}, ${big})` })
@@ -205,6 +213,57 @@ export const TICKET_THEMES = {
       '--tk-buy': VIP_GOLD,
       '--tk-buy-text': '#0B0710',
       '--tk-buy-glow': 'rgb(250 188 63 / 0)',
+    },
+  },
+
+  // Hulk green, a toxic glow pooling at the bottom and bubbles rising
+  // through it (ticket-gamma). No stars on it, so their colours don't matter.
+  gamma: {
+    star: GOLD_STAR,
+    liveStars: false,
+    bodyClass: 'ticket-gamma',
+    aura: null,
+    tag: '#8DFF4A',
+    jackpotGlow: glow('124, 255, 79', 0.45, 0.8),
+    vars: {
+      ...STANDARD,
+      '--tk-body': GAMMA_GREEN,
+      '--tk-edge': 'rgb(140 255 58 / 0.45)',
+      '--tk-edge-glow': 'rgb(124 255 60 / 0.3)',
+      '--tk-rule': 'rgb(170 255 110 / 0.45)',
+      '--tk-footer-rule': 'rgb(170 255 110 / 0.2)',
+      '--tk-well': '#0A2306',
+      '--tk-tile-edge': 'rgb(140 255 58 / 0.35)',
+      '--tk-focus': LIME,
+      '--tk-bulb': '#9DFF3A',
+      '--tk-bulb-glow': 'rgb(157 255 58 / 0.85)',
+      '--tk-banner': 'rgb(6 26 4 / 0.82)',
+      '--tk-banner-strong': 'rgb(4 20 3 / 0.9)',
+      '--tk-title': LIME,
+      '--tk-title-glow': 'rgb(140 255 60 / 0.75)',
+      '--tk-fine': 'rgb(220 255 200 / 0.6)',
+      '--tk-label': 'rgb(220 255 200 / 0.72)',
+      '--tk-status': 'rgb(230 255 215 / 0.85)',
+      '--tk-ask': 'rgb(230 255 215 / 0.9)',
+      '--tk-seal': 'rgb(220 255 200 / 0.55)',
+      '--tk-highlight': LIME,
+      '--tk-cta': '#9BEA2B',
+      '--tk-cta-text': '#0B2005',
+      '--tk-ghost': 'rgb(198 255 107 / 0.08)',
+      '--tk-ghost-hover': 'rgb(198 255 107 / 0.16)',
+      '--tk-ghost-edge': 'rgb(198 255 107 / 0.35)',
+      '--tk-ghost-hover-edge': 'rgb(198 255 107 / 0.75)',
+      // A green light enough that its dark words (the small line too) stay
+      // at least 4.5:1, even at the bottom.
+      '--tk-buy': 'linear-gradient(180deg, #5AD11E 0%, #3C9F12 100%)',
+      '--tk-buy-text': '#041A02',
+      '--tk-buy-glow': 'rgb(110 230 40 / 0.45)',
+      '--tk-buy-detail': '0.85',
+      '--tk-notice-name': LIME,
+      '--tk-prize': LIME,
+      '--tk-link-hover': LIME,
+      '--tk-jackpot-bg': 'rgb(6 26 4 / 0.82)',
+      '--tk-jackpot-edge': '#7CFF4F',
     },
   },
 }

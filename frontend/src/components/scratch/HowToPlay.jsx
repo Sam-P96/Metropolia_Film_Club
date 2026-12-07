@@ -5,7 +5,7 @@ import CoinIcon from '../wallet/CoinIcon'
 import { Skeleton } from './Marquee'
 import { ticketTheme } from './ticketThemes'
 import { SCRATCH } from '../../../../shared/scratch/config.js'
-import { TICKET_TYPES, describeHours, ticketTiers, ticketType } from '../../../../shared/scratch/tickets.js'
+import { STAR_TICKET_TYPES, TICKET_TYPES, biggestPool, cardRules, describeHours, priceOf, ticketTiers, ticketType } from '../../../../shared/scratch/tickets.js'
 import { DOUBLE_PRIZES } from '../../../../shared/events.js'
 
 const GLASS = 'rounded-2xl border border-white/10 bg-black/40 shadow-xl shadow-black/40 backdrop-blur-md'
@@ -17,9 +17,12 @@ const NEEDED = ordinal(SCRATCH.starsToWin)
 // "a, b and c", or with `last` = 'or', "a, b or c".
 const list = (items, last = 'and') => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} ${last} ${items.at(-1)}`)
 
-// Every ticket type, cheapest first, with what each tier pays on it.
-const TYPES = TICKET_TYPES.map((key) => ({ ...ticketType(key), tiers: ticketTiers(key) }))
+// Every star ticket, cheapest first, with what each tier pays on it, and the
+// tickets without stars (Gamma), explained on their own.
+const TYPES = STAR_TICKET_TYPES.map((key) => ({ ...ticketType(key), tiers: ticketTiers(key) }))
 const TIMED = TYPES.filter((type) => type.hours)
+const NO_STARS = TICKET_TYPES.filter((key) => !STAR_TICKET_TYPES.includes(key)).map((key) => ({ ...ticketType(key), rules: cardRules(key) }))
+const format = (points) => points.toLocaleString('en-US')
 
 // The jackpot prizes: bold gold that glows, breathing slowly. With reduced
 // motion they hold the glow still instead.
@@ -71,8 +74,12 @@ export default function HowToPlay({ jackpots = null, viewType, hours = null, dou
             <div className="flex flex-col gap-4 px-5 pb-5 text-sm text-white/80">
               <ol className="flex list-decimal flex-col gap-1 pl-5">
                 <li>
-                  Pick a ticket: {list(TYPES.map((type) => `${type.name} (${type.price} points)`), 'or')}. Your PP go first, then P-PP for
-                  the rest.
+                  Pick a ticket:{' '}
+                  {list(
+                    [...TYPES.map((type) => `${type.name} (${type.price} points)`), ...NO_STARS.map((type) => `${type.name} (half the biggest jackpot)`)],
+                    'or'
+                  )}
+                  . Your PP go first, then P-PP for the rest.
                 </li>
                 <li>
                   Every card has {SCRATCH.rows * SCRATCH.cols} tiles, {SCRATCH.stars} of them stars, and you get {SCRATCH.scratches} scratches.
@@ -195,10 +202,53 @@ export default function HowToPlay({ jackpots = null, viewType, hours = null, dou
                 </table>
               </div>
 
+              {NO_STARS.map((type) => {
+                const biggest = biggestPool(jackpots)
+                const price = priceOf(type.key, jackpots)
+                return (
+                  <div
+                    key={type.key}
+                    className={`rounded-xl border border-lime-400/30 bg-lime-400/5 p-3 transition-colors duration-300 ${type.key === viewType ? 'bg-lime-400/10' : ''}`}
+                  >
+                    <p className="font-bold" style={{ color: ticketTheme(type.key).tag }}>
+                      The {type.name} ticket
+                    </p>
+                    <ul className="mt-1 flex list-disc flex-col gap-1 pl-5">
+                      <li>
+                        No stars. Hidden among the {SCRATCH.rows * SCRATCH.cols} tiles: one Golden Ticket and {type.rules.radioactive} radioactive
+                        {type.rules.radioactive === 1 ? ' tile' : ' tiles'}. You get {SCRATCH.scratches} scratches.
+                      </li>
+                      <li>
+                        The Golden Ticket wins the whole of the biggest jackpot
+                        {biggest && (
+                          <>
+                            {' '}
+                            (now <span className="font-bold text-brand-gold">{format(biggest.amount)} P-PP</span>, the{' '}
+                            {ticketType(biggest.type).name} pool)
+                          </>
+                        )}
+                        .
+                      </li>
+                      <li>Scratch the radioactive tile and the card ends on the spot: your scratches left are lost.</li>
+                      <li>
+                        It costs half the biggest jackpot
+                        {price !== null && (
+                          <>
+                            {' '}
+                            (now <span className="font-bold text-white">{format(price)} points</span>)
+                          </>
+                        )}
+                        . Half of that goes back into the jackpots; the rest is gone. Never doubled.
+                      </li>
+                    </ul>
+                  </div>
+                )
+              })}
+
               <p className="text-xs text-white/50">
-                Each ticket type has its own jackpot, which starts at{' '}
+                Each star ticket has its own jackpot, which starts at{' '}
                 {list(TYPES.map((type, i) => `${type.jackpotSeed}${i === 0 ? ' P-PP' : ''} for ${type.name} (+${type.jackpotContribution} a ticket)`))}.
-                One card in {SCRATCH.goldenTicketOneIn} hides a Golden Ticket, whatever the ticket. Every card is sealed when you buy it, and
+                One star card in {SCRATCH.goldenTicketOneIn} hides a Golden Ticket, whatever the ticket. Every card is sealed when you buy it, and
                 Reveal card lets you check the seal. Points can&apos;t be bought or cashed out.
               </p>
             </div>

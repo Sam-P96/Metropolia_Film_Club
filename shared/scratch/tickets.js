@@ -16,26 +16,84 @@ export const isTicketType = (key, s = SCRATCH) => typeof key === 'string' && Obj
 // The ticket type of a card, a jackpot win or a notification.
 export const ticketTypeOf = (item) => (isTicketType(item?.ticketType) ? item.ticketType : DEFAULT_TICKET_TYPE)
 
-// A type's settings, with its `key`, and `jackpotContribution`: what each
-// ticket sold adds to its jackpot, config.js's jackpotShare of the price,
-// rounded to a whole point (a type can set its own instead). An unknown key
-// gets the default type, so callers that take a key from outside check it
-// with isTicketType first.
+// A type's settings, with its `key`, and:
+//   jackpotContribution  what each ticket sold adds to its own jackpot,
+//                        config.js's jackpotShare of the price, rounded to a
+//                        whole point (a type can set its own instead). 0 for
+//                        a type with no jackpot of its own (Gamma)
+// An unknown key gets the default type, so callers that take a key from
+// outside check it with isTicketType first.
 export function ticketType(key, s = SCRATCH) {
   const found = isTicketType(key, s) ? key : DEFAULT_TICKET_TYPE
   const settings = s.ticketTypes[found]
-  return { key: found, jackpotContribution: Math.round(settings.price * (s.jackpotShare ?? 0)), ...settings }
+  const ownPool = settings.jackpotSeed != null
+  return {
+    key: found,
+    jackpotContribution: ownPool ? Math.round(settings.price * (s.jackpotShare ?? 0)) : 0,
+    ...settings,
+  }
 }
 
+// What a `key` card is dealt: { stars, goldenOneIn, radioactive }. A star
+// ticket's are config.js's own (5 stars, a Golden Ticket on one card in
+// 200, nothing radioactive); Gamma sets its own.
+export function cardRules(key, s = SCRATCH) {
+  const { card = {} } = ticketType(key, s)
+  return { stars: s.stars, goldenOneIn: s.goldenTicketOneIn, radioactive: 0, ...card }
+}
+
+// Whether `key`'s cards hide stars to win tiers with (every type but Gamma).
+export const hasStars = (key, s = SCRATCH) => cardRules(key, s).stars > 0
+
+// Whether `key` has a jackpot pool of its own (every type but Gamma).
+export const hasPool = (key, s = SCRATCH) => isTicketType(key, s) && s.ticketTypes[key].jackpotSeed != null
+
+// The star tickets, and the types with a pool of their own, in the page's
+// order. Today they're the same three: Standard, Premium and VIP.
+export const STAR_TICKET_TYPES = TICKET_TYPES.filter((key) => hasStars(key))
+export const POOL_TYPES = TICKET_TYPES.filter((key) => hasPool(key))
+
+// Whether `key` has no fixed price: it costs a share of the biggest pool
+// (Gamma).
+export const pricedByJackpot = (key, s = SCRATCH) => isTicketType(key, s) && s.ticketTypes[key].price == null
+
+// The biggest of the pools (`amounts`, { standard, premium, vip }): { type,
+// amount }, the pricier ticket's on a tie. Gamma's jackpot, and what its
+// price is a share of. null without any amounts.
+export function biggestPool(amounts, s = SCRATCH) {
+  let biggest = null
+  for (const type of POOL_TYPES) {
+    const amount = amounts?.[type]
+    if (Number.isFinite(amount) && (!biggest || amount >= biggest.amount)) biggest = { type, amount }
+  }
+  return biggest
+}
+
+// What a `key` ticket costs with the pools at `amounts`: its fixed price, or
+// for Gamma, its priceShare of the biggest pool, rounded up (null while the
+// pools aren't known). The server charges this with the pools as they are
+// the moment it's bought (utils/scratch.js buyCard).
+export function priceOf(key, amounts, s = SCRATCH) {
+  const type = ticketType(key, s)
+  if (!pricedByJackpot(type.key, s)) return type.price
+  const biggest = biggestPool(amounts, s)
+  return biggest ? Math.ceil(biggest.amount * type.priceShare) : null
+}
+
+// What a `key` ticket that cost `price` spreads back between the pools: its
+// poolFeed share, rounded up (Gamma's half); 0 for the rest.
+export const poolFeedOf = (key, price, s = SCRATCH) => Math.ceil(price * (ticketType(key, s).poolFeed ?? 0))
+
 // The tiers as `key`'s tickets pay them: config.js's tiers, each with `ppp`
-// (null for the refund) and `refund`. A type missing a prize throws, so a
-// slip in config.js shows up at once, not in the middle of someone's card.
+// (null for the refund) and `refund`, or none for a ticket without stars
+// (Gamma). A star ticket missing a prize throws, so a slip in config.js
+// shows up at once, not in the middle of someone's card.
 const tierCache = new Map()
 export function ticketTiers(key, s = SCRATCH) {
   const type = ticketType(key, s)
   if (s === SCRATCH && tierCache.has(type.key)) return tierCache.get(type.key)
 
-  const tiers = s.tiers.map((tier) => {
+  const tiers = !hasStars(type.key, s) ? [] : s.tiers.map((tier) => {
     const prize = type.prizes?.[tier.scratch]
     if (!prize || (!prize.refund && !Number.isFinite(prize.ppp))) {
       throw new Error(`Box Office Scratch: the ${type.name} ticket has no prize for scratch ${tier.scratch} (shared/scratch/config.js)`)

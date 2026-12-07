@@ -18,6 +18,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   card says its aura crystals are half price.
 
 ### Added
+- Box Office Scratch: the Gamma ticket, a Hulk-green card with bubbles
+  rising through it. It has no stars and no jackpot of its own. Every card
+  hides one Golden Ticket and one radioactive tile among 16, with the usual
+  7 scratches. The Golden Ticket wins the whole of the biggest jackpot
+  (Standard, Premium or VIP) at that moment, which goes back to its seed.
+  The radioactive tile ends the card on the spot, with nothing won and the
+  scratches left lost. A Gamma ticket costs half the biggest jackpot when
+  it's bought (a 180,000 pool makes it 90,000), and the page's price is the
+  most it charges. Half of what it costs goes back into the three jackpots
+  (15/35/50, like the rest of the jackpot feed), and the rest is destroyed.
+  Never doubled or rushed (`shared/scratch/config.js` `gamma`).
 - Wormhole Serpent's Endurance Mode (a button on its start page, between
   Play and How to Play): the same serpent with no red orbs (and no blue
   ones), until you bite your own tail or 10 minutes are up. Every run costs

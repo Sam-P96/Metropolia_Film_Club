@@ -633,12 +633,75 @@ img.slot-symbol {
   50% { opacity: 0.85; transform: scale(1.04); }
 }
 
+/* Gamma's green ticket (and its Buy button): bubbles rising through it,
+   three layers at three speeds, wobbling a little as they go, and the toxic
+   pool at the bottom glowing in a slow pulse. Each layer's tile is a whole
+   number of times the distance it climbs, so the loop never jumps. Under
+   the words and tiles, clipped by the ticket like VIP's gold. */
+.ticket-gamma {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--tk-edge), inset 0 0 30px var(--tk-edge-glow), var(--tw-shadow, 0 0 #0000);
+}
+.ticket-gamma::before,
+.ticket-gamma::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.ticket-gamma::before {
+  --bubble: rgb(214 255 160 / 0.75);
+  --bubble-in: rgb(214 255 160 / 0.1);
+  background-image:
+    radial-gradient(circle 5px at 22% 70%, var(--bubble-in) 0 55%, var(--bubble) 72%, transparent 100%),
+    radial-gradient(circle 3px at 70% 30%, var(--bubble-in) 0 50%, var(--bubble) 70%, transparent 100%),
+    radial-gradient(circle 2.5px at 40% 85%, var(--bubble) 0 40%, transparent 100%),
+    radial-gradient(circle 4px at 80% 75%, var(--bubble-in) 0 55%, var(--bubble) 72%, transparent 100%),
+    radial-gradient(circle 8px at 35% 40%, var(--bubble-in) 0 62%, rgb(214 255 160 / 0.55) 76%, transparent 100%),
+    radial-gradient(circle 2px at 60% 60%, var(--bubble) 0 50%, transparent 100%);
+  background-size: 140px 260px, 140px 260px, 90px 180px, 90px 180px, 210px 320px, 210px 320px;
+  background-position: 0 0, 0 0, 0 0, 0 0, 0 0, 0 0;
+  animation: gamma-bubbles 9s linear infinite;
+}
+.ticket-gamma::after {
+  background: radial-gradient(120% 40% at 50% 108%, rgb(160 255 70 / 0.55), transparent 70%);
+  animation: gamma-glow 2.4s ease-in-out infinite alternate;
+}
+@keyframes gamma-bubbles {
+  0% { background-position: 0 0, 0 0, 0 0, 0 0, 0 0, 0 0; }
+  25% { background-position: 5px -65px, 5px -65px, -4px -90px, -4px -90px, 3px -80px, 3px -80px; }
+  50% { background-position: 0 -130px, 0 -130px, 0 -180px, 0 -180px, 0 -160px, 0 -160px; }
+  75% { background-position: -5px -195px, -5px -195px, 4px -270px, 4px -270px, -3px -240px, -3px -240px; }
+  100% { background-position: 0 -260px, 0 -260px, 0 -360px, 0 -360px, 0 -320px, 0 -320px; }
+}
+@keyframes gamma-glow {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
+}
+
+/* A radioactive tile, once uncovered: its green halo throbs. */
+.radioactive-pulse {
+  animation: radioactive-pulse 0.9s ease-in-out infinite;
+}
+@keyframes radioactive-pulse {
+  0%, 100% { opacity: 0.5; transform: scale(0.9); }
+  50% { opacity: 1; transform: scale(1.08); }
+}
+
 /* With reduced motion: the gold stays, the light doesn't sweep, the glitter
-   doesn't twinkle, and the stars' glow holds still. */
+   doesn't twinkle, Gamma's bubbles hold still, and the stars' and the
+   radioactive tile's glow holds still. */
 @media (prefers-reduced-motion: reduce) {
   .ticket-gold::before { animation: none; opacity: 0; }
   .ticket-gold::after { animation: none; opacity: 0.6; }
+  .ticket-gamma::before { animation: none; opacity: 0.6; }
+  .ticket-gamma::after { animation: none; opacity: 0.8; }
   .star-pulse { animation: none; opacity: 0.65; }
+  .radioactive-pulse { animation: none; opacity: 0.8; }
 }
 
 /* The Resonance page's blue underglow (pages/Resonance.jsx): the Soul
