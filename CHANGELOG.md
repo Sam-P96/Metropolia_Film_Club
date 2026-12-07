@@ -50,7 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sleeping red orbs, by the same doubling chance, one more for good each
   time it passes 100%. Bets of 10 to 1,000 PP; a run pays its top speed × its longest
   length × 0.1 × the bet, to the nearest 1 PP. Cashout or Throw Away, 3 cash-outs a play
-  day, then free play. Each yellow orb has a 10% chance of bringing a blue
+  day, then free play. Each yellow orb has a 50% chance of bringing a blue
   orb (up to 3 on the field at once): for 3 seconds, arrow head blue, any red orb that touches the head
   or tail is destroyed, at no cost. Chasers pull sleeping red orbs near
   them their way (a faint tether shows it); any moving red orb, a chaser
