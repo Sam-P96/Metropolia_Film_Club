@@ -39,13 +39,16 @@ async function getCurrentCard(req, res) {
     res.json({ card: await currentCard(req.user._id) });
 }
 
-// Buy a ticket, { type }: 'standard', 'premium' or 'vip' (Standard if it's
-// left out). 201 with the new card and its seal; 409 if they already have
+// Buy a ticket, { type, maxPrice }: type 'standard', 'premium', 'vip' or
+// 'gamma' (Standard if it's left out). A Gamma ticket costs half the
+// biggest jackpot right now; `maxPrice` is what the page showed, and a
+// price above it is refused with a 409. 201 with the new card and its seal; 409 if they already have
 // one going (so a double tap only ever buys one); 400 if they don't have
 // the points or the type isn't one; 403 for a VIP ticket out of its hours.
 async function postCard(req, res) {
     try {
-        res.status(201).json(await buyCard(req.user._id, req.body?.type ?? DEFAULT_TICKET_TYPE));
+        const maxPrice = Number.isFinite(req.body?.maxPrice) ? req.body.maxPrice : null;
+        res.status(201).json(await buyCard(req.user._id, req.body?.type ?? DEFAULT_TICKET_TYPE, new Date(), { maxPrice }));
     } catch (error) {
         refusal(res, error);
     }

@@ -1,7 +1,7 @@
 import { motion } from 'motion/react'
 import CoinIcon from '../wallet/CoinIcon'
 import { Bulbs } from './Marquee'
-import { GoldenTicketIcon } from './TileFace'
+import { GoldenTicketIcon, RadioactiveIcon } from './TileFace'
 import { SCRATCH } from '../../../../shared/scratch/config.js'
 
 const format = (points) => points.toLocaleString('en-US')
@@ -9,12 +9,33 @@ const format = (points) => points.toLocaleString('en-US')
 // What a card won, on a cinema marquee: bulbs chasing round a gold frame,
 // "Now showing" over the tier, and the payout. It springs in when the tier
 // locks in. `kind` is 'tier' (with `tier` from the card), 'jackpot' (with
-// `amount`), or 'bomb' for a card that ran out of scratches. Its dark
+// `amount`), 'meltdown' for a Gamma card's radioactive tile, or 'bomb' for
+// a card that ran out of scratches (`gamma`: one with no stars to find, so
+// what it missed was the Golden Ticket). Its dark
 // panel and its bulbs are the ticket's (--tk-banner, --tk-bulb:
 // ticketThemes.js), so on VIP's gold it's deep plum with red bulbs.
-export default function TierBanner({ kind, tier, amount }) {
+export default function TierBanner({ kind, tier, amount, gamma = false }) {
   const jackpot = kind === 'jackpot'
   const bomb = kind === 'bomb'
+
+  if (kind === 'meltdown') {
+    return (
+      <motion.div
+        role="status"
+        initial={{ opacity: 0, y: -14, scale: 0.9 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: -8, scale: 0.96 }}
+        transition={{ type: 'spring', stiffness: 380, damping: 18 }}
+        className="relative overflow-hidden rounded-2xl border-2 border-lime-400/80 bg-(--tk-banner-strong) px-4 py-3 text-center shadow-[0_0_26px_rgba(132,255,52,0.5)]"
+      >
+        <p className="flex items-center justify-center gap-2 font-['Bebas_Neue'] text-sm tracking-[0.3em] text-lime-300">
+          <RadioactiveIcon className="w-4" /> Gamma exposure <RadioactiveIcon className="w-4" />
+        </p>
+        <p className="font-['Bebas_Neue'] text-3xl leading-tight tracking-wide text-white sm:text-4xl">Meltdown!</p>
+        <p className="mt-1 text-sm font-semibold text-lime-200/80">Radioactive. Your scratches left are lost.</p>
+      </motion.div>
+    )
+  }
 
   return (
     <motion.div
@@ -43,7 +64,7 @@ export default function TierBanner({ kind, tier, amount }) {
 
       <p className="mt-1 flex items-center justify-center gap-1.5 text-sm font-semibold">
         {bomb ? (
-          <span className="text-white/60">Not enough stars this time.</span>
+          <span className="text-white/60">{gamma ? 'No Golden Ticket this time.' : 'Not enough stars this time.'}</span>
         ) : jackpot ? (
           <>
             <GoldenTicketIcon className="w-6" />

@@ -4,7 +4,8 @@ const { DEFAULT_TICKET_TYPE, TICKET_TYPES } = require("../../shared/scratch/tick
 const Schema = mongoose.Schema;
 
 // One Box Office Scratch ticket. games/scratch/engine.js plays it and
-// utils/scratch.js saves it and pays out.
+// utils/scratch.js saves it and pays out. A Gamma card's layout has no
+// stars, but a "golden" and a "radioactive" tile.
 //   pending   just bought, the price not taken yet: can't be scratched
 //   active    being scratched
 //   complete  all scratches used, or collected early

@@ -7,7 +7,9 @@ import { getCurrentUser } from '../utils/currentUser'
 const POLL_MS = 10000
 
 // The Box Office Scratch jackpots, kept up to date: { amounts: { standard,
-// premium, vip }, recent }, or null while they load. It listens on the
+// premium, vip }, recent }, or null while they load. (Gamma has no pool:
+// what its Golden Ticket wins is worked out from these, tickets.js
+// gammaSlices.) It listens on the
 // site's live connection (the one Play Live uses), so a pool ticks up the
 // moment anyone buys a ticket of its type; without one it looks every 10
 // seconds instead. When someone wins a pool, the winners list loads again.

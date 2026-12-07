@@ -20,7 +20,20 @@ import useWallet from '../hooks/useWallet'
 import { askTiltPermission } from '../utils/tilt'
 import { timeAgo } from '../utils/timeAgo'
 import { SCRATCH } from '../../../shared/scratch/config.js'
-import { DEFAULT_TICKET_TYPE, TICKET_TYPES, describeHours, ticketType, ticketTypeOf } from '../../../shared/scratch/tickets.js'
+import {
+  DEFAULT_TICKET_TYPE,
+  POOL_TYPES,
+  STAR_TICKET_TYPES,
+  TICKET_TYPES,
+  biggestPool,
+  cardRules,
+  describeHours,
+  hasPool,
+  priceOf,
+  pricedByJackpot,
+  ticketType,
+  ticketTypeOf,
+} from '../../../shared/scratch/tickets.js'
 import { doublePrizeWeekend } from '../../../shared/events.js'
 import DoublePrizeBanner from '../components/scratch/DoublePrizeBanner'
 import useSiteEvent from '../hooks/useSiteEvent'
@@ -29,8 +42,13 @@ const GLASS = 'rounded-2xl border border-white/10 bg-black/40 shadow-xl shadow-b
 const EASE = [0.22, 1, 0.36, 1]
 const fade = { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition: { duration: 0.25 } }
 
-// The ticket types sold only at certain hours (VIP).
+// The ticket types sold only at certain hours (VIP), and the ones without
+// stars (Gamma), listed apart under the star tickets.
 const TIMED = TICKET_TYPES.map((key) => ticketType(key)).filter((type) => type.hours)
+const NO_STARS = TICKET_TYPES.filter((key) => !STAR_TICKET_TYPES.includes(key))
+
+// The pool a ticket's jackpot is: its own, or for Gamma, the biggest.
+const poolFor = (type, amounts) => (hasPool(type) ? type : biggestPool(amounts)?.type ?? null)
 
 // Their PP and P-PP, counting up and down as tickets are bought and won.
 function BalancePanel({ wallet }) {
@@ -64,11 +82,13 @@ function TicketName({ type, prefix = '' }) {
 }
 
 // The jackpots: big, the pool of the ticket type being looked at or played
-// (`viewType`), ticking up live; under it, every type's pool, each a button
-// to look at that one (`onLook`); and who won them lately, whichever the
-// ticket. Its height never changes, loading or loaded, whichever type it
-// shows, so the ticket below it never moves.
+// (`viewType`), ticking up live (for Gamma, the biggest pool, which is its
+// jackpot); under it, every pool, each a button to look at that one
+// (`onLook`); and who won them lately, whichever the ticket. Its height
+// never changes, loading or loaded, whichever type it shows, so the ticket
+// below it never moves.
 function JackpotPanel({ jackpot, viewType, onLook }) {
+  const shownPool = jackpot ? poolFor(viewType, jackpot.amounts) : null
   return (
     <section className={`${GLASS} min-h-24 border-brand-gold/30 p-4`} aria-label="Jackpots">
       <p className="flex items-center gap-1.5 text-xs uppercase tracking-widest text-brand-gold/80">
@@ -101,20 +121,25 @@ function JackpotPanel({ jackpot, viewType, onLook }) {
                   transition={{ duration: 0.25, ease: EASE }}
                   className="flex items-center gap-1.5 font-['Bebas_Neue'] text-4xl leading-none tracking-wide text-brand-gold drop-shadow-[0_0_10px_rgba(250,188,63,0.4)]"
                 >
-                  <AnimatedNumber value={jackpot.amounts[viewType]} /> <span className="text-xl">P-PP</span>
+                  <AnimatedNumber value={jackpot.amounts[shownPool]} /> <span className="text-xl">P-PP</span>
+                  {shownPool !== viewType && (
+                    <span className="ml-1 font-sans text-xs font-semibold tracking-normal">
+                      = <TicketName type={shownPool} />&apos;s pool
+                    </span>
+                  )}
                 </motion.p>
               </AnimatePresence>
             </div>
 
             <div className="mt-2 grid grid-cols-3 gap-1.5" role="group" aria-label="Each ticket's jackpot">
-              {TICKET_TYPES.map((type) => (
+              {POOL_TYPES.map((type) => (
                 <button
                   key={type}
                   type="button"
-                  aria-pressed={type === viewType}
+                  aria-pressed={type === shownPool}
                   onClick={() => onLook(type)}
                   className={`flex min-h-11 min-w-0 cursor-pointer flex-col items-start justify-center rounded-lg border px-2 text-left transition-colors duration-300 ${
-                    type === viewType ? 'border-white/25 bg-white/10' : 'border-white/10 bg-transparent hover:bg-white/5'
+                    type === shownPool ? 'border-white/25 bg-white/10' : 'border-white/10 bg-transparent hover:bg-white/5'
                   }`}
                 >
                   <span className="text-[10px] font-bold tracking-widest uppercase">
@@ -180,20 +205,24 @@ function JackpotPanel({ jackpot, viewType, onLook }) {
 // when the hours start. In a Double Prize Weekend, `left` is how many
 // doubled cards of this ticket they have left today (any more pay normal
 // prizes). Pointing at it or focusing it shows its jackpot (`onLook`).
-function BuyButton({ type, wallet, buying, sale, left = null, onBuy, onLook }) {
+// Gamma's price is half the biggest jackpot (`amounts`, live), so it moves:
+// off until the pools load, and the price shown is the most it'll charge.
+function BuyButton({ type, wallet, buying, sale, amounts, left = null, onBuy, onLook }) {
   const kind = ticketType(type)
   const theme = ticketTheme(type)
-  const price = kind.price
+  const price = priceOf(type, amounts)
+  const moving = pricedByJackpot(type)
   const total = wallet ? wallet.pp + wallet.ppp : null
-  const fromPp = wallet ? Math.min(wallet.pp, price) : 0
-  const short = total !== null && total < price
+  const fromPp = wallet && price !== null ? Math.min(wallet.pp, price) : 0
+  const short = total !== null && price !== null && total < price
   // A ticket sold at certain hours stays off until the server says it's on.
   const closed = Boolean(kind.hours) && !sale?.open
-  const disabled = Boolean(buying) || short || !wallet || closed
+  const disabled = Boolean(buying) || short || !wallet || closed || price === null
 
   let detail = null
   if (kind.hours && sale && !sale.open) detail = `Opens at ${kind.hours.opens}`
-  else if (!buying && wallet && !short && !closed) {
+  else if (moving && short) detail = 'Half the biggest jackpot'
+  else if (!buying && wallet && !short && !closed && price !== null) {
     const paying = [fromPp && `${fromPp} PP`, price - fromPp && `${price - fromPp} P-PP`].filter(Boolean).join(' + ')
     detail = left === null ? paying : left > 0 ? `${paying} · ${left} doubled left today` : `${paying} · normal prizes`
   }
@@ -202,7 +231,7 @@ function BuyButton({ type, wallet, buying, sale, left = null, onBuy, onLook }) {
   // so the VIP button asks now, before anything is waited on.
   const tap = () => {
     if (theme.liveStars) askTiltPermission()
-    onBuy(type)
+    onBuy(type, moving ? price : undefined)
   }
 
   return (
@@ -222,7 +251,13 @@ function BuyButton({ type, wallet, buying, sale, left = null, onBuy, onLook }) {
           disabled={disabled}
           className={`flex min-h-14 w-full cursor-pointer flex-col items-center justify-center rounded-xl [background:var(--tk-buy)] px-6 text-lg font-bold text-(--tk-buy-text) shadow-[0_0_24px_var(--tk-buy-glow)] transition-[filter] hover:brightness-110 disabled:cursor-default ${theme.bodyClass}`}
         >
-          {buying === type ? 'Printing your ticket…' : `${kind.name} ticket · ${price}`}
+          {buying === type ? (
+            'Printing your ticket…'
+          ) : (
+            <span>
+              {kind.name} ticket · {price === null ? '…' : moving ? <AnimatedNumber value={price} /> : price}
+            </span>
+          )}
           <AnimatePresence initial={false} mode="wait">
             {detail && (
               <motion.small key={detail} {...fade} className="text-xs font-medium">
@@ -244,7 +279,7 @@ function BuyButton({ type, wallet, buying, sale, left = null, onBuy, onLook }) {
             transition={{ duration: 0.25, ease: EASE }}
             className="overflow-hidden text-sm text-red-300"
           >
-            A {kind.name} ticket is {price} points, and you have {total}.
+            A {kind.name} ticket is {price?.toLocaleString('en-US')} points, and you have {total.toLocaleString('en-US')}.
           </motion.p>
         )}
       </AnimatePresence>
@@ -252,11 +287,27 @@ function BuyButton({ type, wallet, buying, sale, left = null, onBuy, onLook }) {
   )
 }
 
-// Buying a ticket: a button for each type, cheapest first. `hours` is
-// whether each is on sale (useTicketHours); `limits`, in a Double Prize
-// Weekend, how many doubled cards of each they have left today
-// (useWeekendLimits).
-function BuyPanel({ wallet, buying, hours, limits, onBuy, onLook, again }) {
+// Buying a ticket: a button for each star ticket, cheapest first, then
+// Gamma on its own, with what makes it different. `hours` is whether each
+// is on sale (useTicketHours); `limits`, in a Double Prize Weekend, how many
+// doubled cards of each they have left today (useWeekendLimits);
+// `amounts`, the pools, for Gamma's price.
+function BuyPanel({ wallet, buying, hours, limits, amounts, onBuy, onLook, again }) {
+  const biggest = biggestPool(amounts)
+  const button = (type) => (
+    <BuyButton
+      key={type}
+      type={type}
+      wallet={wallet}
+      buying={buying}
+      sale={hours?.[type] ?? null}
+      amounts={amounts}
+      left={limits?.on ? limits.left[type] : null}
+      onBuy={onBuy}
+      onLook={onLook}
+    />
+  )
+
   return (
     <motion.section
       initial={{ opacity: 0, y: 16, scale: 0.98 }}
@@ -270,20 +321,27 @@ function BuyPanel({ wallet, buying, hours, limits, onBuy, onLook, again }) {
         {SCRATCH.scratches} scratches, {SCRATCH.stars} stars hidden on the card. Find {SCRATCH.starsToWin} to win, and keep an eye out for the
         Golden Ticket. Pricier tickets pay bigger prizes, and each has its own jackpot.
       </p>
-      <div className="flex w-full flex-col items-center gap-3">
-        {TICKET_TYPES.map((type) => (
-          <BuyButton
-            key={type}
-            type={type}
-            wallet={wallet}
-            buying={buying}
-            sale={hours?.[type] ?? null}
-            left={limits?.on ? limits.left[type] : null}
-            onBuy={onBuy}
-            onLook={onLook}
-          />
-        ))}
-      </div>
+      <div className="flex w-full flex-col items-center gap-3">{STAR_TICKET_TYPES.map(button)}</div>
+      {NO_STARS.length > 0 && (
+        <div className="mt-2 flex w-full flex-col items-center gap-2 border-t border-white/10 pt-4">
+          <p className="max-w-sm text-sm text-white/70">
+            Guaranteed Golden Ticket · {SCRATCH.scratches} scratches · {cardRules(NO_STARS[0]).radioactive} radioactive tile
+          </p>
+          {/* What the Golden Ticket wins: the whole of the biggest pool, live. */}
+          {biggest && (
+            <p className="flex items-center gap-1.5 text-sm text-white/70">
+              Win
+              <span className="font-['Bebas_Neue'] text-2xl leading-none tracking-wide text-brand-gold drop-shadow-[0_0_8px_rgba(250,188,63,0.4)]">
+                <AnimatedNumber value={biggest.amount} /> P-PP
+              </span>
+              <span className="text-xs text-white/50">
+                (the <TicketName type={biggest.type} /> jackpot)
+              </span>
+            </p>
+          )}
+          {NO_STARS.map(button)}
+        </div>
+      )}
       {TIMED.map((type) => (
         <p key={type.key} className="text-xs text-white/50">
           <TicketName type={type.key} /> tickets are on sale {describeHours(type.hours)}.
@@ -295,7 +353,7 @@ function BuyPanel({ wallet, buying, hours, limits, onBuy, onLook, again }) {
 
 // Box Office Scratch: a scratch card game for points (backend/utils/scratch.js).
 // Your balance and the jackpots up top, your ticket (or the way to buy one:
-// Standard, Premium or VIP), and how to play. Coming back mid-card picks it
+// Standard, Premium, VIP, or Gamma), and how to play. Coming back mid-card picks it
 // up where you left it. The jackpot and the prize table follow the ticket
 // you're looking at (pointing at a Buy button, or tapping a jackpot) or
 // playing. Everything moves into place rather than snapping; with reduced
@@ -319,9 +377,9 @@ export default function ScratchGame() {
   const viewType = looking ?? (card ? ticketTypeOf(card) : DEFAULT_TICKET_TYPE)
 
   const buyTicket = useCallback(
-    (type) => {
+    (type, maxPrice) => {
       setLooking(type)
-      buy(type)
+      buy(type, maxPrice)
     },
     [buy]
   )
@@ -379,14 +437,33 @@ export default function ScratchGame() {
                 ) : card ? (
                   <ScratchTicket key={card._id} game={game} />
                 ) : (
-                  <BuyPanel key="buy" wallet={wallet} buying={buying} hours={hours} limits={limits} onBuy={buyTicket} onLook={setLooking} />
+                  <BuyPanel
+                    key="buy"
+                    wallet={wallet}
+                    buying={buying}
+                    hours={hours}
+                    limits={limits}
+                    amounts={jackpot?.amounts ?? null}
+                    onBuy={buyTicket}
+                    onLook={setLooking}
+                  />
                 )}
               </AnimatePresence>
             </div>
 
             <AnimatePresence>
               {finished && (
-                <BuyPanel key="again" wallet={wallet} buying={buying} hours={hours} limits={limits} onBuy={buyTicket} onLook={setLooking} again />
+                <BuyPanel
+                  key="again"
+                  wallet={wallet}
+                  buying={buying}
+                  hours={hours}
+                  limits={limits}
+                  amounts={jackpot?.amounts ?? null}
+                  onBuy={buyTicket}
+                  onLook={setLooking}
+                  again
+                />
               )}
             </AnimatePresence>
 

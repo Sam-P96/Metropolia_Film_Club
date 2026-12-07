@@ -34,8 +34,10 @@ export function getCurrentCard() {
 }
 
 // A new ticket of `type`: takes the price, PP first and then P-PP.
-export function buyCard(type) {
-  return api('/scratch/cards', { method: 'POST', body: { type } })
+// `maxPrice`: what the page showed for a Gamma ticket, whose price moves
+// with the jackpots; the server refuses it if it's gone up since.
+export function buyCard(type, maxPrice) {
+  return api('/scratch/cards', { method: 'POST', body: { type, maxPrice } })
 }
 
 // One scratch: { card, tile: { index, content } }.

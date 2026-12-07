@@ -3,17 +3,20 @@
 // shared/scratch/config.js), scratching tiles in a random order, and prints
 // how often each tier came up, how often the Golden Ticket was found, and
 // the return to player, next to the exact odds (shared/scratch/odds.js).
-// Each type has its own jackpot pool, as in the game. Nothing touches the
-// database.
+// Each star ticket has its own jackpot pool, as in the game. A Gamma
+// ticket costs half the biggest pool and its Golden Ticket wins that pool:
+// measured here with the pools at their seeds, as odds.js works it out.
+// Nothing touches the database.
 //
 // From backend/:  npm run simulate:scratch                     (every type)
 //            or:  node scripts/simulate-scratch.js vip          (one type)
+//            or:  node scripts/simulate-scratch.js gamma
 //            or:  node scripts/simulate-scratch.js premium 200000
 //            or:  node scripts/simulate-scratch.js 200000       (every type, fewer cards)
 const crypto = require("crypto");
 const { SCRATCH } = require("../../shared/scratch/config.js");
 const { scratchOdds } = require("../../shared/scratch/odds.js");
-const { TICKET_TYPES, isTicketType, ticketType } = require("../../shared/scratch/tickets.js");
+const { POOL_TYPES, TICKET_TYPES, biggestPool, cardRules, hasPool, isTicketType, poolFeedOf, ticketType } = require("../../shared/scratch/tickets.js");
 const { GOLDEN, TILE_COUNT, newLayout, scratchTile, tierByKey } = require("../games/scratch/engine");
 
 const args = process.argv.slice(2);
@@ -26,11 +29,13 @@ if (typeArg && typeArg !== "all" && !isTicketType(typeArg)) {
 }
 const TYPES = !typeArg || typeArg === "all" ? TICKET_TYPES : [typeArg];
 
-// One card, all its scratches used, tiles picked in a random order.
-function playCard(randomInt) {
-    const card = { layout: newLayout(randomInt), scratched: [], starsFound: 0, tier: null };
+// One `type` card, all its scratches used (or until it ends sooner: a Gamma
+// card's special tiles), tiles picked in a random order.
+function playCard(randomInt, type) {
+    const card = { ticketType: type, layout: newLayout(randomInt, { type }), scratched: [], starsFound: 0, tier: null };
     const order = [...Array(TILE_COUNT).keys()];
     let golden = false;
+    let radioactive = false;
 
     for (let i = 0; i < SCRATCH.scratches; i++) {
         const j = i + randomInt(TILE_COUNT - i);
@@ -41,10 +46,15 @@ function playCard(randomInt) {
         card.starsFound = result.starsFound;
         if (result.tier) card.tier = result.tier;
         if (result.golden) golden = true;
+        if (result.radioactive) radioactive = true;
+        if (result.last) break;
     }
 
-    return { tier: card.tier, golden, hadGolden: card.layout.includes(GOLDEN) };
+    return { tier: card.tier, golden, radioactive, hadGolden: card.layout.includes(GOLDEN) };
 }
+
+// What a Gamma Golden Ticket wins with every pool at its seed: the biggest.
+const SEED_BIGGEST = biggestPool(Object.fromEntries(POOL_TYPES.map((pool) => [pool, ticketType(pool).jackpotSeed]))).amount;
 
 const percent = (n) => `${(n * 100).toFixed(2)}%`;
 
@@ -53,9 +63,13 @@ const percent = (n) => `${(n * 100).toFixed(2)}%`;
 // off by from chance alone (two standard errors, about 95% sure).
 function simulate(key) {
     const type = ticketType(key);
+    const expected = scratchOdds(key);
+    // Gamma's price, with the pools at their seeds.
+    const price = expected.price;
     const started = Date.now();
     const counts = Object.fromEntries(SCRATCH.tiers.map((tier) => [tier.key, 0]));
     let losses = 0;
+    let radioactiveHits = 0;
     let goldenCards = 0;
     let goldenHits = 0;
     let paidOut = 0;
@@ -68,34 +82,35 @@ function simulate(key) {
         // Buying the ticket adds to its type's pool before it's scratched.
         pool += type.jackpotContribution;
 
-        const { tier, golden, hadGolden } = playCard(crypto.randomInt);
+        const { tier, golden, radioactive, hadGolden } = playCard(crypto.randomInt, key);
         if (hadGolden) goldenCards += 1;
+        if (radioactive) radioactiveHits += 1;
 
         let back = 0;
         if (tier) {
             counts[tier] += 1;
             const won = tierByKey(tier, key);
-            back += won.refund ? type.price : won.ppp;
-        } else {
+            back += won.refund ? price : won.ppp;
+        } else if (!golden) {
             losses += 1;
         }
         paidOut += back;
 
         if (golden) {
+            const won = hasPool(key) ? pool : SEED_BIGGEST;
             goldenHits += 1;
-            jackpotPaid += pool;
-            back += pool;
+            jackpotPaid += won;
+            back += won;
             pool = type.jackpotSeed;
         }
-        sumSquares += (back / type.price) ** 2;
+        sumSquares += (back / price) ** 2;
     }
 
-    const expected = scratchOdds(key);
-    const spent = CARDS * type.price;
+    const spent = CARDS * price;
     const rtp = (paidOut + jackpotPaid) / spent;
     const margin = 2 * Math.sqrt((sumSquares / CARDS - rtp ** 2) / CARDS);
 
-    console.log(`\n=== ${type.name}: ${type.price} points a ticket ===`);
+    console.log(`\n=== ${type.name}: ${price} points a ticket${hasPool(key) ? "" : ", half the biggest pool at its seed"} ===`);
     console.log(`${CARDS.toLocaleString("en-US")} cards in ${((Date.now() - started) / 1000).toFixed(1)} s\n`);
     console.log("Tier                 Cards       Actual   Expected   Pays");
     for (const tier of expected.tiers) {
@@ -107,9 +122,16 @@ function simulate(key) {
     }
     console.log(`${SCRATCH.loss.name.padEnd(20)} ${String(losses).padStart(8)}   ${percent(losses / CARDS).padStart(7)}   ${percent(expected.loss).padStart(7)}`);
 
-    console.log(`\nCards with a Golden Ticket   1 in ${(CARDS / goldenCards).toFixed(1)}  (expected 1 in ${SCRATCH.goldenTicketOneIn})`);
+    console.log(`\nCards with a Golden Ticket   1 in ${(CARDS / goldenCards).toFixed(1)}  (expected 1 in ${cardRules(key).goldenOneIn})`);
     console.log(`Golden Ticket found          1 in ${(CARDS / goldenHits).toFixed(1)}  (expected 1 in ${expected.goldenOneIn.toFixed(1)}), ${goldenHits} jackpots`);
-    console.log(`Average jackpot              ${(jackpotPaid / goldenHits).toFixed(1)} P-PP  (seed ${type.jackpotSeed}, +${type.jackpotContribution} a ticket)`);
+    if (cardRules(key).radioactive) {
+        console.log(`Radioactive tile hit         ${percent(radioactiveHits / CARDS)}  (expected ${percent(expected.radioactive)})`);
+    }
+    console.log(
+        hasPool(key)
+            ? `Average jackpot              ${(jackpotPaid / goldenHits).toFixed(1)} P-PP  (seed ${type.jackpotSeed}, +${type.jackpotContribution} a ticket)`
+            : `Jackpot won                  ${SEED_BIGGEST} P-PP each, the biggest pool at its seed (+${poolFeedOf(key, price)} back into the pools a ticket)`
+    );
 
     console.log(`\nSpent on tickets             ${spent.toLocaleString("en-US")}`);
     console.log(`Paid back, tiers             ${paidOut.toLocaleString("en-US")}  (${percent(paidOut / spent)})`);

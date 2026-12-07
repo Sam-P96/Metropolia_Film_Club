@@ -17,20 +17,22 @@ const jwt = require("jsonwebtoken");
 
 const { SCRATCH } = require("../../shared/scratch/config.js");
 const { scratchOdds } = require("../../shared/scratch/odds.js");
-const { TICKET_TYPES, describeHours, ticketHours, ticketTiers, ticketType, ticketTypeOf } = require("../../shared/scratch/tickets.js");
+const { TICKET_TYPES, biggestPool, describeHours, poolFeedOf, priceOf, ticketHours, ticketTiers, ticketType, ticketTypeOf } = require("../../shared/scratch/tickets.js");
 const engine = require("../games/scratch/engine");
 
-const [STANDARD, PREMIUM, VIP] = TICKET_TYPES.map((key) => ticketType(key));
+const [STANDARD, PREMIUM, VIP, GAMMA] = TICKET_TYPES.map((key) => ticketType(key));
 
 const STAR = "star";
 const BLANK = "blank";
 const GOLDEN = "golden";
+const RADIOACTIVE = "radioactive";
 
-// A layout with stars where we want them.
-function layoutWith({ stars = [], golden = null }) {
+// A layout with stars (and a Golden Ticket, and a radioactive tile) where we want them.
+function layoutWith({ stars = [], golden = null, radioactive = null }) {
     const layout = Array(engine.TILE_COUNT).fill(BLANK);
     for (const tile of stars) layout[tile] = STAR;
     if (golden !== null) layout[golden] = GOLDEN;
+    if (radioactive !== null) layout[radioactive] = RADIOACTIVE;
     return layout;
 }
 
@@ -102,10 +104,93 @@ describe("the game logic", () => {
     }
 });
 
+describe("the Gamma ticket", () => {
+    const gammaCard = (layout) => ({ ticketType: "gamma", layout, scratched: [], starsFound: 0, tier: null });
+
+    test("costs half the biggest jackpot, rounded up: a 180,000 pool makes it 90,000", () => {
+        assert.equal(GAMMA.price, null, "no fixed price");
+        assert.equal(priceOf("gamma", { standard: 1000, premium: 5000, vip: 180000 }), 90000);
+        assert.equal(priceOf("gamma", { standard: 200001, premium: 5000, vip: 180000 }), 100001);
+        assert.equal(priceOf("gamma", null), null, "unknown until the pools are");
+        assert.equal(priceOf("vip", null), 30);
+    });
+
+    test("its jackpot is the biggest pool, the pricier ticket's on a tie", () => {
+        assert.deepEqual(biggestPool({ standard: 900, premium: 300, vip: 600 }), { type: "standard", amount: 900 });
+        assert.deepEqual(biggestPool({ standard: 900, premium: 900, vip: 600 }), { type: "premium", amount: 900 });
+    });
+
+    test("has no stars and no prize tiers", () => {
+        assert.deepEqual(ticketTiers("gamma"), []);
+    });
+
+    test("every card has no stars, exactly one Golden Ticket and one radioactive tile", () => {
+        for (let i = 0; i < 5000; i++) {
+            const layout = engine.newLayout(undefined, { type: "gamma" });
+            assert.equal(layout.length, engine.TILE_COUNT);
+            assert.equal(layout.filter((tile) => tile === STAR).length, 0);
+            assert.equal(layout.filter((tile) => tile === GOLDEN).length, 1);
+            assert.equal(layout.filter((tile) => tile === RADIOACTIVE).length, 1);
+        }
+    });
+
+    test("star tickets never get a radioactive tile", () => {
+        for (const type of ["standard", "premium", "vip"]) {
+            for (let i = 0; i < 1000; i++) assert.ok(!engine.newLayout(undefined, { type }).includes(RADIOACTIVE));
+        }
+    });
+
+    test("the radioactive tile ends the card on the spot, nothing won", () => {
+        const card = gammaCard(layoutWith({ golden: 9, radioactive: 4 }));
+        card.scratched.push(0);
+        const result = engine.scratchTile(card, 4);
+        assert.deepEqual([result.content, result.radioactive, result.golden, result.last, result.tier], [RADIOACTIVE, true, false, true, null]);
+    });
+
+    test("the Golden Ticket ends a Gamma card: there's nothing left to find", () => {
+        const result = engine.scratchTile(gammaCard(layoutWith({ golden: 9, radioactive: 4 })), 9);
+        assert.deepEqual([result.golden, result.radioactive, result.last], [true, false, true]);
+    });
+
+    test("a blank goes on as usual, to the 7th scratch", () => {
+        const card = gammaCard(layoutWith({ golden: 15, radioactive: 14 }));
+        for (let tile = 0; tile < SCRATCH.scratches; tile++) {
+            const result = engine.scratchTile(card, tile);
+            card.scratched.push(tile);
+            assert.equal(result.last, tile === SCRATCH.scratches - 1);
+        }
+    });
+
+    test("a Golden Ticket on a star card still doesn't end it", () => {
+        const card = { layout: layoutWith({ stars: [0, 1, 2, 3, 4], golden: 9 }), scratched: [], starsFound: 0, tier: null };
+        assert.equal(engine.scratchTile(card, 9).last, false);
+    });
+
+    test("odds: 35% find the Golden Ticket, 35% hit the radioactive tile, 30% neither", () => {
+        const odds = scratchOdds("gamma");
+        assert.equal(odds.golden.toFixed(4), "0.3500");
+        assert.equal(odds.radioactive.toFixed(4), "0.3500");
+        assert.equal(odds.loss.toFixed(4), "0.6500");
+        assert.equal(scratchOdds("vip").radioactive, 0);
+    });
+
+    test("half of what it cost, rounded up, goes back into the pools; the rest is gone", () => {
+        assert.equal(GAMMA.jackpotContribution, 0);
+        assert.equal(poolFeedOf("gamma", 90000), 45000);
+        assert.equal(poolFeedOf("gamma", 1501), 751);
+        assert.equal(poolFeedOf("vip", 30), 0);
+    });
+
+    test("return to player: about 70% (35% of the time, twice the price back)", () => {
+        assert.equal(scratchOdds("gamma", undefined, { standard: 1, premium: 1, vip: 180000 }).rtp.toFixed(3), "0.700");
+        assert.equal(scratchOdds("gamma").price, 243, "with the pools at their seeds");
+    });
+});
+
 describe("the ticket types", () => {
-    test("Standard, Premium and VIP, cheapest first", () => {
-        assert.deepEqual(TICKET_TYPES, ["standard", "premium", "vip"]);
-        assert.deepEqual(TICKET_TYPES.map((key) => SCRATCH.ticketTypes[key].price), [10, 20, 30]);
+    test("Standard, Premium and VIP, cheapest first, then Gamma", () => {
+        assert.deepEqual(TICKET_TYPES, ["standard", "premium", "vip", "gamma"]);
+        assert.deepEqual(TICKET_TYPES.map((key) => SCRATCH.ticketTypes[key].price), [10, 20, 30, null]);
     });
 
     test("every type pays every tier, and Straight to DVD is a refund on all of them", () => {
@@ -114,6 +199,7 @@ describe("the ticket types", () => {
             standard: [80, 40, 20, 15, "refund"],
             premium: [165, 85, 40, 35, "refund"],
             vip: [265, 130, 65, 50, "refund"],
+            gamma: [],
         });
     });
 
@@ -129,10 +215,11 @@ describe("the ticket types", () => {
         assert.deepEqual([STANDARD, PREMIUM, VIP].map((type) => type.jackpotContribution), [9, 18, 27]);
     });
 
-    test("return to player, the jackpots counted in: 168.6% Standard, 172.9% Premium, 174.9% VIP", () => {
+    test("return to player, the jackpots counted in: 168.6% Standard, 172.9% Premium, 174.9% VIP; Gamma 69.9% with the pools at their seeds", () => {
         assert.equal(scratchOdds("standard").rtp.toFixed(3), "1.686");
         assert.equal(scratchOdds("premium").rtp.toFixed(3), "1.729");
         assert.equal(scratchOdds("vip").rtp.toFixed(3), "1.749");
+        assert.equal(scratchOdds("gamma").rtp.toFixed(3), "0.699");
     });
 
     test("anything without a ticket type is Standard", () => {
@@ -178,8 +265,8 @@ describe("VIP hours, by the clocks in Helsinki", () => {
         });
     }
 
-    test("Standard and Premium are always on sale", () => {
-        for (const key of ["standard", "premium"]) {
+    test("Standard, Premium and Gamma are always on sale", () => {
+        for (const key of ["standard", "premium", "gamma"]) {
             assert.deepEqual(ticketHours(key, new Date("2026-07-01T03:00:00Z")), { open: true, opensAt: null, closesAt: null });
         }
     });
@@ -490,7 +577,7 @@ describe("the scratch routes", { skip: !uri ? "set MONGO_TEST_URI to run these" 
 
     // ---- Ticket types ----
 
-    test("the jackpot route has every type's pool, each from its own seed", async () => {
+    test("the jackpot route has every star ticket's pool, each from its own seed (Gamma has none)", async () => {
         const user = await member(0);
         const { body } = await call(user, "GET", "/jackpot");
         assert.deepEqual(Object.keys(body.amounts), ["standard", "premium", "vip"]);
@@ -992,6 +1079,104 @@ describe("the scratch routes", { skip: !uri ? "set MONGO_TEST_URI to run these" 
         const { status, body } = await call(user, "GET", "/limits");
         assert.equal(status, 200);
         assert.equal(typeof body.on, "boolean");
+    });
+
+    // ---- Gamma ----
+
+    const pools = async () => ({ standard: await pool("standard"), premium: await pool("premium"), vip: await pool("vip") });
+
+    test("a Gamma ticket costs half the biggest pool, rounded up, PP first, and spreads half of that back between the pools", async () => {
+        const { splitFeed } = require("../utils/scratch");
+        const user = await member(1000, 1000);
+        await setPools({ standard: 1000, premium: 2000, vip: 3001 });
+        const { status, body } = await buy(user, "gamma");
+        assert.equal(status, 201);
+        assert.equal(body.ticketType, "gamma");
+        assert.equal(body.price, 1501);
+        assert.deepEqual(body.spent, { pp: 1000, ppp: 501 });
+        const fed = splitFeed(751);
+        assert.deepEqual(await pools(), { standard: 1000 + fed.standard, premium: 2000 + fed.premium, vip: 3001 + fed.vip });
+        assert.equal(await Jackpot.countDocuments({ _id: "gamma" }), 0, "no pool of its own");
+        const layout = (await ScratchCard.findById(body._id).lean()).layout;
+        assert.deepEqual([layout.filter((t) => t === GOLDEN).length, layout.filter((t) => t === RADIOACTIVE).length, layout.includes(STAR)], [1, 1, false]);
+        // Where the special tiles are never leaves the server.
+        assert.ok(body.tiles.every((tile) => tile === null));
+        assert.ok(!("layout" in body) && !("salt" in body));
+    });
+
+    test("a Gamma price higher than the page showed is refused, nothing taken", async () => {
+        const user = await member(5000);
+        await setPools({ standard: 1000, premium: 2000, vip: 3001 });
+        const higher = await call(user, "POST", "/cards", { type: "gamma", maxPrice: 1500 });
+        assert.equal(higher.status, 409);
+        assert.match(higher.body.error, /now 1,501 points/);
+        assert.equal((await walletOf(user)).pp, 5000);
+        assert.equal(await ScratchCard.countDocuments({ user: user._id }), 0);
+        const same = await call(user, "POST", "/cards", { type: "gamma", maxPrice: 1501 });
+        assert.equal(same.status, 201);
+        assert.equal(same.body.price, 1501);
+    });
+
+    test("not enough for a Gamma ticket: 400 with what they have", async () => {
+        const user = await member(100, 50);
+        await setPools({ standard: 100, premium: 400, vip: 200 });
+        const { status, body } = await buy(user, "gamma");
+        assert.equal(status, 400);
+        assert.match(body.error, /you have 150/);
+        assert.equal(await ScratchCard.countDocuments({ user: user._id }), 0);
+    });
+
+    test("the radioactive tile ends a Gamma card: no scratches left, nothing won, and the next ticket can be bought", async () => {
+        const user = await member(200);
+        await setPools({ standard: 100, premium: 100, vip: 100 });
+        const card = (await buy(user, "gamma")).body;
+        assert.equal(card.price, 50);
+        await rig(card, layoutWith({ golden: 9, radioactive: 4 }));
+        assert.equal((await scratch(user, card, 0)).body.card.scratchesLeft, SCRATCH.scratches - 1);
+        const { status, body } = await scratch(user, card, 4);
+        assert.equal(status, 200);
+        assert.equal(body.tile.content, RADIOACTIVE);
+        assert.deepEqual([body.card.status, body.card.radioactive, body.card.scratchesLeft, body.card.goldenFound], ["complete", true, 0, false]);
+        assert.deepEqual(await walletOf(user), { pp: 150, ppp: 0, lastPayoutDay: null });
+        assert.equal((await scratch(user, card, 9)).status, 409, "no more scratches");
+        assert.equal((await buy(user, "gamma")).status, 201);
+    });
+
+    test("a Gamma Golden Ticket wins the whole biggest pool, once, which goes back to its seed", async () => {
+        const { payJackpot } = require("../utils/scratch");
+        const user = await member(2500);
+        const fan = await member(0);
+        await setPools({ standard: 1000, premium: 5000, vip: 3000 });
+        const card = (await buy(user, "gamma")).body;
+        assert.equal(card.price, 2500);
+        await rig(card, layoutWith({ golden: 9, radioactive: 4 }));
+        const before = await pools();
+
+        const { body } = await scratch(user, card, 9);
+        assert.deepEqual([body.card.status, body.card.goldenFound, body.card.radioactive], ["complete", true, false]);
+        assert.equal(body.card.jackpotAmount, before.premium, "Premium's was the biggest");
+        assert.deepEqual(await walletOf(user), { pp: 0, ppp: before.premium, lastPayoutDay: null });
+        assert.deepEqual(await pools(), { standard: before.standard, premium: PREMIUM.jackpotSeed, vip: before.vip });
+
+        // Paying again (after a failure, say) never takes a second pool, even now VIP's is the biggest.
+        await ScratchCard.updateOne({ _id: card._id }, { $set: { jackpotPaid: false } });
+        await payJackpot(card._id);
+        assert.deepEqual(await pools(), { standard: before.standard, premium: PREMIUM.jackpotSeed, vip: before.vip });
+        assert.equal((await ScratchCard.findById(card._id).lean()).jackpotAmount, before.premium);
+
+        const recent = (await call(user, "GET", "/jackpot")).body.recent.filter((win) => win.username === user.username);
+        assert.deepEqual(recent.map((win) => [win.amount, win.ticketType]), [[before.premium, "gamma"]]);
+        const notice = await Notification.findOne({ recipient: fan._id, type: "scratchJackpot", actors: user._id }).lean();
+        assert.deepEqual([notice.amount, notice.ticketType], [before.premium, "gamma"]);
+    });
+
+    test("Gamma cards are never doubled or rushed, and the weekend's count leaves them out", async () => {
+        const { buyCard, weekendLimits } = require("../utils/scratch");
+        const user = await member(100);
+        await setPools({ standard: 100, premium: 100, vip: 100 });
+        const card = await flat(buyCard(user._id, "gamma", SATURDAY));
+        assert.deepEqual(await boostsOf(card), { doublePrizes: false, rush: false });
+        assert.deepEqual(await weekendLimits(user._id, SATURDAY), { on: true, perDay: 15, left: { standard: 15, premium: 15, vip: 15 } });
     });
 
     test("deleting an account takes their name off every pool's Recent jackpots", async () => {

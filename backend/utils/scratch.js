@@ -8,15 +8,23 @@ const WalletTx = require("../models/walletTxModel");
 const { WalletError, changeWallet, credit, leaderboardStages, spend } = require("./wallet");
 const { noteGoldenRush, noteScratchJackpot, noteScratchWin } = require("./notify");
 const { announceJackpot } = require("../games/farkle/live");
-const { ScratchError, TILE_COUNT, newLayout, scratchTile, sealLayout, tierByKey } = require("../games/scratch/engine");
+const { RADIOACTIVE, ScratchError, TILE_COUNT, newLayout, scratchTile, sealLayout, tierByKey } = require("../games/scratch/engine");
 const { SCRATCH } = require("../../shared/scratch/config.js");
 const { HAPPY_HOURS, goldenTicketOneIn, helsinkiDay, windowAt } = require("../games/happyHours");
 const { JACKPOT_FEED } = require("../config/jackpotFeed");
 const { DOUBLE_PRIZES, doublePrizeWeekend } = require("../../shared/events.js");
 const {
     DEFAULT_TICKET_TYPE,
+    POOL_TYPES,
+    STAR_TICKET_TYPES,
     TICKET_TYPES,
+    biggestPool,
     describeHours,
+    hasPool,
+    hasStars,
+    poolFeedOf,
+    priceOf,
+    pricedByJackpot,
     isTicketType,
     ticketHours,
     ticketType,
@@ -27,11 +35,13 @@ const {
 // out, and the jackpots. The game itself is in games/scratch/engine.js and
 // its numbers in shared/scratch/config.js.
 
-// Each ticket type's jackpot pool is a document of its own, with the type's
-// key as its id, except Standard's: it keeps "main", the one pool there was
-// before there were ticket types, so its amount and winners carry on.
+// Each star ticket type's jackpot pool is a document of its own, with the
+// type's key as its id, except Standard's: it keeps "main", the one pool
+// there was before there were ticket types, so its amount and winners carry
+// on. Gamma has no pool: its tickets feed the others, and its Golden Ticket
+// wins the biggest of them.
 const jackpotId = (type) => (type === DEFAULT_TICKET_TYPE ? "main" : type);
-const JACKPOT_IDS = TICKET_TYPES.map(jackpotId);
+const JACKPOT_IDS = POOL_TYPES.map(jackpotId);
 
 // How many wins "Recent jackpots" keeps, per pool and in all.
 const RECENT_JACKPOTS = 10;
@@ -51,7 +61,7 @@ const UNREVEALED_KEPT_MS = 24 * 60 * 60 * 1000;
 // already there are left alone.
 async function seedJackpots() {
     await Promise.all(
-        TICKET_TYPES.map((type) =>
+        POOL_TYPES.map((type) =>
             Jackpot.collection.updateOne(
                 { _id: jackpotId(type) },
                 { $setOnInsert: { amount: ticketType(type).jackpotSeed, recent: [] } },
@@ -63,7 +73,8 @@ async function seedJackpots() {
 
 // The pools as the page shows them: { amounts: { standard, premium, vip },
 // recent: [{ username, amount, at, ticketType }] }, the recent wins of every
-// type together, newest first. Makes any pool that isn't there yet.
+// type together, newest first (a Gamma win is in the list of the pool it
+// won). Makes any pool that isn't there yet.
 async function jackpotView() {
     let pools = await Jackpot.find({ _id: { $in: JACKPOT_IDS } }).lean();
     if (pools.length < JACKPOT_IDS.length) {
@@ -74,7 +85,7 @@ async function jackpotView() {
     const byId = new Map(pools.map((pool) => [pool._id, pool]));
     const amounts = {};
     const recent = [];
-    for (const type of TICKET_TYPES) {
+    for (const type of POOL_TYPES) {
         const pool = byId.get(jackpotId(type));
         amounts[type] = pool.amount;
         for (const win of pool.recent) {
@@ -104,9 +115,13 @@ async function addToPool(type, amount) {
     announceJackpot(type, pool.amount);
 }
 
-// A `type` ticket was sold: its share goes into that type's pool.
-async function addToJackpot(type) {
-    await addToPool(type, ticketType(type).jackpotContribution);
+// A `type` ticket was sold for `price`: its share goes into that type's
+// pool, or for a Gamma ticket, half of what it cost (rounded up) is spread
+// between the pools (feedJackpots). The rest of a Gamma ticket's price is
+// gone for good.
+async function addToJackpot(type, price) {
+    if (hasPool(type)) await addToPool(type, ticketType(type).jackpotContribution);
+    else if (poolFeedOf(type, price) > 0) await feedJackpots(poolFeedOf(type, price));
 }
 
 // `amount` whole points shared between the pools by `split` (config/
@@ -138,20 +153,35 @@ async function feedJackpots(amount) {
     return shares;
 }
 
-// `card` found the Golden Ticket: it wins the whole pool of its ticket type.
-// One atomic step empties that pool back to its seed and adds the win to
-// "Recent jackpots", both from the pool as it was at that instant, so two
-// winners at the same moment can't both take the same pool: the second gets
-// what has built up since. A card can only claim once ("recent.card" can't
-// already be it), so paying again after a failure gets the same amount, not
-// a second pool. Returns the amount won.
+// `card` found the Golden Ticket: it wins the whole pool of its ticket type,
+// or on a Gamma card, the whole of the biggest pool at that moment
+// (claimPool). Returns the amount won. A card only ever claims one pool:
+// paying a Gamma card again after a failure finds the pool it already won.
 async function claimJackpot(card) {
     const type = ticketTypeOf(card);
-    const { jackpotSeed } = ticketType(type);
+    if (hasPool(type)) return claimPool(card, type);
+
+    const won = await Jackpot.findOne({ _id: { $in: JACKPOT_IDS }, "recent.card": card._id }).lean();
+    const claimed = won?.recent.find((win) => String(win.card) === String(card._id));
+    if (claimed) return claimed.amount;
+
+    const { amounts } = await jackpotView();
+    return claimPool(card, biggestPool(amounts).type);
+}
+
+// `card` wins all of `poolType`'s pool. One atomic step empties it back to
+// its seed and adds the win to "Recent jackpots", both from the pool as it
+// was at that instant, so two winners at the same moment can't both take
+// the same pool: the second gets what has built up since. A card can only
+// claim once ("recent.card" can't already be it), so paying again after a
+// failure gets the same amount, not a second pool. The win is marked with
+// the card's own ticket type (Gamma, on a Gamma card). Returns the amount.
+async function claimPool(card, poolType) {
+    const { jackpotSeed } = ticketType(poolType);
     const winner = await User.findById(card.user).select("username").lean();
 
     const before = await Jackpot.collection.findOneAndUpdate(
-        { _id: jackpotId(type), "recent.card": { $ne: card._id } },
+        { _id: jackpotId(poolType), "recent.card": { $ne: card._id } },
         [{
             $set: {
                 recent: {
@@ -163,7 +193,7 @@ async function claimJackpot(card) {
                                     username: winner?.username ?? "A former member",
                                     amount: "$amount",
                                     card: card._id,
-                                    ticketType: type,
+                                    ticketType: ticketTypeOf(card),
                                     at: "$$NOW",
                                 }],
                                 "$recent",
@@ -179,13 +209,13 @@ async function claimJackpot(card) {
     );
 
     if (before) {
-        announceJackpot(type, jackpotSeed, { won: true });
+        announceJackpot(poolType, jackpotSeed, { won: true });
         return before.amount;
     }
 
     // Already claimed for this card (paying again after a failure), or there
     // was no pool yet.
-    const pool = await Jackpot.findById(jackpotId(type)).lean();
+    const pool = await Jackpot.findById(jackpotId(poolType)).lean();
     const claimed = pool?.recent.find((win) => String(win.card) === String(card._id));
     if (claimed) return claimed.amount;
 
@@ -242,7 +272,7 @@ async function goldenRushNotice(now = new Date()) {
     if (!window) return null;
 
     const { amounts } = await jackpotView();
-    const onSale = TICKET_TYPES.filter((type) => ticketHours(type, now).open);
+    const onSale = POOL_TYPES.filter((type) => ticketHours(type, now).open);
     const pools = Object.fromEntries(onSale.map((type) => [type, amounts[type]]));
     const big = onSale.some((type) => amounts[type] >= HAPPY_HOURS.goldenRush.notifyAt[type]);
 
@@ -282,7 +312,10 @@ function boostedToday(userId, type, now, boost) {
 }
 
 // What a `type` card `userId` buys at `now` gets: { doublePrizes, rush }.
+// Nothing on a Gamma card: it has no prizes to double, and its Golden
+// Ticket is always there.
 async function boostsFor(userId, type, now) {
+    if (!hasStars(type)) return { doublePrizes: false, rush: false };
     const { rush } = goldenOdds(now);
     if (doublePrizeWeekend(now).on) {
         const doubled = await boostedToday(userId, type, now, { doublePrizes: true });
@@ -293,14 +326,15 @@ async function boostsFor(userId, type, now) {
     return { doublePrizes: false, rush: rushed < HAPPY_HOURS.goldenRush.cardsPerDay };
 }
 
-// In a Double Prize Weekend, how many doubled cards of each ticket they have
-// left today, for the page: { on, perDay, left: { standard, premium, vip } },
-// or { on: false } outside one (the Golden Rush's count is never told).
+// In a Double Prize Weekend, how many doubled cards of each star ticket
+// they have left today, for the page: { on, perDay, left: { standard,
+// premium, vip } }, or { on: false } outside one (the Golden Rush's count is
+// never told). Gamma is never doubled.
 async function weekendLimits(userId, now = new Date()) {
     if (!doublePrizeWeekend(now).on) return { on: false };
     const perDay = DOUBLE_PRIZES.cardsPerDay;
-    const doubled = await Promise.all(TICKET_TYPES.map((type) => boostedToday(userId, type, now, { doublePrizes: true })));
-    return { on: true, perDay, left: Object.fromEntries(TICKET_TYPES.map((type, i) => [type, Math.max(0, perDay - doubled[i])])) };
+    const doubled = await Promise.all(STAR_TICKET_TYPES.map((type) => boostedToday(userId, type, now, { doublePrizes: true })));
+    return { on: true, perDay, left: Object.fromEntries(STAR_TICKET_TYPES.map((type, i) => [type, Math.max(0, perDay - doubled[i])])) };
 }
 
 // ---- Opening hours ----
@@ -323,10 +357,12 @@ function hoursView(now = new Date()) {
 
 // A card as the page gets it. Only the tiles already scratched are in
 // `tiles` (the rest are null): what's under the others never leaves the
-// server until the card is done and they ask to reveal it.
+// server until the card is done and they ask to reveal it. `radioactive`:
+// it hit a radioactive tile (Gamma), and its scratches left are lost.
 function cardView(card) {
     const tiles = Array(TILE_COUNT).fill(null);
     for (const tile of card.scratched) tiles[tile] = card.layout[tile];
+    const radioactive = card.scratched.some((tile) => card.layout[tile] === RADIOACTIVE);
 
     const type = ticketTypeOf(card);
     const tier = card.tier ? tierByKey(card.tier, type) : null;
@@ -340,12 +376,13 @@ function cardView(card) {
         spent: card.spent,
         tiles,
         scratched: card.scratched,
-        scratchesLeft: SCRATCH.scratches - card.scratched.length,
+        scratchesLeft: radioactive ? 0 : SCRATCH.scratches - card.scratched.length,
         starsFound: card.starsFound,
         tier: tier && { key: tier.key, name: tier.name, scratch: tier.scratch, ppp: pays.ppp, refund: Boolean(tier.refund), bonus: pays.bonus },
         doublePrizes: Boolean(card.doublePrizes),
         goldenFound: card.goldenFound,
         jackpotAmount: card.jackpotAmount,
+        radioactive,
         createdAt: card.createdAt,
         completedAt: card.completedAt,
         revealedAt: card.revealedAt,
@@ -383,6 +420,11 @@ async function currentCard(userId) {
 
 // A new ticket of type `type` (a key in config.js ticketTypes), if it's on
 // sale at `now`: a VIP ticket only in its hours, by the clocks in Helsinki.
+// Its tiles are dealt by its type's rules (a Gamma card: no stars, a Golden
+// Ticket and a radioactive tile). A Gamma ticket's price is half the
+// biggest pool right then (shared/scratch/tickets.js priceOf); `maxPrice`,
+// what the page showed them, if given, refuses it with a 409 if that has
+// gone up since, so nobody pays more than they saw.
 // Whether it's doubled, and dealt the Golden Rush's odds, goes by the boosts
 // of that moment and how many boosted cards of its type they've had today
 // (boostsFor); past those it's an ordinary card. The card is made first, as
@@ -392,7 +434,7 @@ async function currentCard(userId) {
 // the price fails (not enough points), the card is deleted again. Each
 // ticket sold adds its share of the price to its type's jackpot. Returns
 // the card, with its seal (`hash`).
-async function buyCard(userId, type = DEFAULT_TICKET_TYPE, now = new Date()) {
+async function buyCard(userId, type = DEFAULT_TICKET_TYPE, now = new Date(), { maxPrice = null } = {}) {
     if (!isTicketType(type)) {
         throw new ScratchError(`Pick a ticket: ${TICKET_TYPES.join(", ")}.`);
     }
@@ -400,11 +442,18 @@ async function buyCard(userId, type = DEFAULT_TICKET_TYPE, now = new Date()) {
     if (!ticketHours(type, now).open) {
         throw new ScratchError(`${kind.name} tickets are on sale ${describeHours(kind.hours)}.`, 403);
     }
+    const price = pricedByJackpot(type) ? priceOf(type, (await jackpotView()).amounts) : kind.price;
+    if (Number.isFinite(maxPrice) && price > maxPrice) {
+        throw new ScratchError(`The jackpot grew: a ${kind.name} ticket is now ${price.toLocaleString("en-US")} points.`, 409);
+    }
     // Only one card can be going at once (activeFor), so counting first
     // can't let two boosted cards through past the count.
     const { doublePrizes, rush } = await boostsFor(userId, type, now);
-    const odds = { oneIn: rush ? goldenOdds(now).oneIn : await ordinaryGoldenOneIn(userId, now), rush };
-    const layout = newLayout(undefined, { goldenOneIn: odds.oneIn });
+    // A rush deals its own odds. Otherwise a star card gets the ordinary
+    // odds (worse after many cards in a day), and a Gamma card its type's
+    // own: always a Golden Ticket (engine.js).
+    const goldenOneIn = rush ? goldenOdds(now).oneIn : hasStars(type) ? await ordinaryGoldenOneIn(userId, now) : undefined;
+    const layout = newLayout(undefined, { type, goldenOneIn });
     const { salt, hash } = sealLayout(layout);
 
     let card;
@@ -415,11 +464,11 @@ async function buyCard(userId, type = DEFAULT_TICKET_TYPE, now = new Date()) {
             layout,
             salt,
             hash,
-            price: kind.price,
+            price,
             activeFor: userId,
             doublePrizes,
             boughtDay: helsinkiDay(now),
-            goldenRush: odds.rush,
+            goldenRush: rush,
         });
     } catch (error) {
         if (error.code === 11000) {
@@ -430,7 +479,7 @@ async function buyCard(userId, type = DEFAULT_TICKET_TYPE, now = new Date()) {
 
     let paid;
     try {
-        paid = await spend(userId, kind.price, { reason: "scratchTicket", card: card._id });
+        paid = await spend(userId, price, { reason: "scratchTicket", card: card._id });
     } catch (error) {
         await ScratchCard.deleteOne({ _id: card._id });
         throw error;
@@ -444,7 +493,7 @@ async function buyCard(userId, type = DEFAULT_TICKET_TYPE, now = new Date()) {
     if (!active) throw new Error(`Scratch card ${card._id} changed before it went live`);
 
     try {
-        await addToJackpot(type);
+        await addToJackpot(type, price);
     } catch (error) {
         // The ticket is theirs either way; the pool just misses one share.
         console.error("Couldn't add to the jackpot:", error.message);
