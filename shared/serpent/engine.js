@@ -67,7 +67,7 @@ export const C = {
   turn: 2.4, // chaser turn rate (rad/s): lower, wider curves
   wake: 0.4, // a chaser's flash before it starts moving (s)
   safeSegs: 4, // tail orbs nearest the head that can't be bitten
-  blueChance: 0.1, // each yellow orb eaten: the chance a blue orb appears
+  blueChance: 0.5, // each yellow orb eaten: the chance a blue orb appears
   maxBlue: 3, // most blue orbs on screen at once
   shield: 3, // a blue orb's shield: red orbs touching the serpent are destroyed (s)
   boost: 1.3, // holding the direction the head is going: this times the speed

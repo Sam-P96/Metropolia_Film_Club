@@ -308,7 +308,7 @@ describe("the engine", () => {
         assert.deepEqual([s.over, s.endedBy], [true, "red"]);
     });
 
-    test("a blue orb comes with about 1 in 10 yellow orbs eaten", () => {
+    test("a blue orb comes with about 1 in 2 yellow orbs eaten", () => {
         let eaten = 0;
         let blues = 0;
         for (let seed = 1; seed <= 40; seed++) {
@@ -317,8 +317,8 @@ describe("the engine", () => {
             blues += s.cues.filter((cue) => cue.type === "blueSpawn").length;
         }
         assert.ok(eaten > 100, `eaten ${eaten}`);
-        // Never more than 1 in 10, and not far under.
-        assert.ok(blues <= eaten * 0.1 + 10 && blues >= eaten * 0.04, `${blues} blue for ${eaten} eaten`);
+        // Never more than 1 in 2 (fewer when 3 are already out), and not far under.
+        assert.ok(blues <= eaten * 0.5 + 10 && blues >= eaten * 0.25, `${blues} blue for ${eaten} eaten`);
     });
 
     test("chaser waves stop at 2; after that each yellow orb brings more and more sleeping red orbs", () => {

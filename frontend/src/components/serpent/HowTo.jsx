@@ -48,7 +48,7 @@ export function HowToList({ className = '' }) {
         the run; one that hits your tail dies and takes a tail orb with it. Chasers pull sleeping red orbs near them their way; any moving red orb (a chaser, or one being pulled) that crashes into another red orb destroys both.
       </li>
       <li>
-        <Dot color="#4cc9ff" /> <b>Blue orb:</b> each yellow orb has a 10% chance of bringing one. Eat it and your arrow head turns blue: for 3 seconds
+        <Dot color="#4cc9ff" /> <b>Blue orb:</b> each yellow orb has a 50% chance of bringing one. Eat it and your arrow head turns blue: for 3 seconds
         red orbs can&apos;t hurt you. Any red orb (sleeping or chasing) that touches your head or tail is destroyed: no shortening, no death. Biting your own tail still counts.
       </li>
       <li>Space or P pauses. Switching away from the tab pauses too.</li>
