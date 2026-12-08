@@ -8,6 +8,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Box Office Scratch's Gamma ticket costs 33% of the biggest jackpot
+  instead of half (a 180,000 pool makes it 59,400), and each member can buy
+  at most 1 a day and 3 a week (Monday to Sunday, by Helsinki dates). Past
+  either, its button turns off and says why, and the server refuses it with
+  a 403. Half of what it costs still goes back into the jackpots
+  (`shared/scratch/config.js` `gamma`).
 - Lord Gang Orca's favours run out: 2 weeks after favour mode starts, three
   jobs done or not, he lets it go and begging pays again (from nothing
   built up, with a new secret threshold, as when three are done). The

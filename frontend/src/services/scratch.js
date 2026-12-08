@@ -23,6 +23,8 @@ export function getTicketHours() {
 
 // In a Double Prize Weekend, how many cards of each ticket they can still
 // buy today: { on, perDay, left: { standard, premium, vip } }, or { on: false }.
+// Always with `capped`: how many Gamma tickets they can still buy, { gamma:
+// { perDay, perWeek, today, thisWeek, left } } (1 a day, 3 a week).
 export function getWeekendLimits() {
   return api('/scratch/limits')
 }

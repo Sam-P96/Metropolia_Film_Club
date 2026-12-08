@@ -30,6 +30,7 @@ import {
   describeHours,
   hasPool,
   priceOf,
+  priceShareText,
   pricedByJackpot,
   ticketType,
   ticketTypeOf,
@@ -205,9 +206,11 @@ function JackpotPanel({ jackpot, viewType, onLook }) {
 // when the hours start. In a Double Prize Weekend, `left` is how many
 // doubled cards of this ticket they have left today (any more pay normal
 // prizes). Pointing at it or focusing it shows its jackpot (`onLook`).
-// Gamma's price is half the biggest jackpot (`amounts`, live), so it moves:
-// off until the pools load, and the price shown is the most it'll charge.
-function BuyButton({ type, wallet, buying, sale, amounts, left = null, onBuy, onLook }) {
+// Gamma's price is 33% of the biggest jackpot (`amounts`, live), so it
+// moves: off until the pools load, and the price shown is the most it'll
+// charge. `cap`, for a ticket with buying limits (Gamma: 1 a day, 3 a
+// week), how many they've had and can still buy; off once none are left.
+function BuyButton({ type, wallet, buying, sale, amounts, left = null, cap = null, onBuy, onLook }) {
   const kind = ticketType(type)
   const theme = ticketTheme(type)
   const price = priceOf(type, amounts)
@@ -217,14 +220,18 @@ function BuyButton({ type, wallet, buying, sale, amounts, left = null, onBuy, on
   const short = total !== null && price !== null && total < price
   // A ticket sold at certain hours stays off until the server says it's on.
   const closed = Boolean(kind.hours) && !sale?.open
-  const disabled = Boolean(buying) || short || !wallet || closed || price === null
+  const usedUp = cap?.left === 0
+  const weekLeft = cap ? cap.perWeek - cap.thisWeek : null
+  const disabled = Boolean(buying) || short || !wallet || closed || usedUp || price === null
 
   let detail = null
   if (kind.hours && sale && !sale.open) detail = `Opens at ${kind.hours.opens}`
-  else if (moving && short) detail = 'Half the biggest jackpot'
+  else if (usedUp) detail = weekLeft > 0 ? `Today's used · ${weekLeft} left this week` : `This week's ${cap.perWeek} used · more on Monday`
+  else if (moving && short) detail = `${priceShareText(type)} of the biggest jackpot`
   else if (!buying && wallet && !short && !closed && price !== null) {
     const paying = [fromPp && `${fromPp} PP`, price - fromPp && `${price - fromPp} P-PP`].filter(Boolean).join(' + ')
     detail = left === null ? paying : left > 0 ? `${paying} · ${left} doubled left today` : `${paying} · normal prizes`
+    if (cap) detail = `${detail} · ${weekLeft} left this week`
   }
 
   // An iPhone only lets a page ask for the phone's tilt from inside a tap,
@@ -290,7 +297,8 @@ function BuyButton({ type, wallet, buying, sale, amounts, left = null, onBuy, on
 // Buying a ticket: a button for each star ticket, cheapest first, then
 // Gamma on its own, with what makes it different. `hours` is whether each
 // is on sale (useTicketHours); `limits`, in a Double Prize Weekend, how many
-// doubled cards of each they have left today (useWeekendLimits);
+// doubled cards of each they have left today (useWeekendLimits), and
+// always how many Gamma tickets they can still buy (`capped`);
 // `amounts`, the pools, for Gamma's price.
 function BuyPanel({ wallet, buying, hours, limits, amounts, onBuy, onLook, again }) {
   const biggest = biggestPool(amounts)
@@ -303,6 +311,7 @@ function BuyPanel({ wallet, buying, hours, limits, amounts, onBuy, onLook, again
       sale={hours?.[type] ?? null}
       amounts={amounts}
       left={limits?.on ? limits.left[type] : null}
+      cap={limits?.capped?.[type] ?? null}
       onBuy={onBuy}
       onLook={onLook}
     />

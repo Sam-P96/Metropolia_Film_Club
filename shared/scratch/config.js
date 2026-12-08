@@ -100,18 +100,22 @@ export const SCRATCH = {
     // scratches left lost.
     //   price: null  it has no fixed price: it costs `priceShare` of the
     //                biggest pool at the moment it's bought, rounded up to
-    //                a whole point (a 180,000 pool: 90,000)
+    //                a whole point (a 180,000 pool: 59,400)
     //   card         what's dealt: `stars`, one card in `goldenOneIn` with a
     //                Golden Ticket (1: every card), and `radioactive` tiles
     //   poolFeed     this share of what it cost, rounded up, goes back into
     //                the three pools, split by jackpotSplit. The rest is
     //                gone for good
+    //   limits       how many one member can buy: `perDay` a day and
+    //                `perWeek` a week (Monday to Sunday), by the Helsinki
+    //                date it was bought on
     gamma: {
       name: 'Gamma',
       price: null,
-      priceShare: 0.5,
+      priceShare: 0.33,
       card: { stars: 0, goldenOneIn: 1, radioactive: 1 },
       poolFeed: 0.5,
+      limits: { perDay: 1, perWeek: 3 },
       hours: null,
     },
   },

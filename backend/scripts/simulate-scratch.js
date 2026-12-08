@@ -4,7 +4,7 @@
 // how often each tier came up, how often the Golden Ticket was found, and
 // the return to player, next to the exact odds (shared/scratch/odds.js).
 // Each star ticket has its own jackpot pool, as in the game. A Gamma
-// ticket costs half the biggest pool and its Golden Ticket wins that pool:
+// ticket costs 33% of the biggest pool and its Golden Ticket wins that pool:
 // measured here with the pools at their seeds, as odds.js works it out.
 // Nothing touches the database.
 //
@@ -16,7 +16,7 @@
 const crypto = require("crypto");
 const { SCRATCH } = require("../../shared/scratch/config.js");
 const { scratchOdds } = require("../../shared/scratch/odds.js");
-const { POOL_TYPES, TICKET_TYPES, biggestPool, cardRules, hasPool, isTicketType, poolFeedOf, ticketType } = require("../../shared/scratch/tickets.js");
+const { POOL_TYPES, TICKET_TYPES, biggestPool, cardRules, hasPool, isTicketType, poolFeedOf, priceShareText, ticketType } = require("../../shared/scratch/tickets.js");
 const { GOLDEN, TILE_COUNT, newLayout, scratchTile, tierByKey } = require("../games/scratch/engine");
 
 const args = process.argv.slice(2);
@@ -110,7 +110,7 @@ function simulate(key) {
     const rtp = (paidOut + jackpotPaid) / spent;
     const margin = 2 * Math.sqrt((sumSquares / CARDS - rtp ** 2) / CARDS);
 
-    console.log(`\n=== ${type.name}: ${price} points a ticket${hasPool(key) ? "" : ", half the biggest pool at its seed"} ===`);
+    console.log(`\n=== ${type.name}: ${price} points a ticket${hasPool(key) ? "" : `, ${priceShareText(key)} of the biggest pool at its seed`} ===`);
     console.log(`${CARDS.toLocaleString("en-US")} cards in ${((Date.now() - started) / 1000).toFixed(1)} s\n`);
     console.log("Tier                 Cards       Actual   Expected   Pays");
     for (const tier of expected.tiers) {

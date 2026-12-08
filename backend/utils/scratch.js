@@ -19,6 +19,7 @@ const {
     STAR_TICKET_TYPES,
     TICKET_TYPES,
     biggestPool,
+    buyLimits,
     describeHours,
     hasPool,
     hasStars,
@@ -329,12 +330,61 @@ async function boostsFor(userId, type, now) {
 // In a Double Prize Weekend, how many doubled cards of each star ticket
 // they have left today, for the page: { on, perDay, left: { standard,
 // premium, vip } }, or { on: false } outside one (the Golden Rush's count is
-// never told). Gamma is never doubled.
+// never told). Gamma is never doubled. Either way, `capped` has how many of
+// each ticket with a buying limit they can still buy (buyLimitOf): {
+// gamma: { perDay, perWeek, today, thisWeek, left } }.
 async function weekendLimits(userId, now = new Date()) {
-    if (!doublePrizeWeekend(now).on) return { on: false };
+    const capped = await cappedView(userId, now);
+    if (!doublePrizeWeekend(now).on) return { on: false, capped };
     const perDay = DOUBLE_PRIZES.cardsPerDay;
     const doubled = await Promise.all(STAR_TICKET_TYPES.map((type) => boostedToday(userId, type, now, { doublePrizes: true })));
-    return { on: true, perDay, left: Object.fromEntries(STAR_TICKET_TYPES.map((type, i) => [type, Math.max(0, perDay - doubled[i])])) };
+    return { on: true, perDay, left: Object.fromEntries(STAR_TICKET_TYPES.map((type, i) => [type, Math.max(0, perDay - doubled[i])])), capped };
+}
+
+// ---- Buying limits ----
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// The Helsinki dates of the week, Monday to Sunday, that `day`
+// ("2026-12-08", a helsinkiDay) falls in: 7 of them.
+function weekOf(day) {
+    const date = new Date(`${day}T00:00:00Z`);
+    const monday = date.getTime() - ((date.getUTCDay() + 6) % 7) * DAY_MS;
+    return Array.from({ length: 7 }, (_, i) => new Date(monday + i * DAY_MS).toISOString().slice(0, 10));
+}
+
+// How many more `type` tickets `userId` can buy at `now`, by the type's
+// limits (shared/scratch/config.js, Gamma's: 1 a day, 3 a week): { perDay,
+// perWeek, today, thisWeek, left }, counting the cards bought on today's
+// Helsinki date and in its week (Monday to Sunday). null for a type without
+// limits. A card refunded because it got stuck never counts: it's deleted.
+async function buyLimitOf(userId, type, now) {
+    const limits = buyLimits(type);
+    if (!limits) return null;
+    const day = helsinkiDay(now);
+    const bought = await ScratchCard.find({ user: userId, ticketType: type, boughtDay: { $in: weekOf(day) } }).select("boughtDay").lean();
+    const today = bought.filter((card) => card.boughtDay === day).length;
+    const thisWeek = bought.length;
+    const left = Math.max(0, Math.min(limits.perDay - today, limits.perWeek - thisWeek));
+    return { perDay: limits.perDay, perWeek: limits.perWeek, today, thisWeek, left };
+}
+
+// buyLimitOf for every ticket type that has limits, by type.
+async function cappedView(userId, now) {
+    const capped = TICKET_TYPES.filter((type) => buyLimits(type));
+    const counts = await Promise.all(capped.map((type) => buyLimitOf(userId, type, now)));
+    return Object.fromEntries(capped.map((type, i) => [type, counts[i]]));
+}
+
+// Why a `kind` ticket can't be bought, its limit (`limit`, buyLimitOf's)
+// reached: the week's, or else the day's.
+function limitMessage(kind, limit) {
+    const tickets = (n) => `${n} ${kind.name} ticket${n === 1 ? "" : "s"}`;
+    if (limit.thisWeek >= limit.perWeek) {
+        return `You've had this week's ${tickets(limit.perWeek)}. The week starts again on Monday.`;
+    }
+    const weekLeft = limit.perWeek - limit.thisWeek;
+    return `You've had today's ${tickets(limit.perDay)}. Come back tomorrow (${weekLeft} left this week).`;
 }
 
 // ---- Opening hours ----
@@ -421,10 +471,12 @@ async function currentCard(userId) {
 // A new ticket of type `type` (a key in config.js ticketTypes), if it's on
 // sale at `now`: a VIP ticket only in its hours, by the clocks in Helsinki.
 // Its tiles are dealt by its type's rules (a Gamma card: no stars, a Golden
-// Ticket and a radioactive tile). A Gamma ticket's price is half the
+// Ticket and a radioactive tile). A Gamma ticket's price is 33% of the
 // biggest pool right then (shared/scratch/tickets.js priceOf); `maxPrice`,
 // what the page showed them, if given, refuses it with a 409 if that has
-// gone up since, so nobody pays more than they saw.
+// gone up since, so nobody pays more than they saw. A type with buying
+// limits (Gamma: 1 a day, 3 a week) is refused with a 403 past them
+// (buyLimitOf).
 // Whether it's doubled, and dealt the Golden Rush's odds, goes by the boosts
 // of that moment and how many boosted cards of its type they've had today
 // (boostsFor); past those it's an ordinary card. The card is made first, as
@@ -442,6 +494,10 @@ async function buyCard(userId, type = DEFAULT_TICKET_TYPE, now = new Date(), { m
     if (!ticketHours(type, now).open) {
         throw new ScratchError(`${kind.name} tickets are on sale ${describeHours(kind.hours)}.`, 403);
     }
+    // Only one card can be going at once (activeFor), so counting first
+    // can't let a second one through past the limit.
+    const limit = await buyLimitOf(userId, type, now);
+    if (limit && limit.left === 0) throw new ScratchError(limitMessage(kind, limit), 403);
     const price = pricedByJackpot(type) ? priceOf(type, (await jackpotView()).amounts) : kind.price;
     if (Number.isFinite(maxPrice) && price > maxPrice) {
         throw new ScratchError(`The jackpot grew: a ${kind.name} ticket is now ${price.toLocaleString("en-US")} points.`, 409);
@@ -720,6 +776,7 @@ module.exports = {
     ordinaryGoldenOneIn,
     goldenRushNotice,
     weekendLimits,
+    weekOf,
     cardView,
     currentCard,
     buyCard,
