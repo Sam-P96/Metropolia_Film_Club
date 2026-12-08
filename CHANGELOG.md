@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Wormhole Serpent no longer scores a run by a different version of the
+  game than the one it was played on. The server scores every run by
+  playing it again, so a page loaded before an update (a phone keeps a tab
+  open for days) played by the old rules and was scored by the new ones: a
+  length of 15 could come out as 2. The page and the server now each work
+  out a fingerprint of the game's engine (`shared/serpent/fingerprint.js`).
+  A run from a page whose fingerprint isn't the server's is refused before
+  any bet is taken, with a Reload button. A run the server was updated
+  during gets its bet (or Endurance entry, out of the pot, with the day's
+  play) handed back instead of being scored.
+
 ### Changed
 - Box Office Scratch's Gamma ticket costs 33% of the biggest jackpot
   instead of half (a 180,000 pool makes it 59,400), and each member can buy

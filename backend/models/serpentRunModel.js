@@ -15,6 +15,9 @@ const Schema = mongoose.Schema;
 //              started, or free play (never cashed out)
 //   entered    an Endurance Mode run, scored: on its round's standings
 //              (never cashed out: the round's best takes the pot)
+//   refunded   handed back unscored, its bet returned (an Endurance entry
+//              out of the pot): the server was updated while it was being
+//              played, so it couldn't be played again by the same engine
 const serpentRunSchema = new Schema(
     {
         user: { type: Schema.Types.ObjectId, ref: "User", default: null },
@@ -35,7 +38,10 @@ const serpentRunSchema = new Schema(
             pp: { type: Number, default: 0 },
             ppp: { type: Number, default: 0 },
         },
-        status: { type: String, enum: ["playing", "finished", "cashed", "discarded", "entered"], default: "playing" },
+        status: { type: String, enum: ["playing", "finished", "cashed", "discarded", "entered", "refunded"], default: "playing" },
+        // The engine it was started under (shared/serpent/fingerprint.js),
+        // the page's and the server's both. null: from before there was one.
+        engine: { type: String, default: null },
         startedAt: { type: Date, default: Date.now },
         finishedAt: { type: Date, default: null },
         // From the server's replay: steps played, inputs sent, the longest the

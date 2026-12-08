@@ -10,6 +10,7 @@ const { feedFromSerpent } = require("./jackpotFeed");
 const { noteSerpentCashOut, noteSerpentBest, noteSerpentEnduranceWin } = require("./notify");
 const { ENDURANCE, ENDURANCE_PER_RUN, SERPENT, enduranceRound, payoutFor, roundBefore } = require("../../shared/serpent/rules.js");
 const engine = require("../../shared/serpent/engine.js");
+const { engineFingerprint } = require("../../shared/serpent/fingerprint.js");
 
 // Wormhole Serpent in the database: runs from start (the bet taken, the
 // seed picked here) to finish (the page's inputs played again here:
@@ -24,10 +25,34 @@ const engine = require("../../shared/serpent/engine.js");
 // round's pot, it's never cashed out, and every two weeks the round's
 // longest serpent takes the pot (settleEnduranceRounds).
 
+// `code`, if any, goes back with the message, for the page to act on
+// (OUTDATED: reload).
 class SerpentError extends Error {
-    constructor(message, status = 400) {
+    constructor(message, status = 400, code = null) {
         super(message);
         this.status = status;
+        this.code = code;
+    }
+}
+
+// ---- The engine the page plays ----
+// The server scores a run by playing it again (shared/serpent/engine.js
+// replay), so the page has to be running the same engine as the server. A
+// page loaded before an update would play by the old rules and be scored
+// by the new: a phone's 15 scored as 2. ENGINE is this server's engine
+// fingerprint (shared/serpent/fingerprint.js); the page's build has its own
+// and sends it with every run it starts (checkEngine). Each run keeps the
+// one it started under, and a run the server was updated during is handed
+// back instead of scored (finishRun).
+const ENGINE = engineFingerprint();
+const OUTDATED = "OUTDATED";
+
+// Refuses to start a run for a page whose engine (`pageEngine`, what it
+// sent; nothing, from a page older than the check) isn't the server's:
+// before anything is taken.
+function checkEngine(pageEngine) {
+    if (pageEngine !== ENGINE) {
+        throw new SerpentError("Wormhole Serpent has been updated. Reload the page to play the new version.", 409, OUTDATED);
     }
 }
 
@@ -105,7 +130,8 @@ function runView(run) {
 // Everything the page shows: { pp, ppp, points (the two together),
 // cashOutsLeft, best (their longest length), leaderboard, waiting (a scored
 // run still to be cashed out or thrown away, after a refresh), endurance
-// (Endurance Mode: enduranceStatus) }.
+// (Endurance Mode: enduranceStatus), engine (the server's engine
+// fingerprint: a page with another one is out of date and reloads) }.
 async function statusOf(userId, day = playDay()) {
     const [user, today, best, top, waiting, endurance] = await Promise.all([
         User.findById(userId).select("wallet").lean(),
@@ -124,12 +150,17 @@ async function statusOf(userId, day = playDay()) {
         leaderboard: top,
         waiting: waiting ? runView(waiting) : null,
         endurance,
+        engine: ENGINE,
     };
 }
 
 // ---- Endurance Mode ----
 
 const ENDURANCE_FIRST = { length: -1, reachTicks: 1, finishedAt: 1 };
+
+// The runs whose entries are in round `round`'s pot: all of them but any
+// handed back (refundRun).
+const potRuns = (round) => ({ mode: "endurance", round, status: { $ne: "refunded" } });
 
 // A round's standings, best first, one a member (their best run): the
 // longest, then the one that got there soonest, then the one played
@@ -163,7 +194,7 @@ async function enduranceStatus(userId, day = playDay()) {
     const round = enduranceRound(day);
     const [today, runs, rows, carried, last] = await Promise.all([
         userId ? SerpentDay.findOne({ user: userId, day }).select("endurance").lean() : null,
-        SerpentRun.countDocuments({ mode: "endurance", round }),
+        SerpentRun.countDocuments(potRuns(round)),
         standingsOf(round),
         carriedInto(round),
         SerpentRound.findOne({ status: "paid", winner: { $ne: null } }).sort({ round: -1 }).populate("winner", "username avatarUrl").lean(),
@@ -223,6 +254,7 @@ async function startEnduranceRun(userId) {
         seed: crypto.randomInt(0, 0x7fffffff),
         bet: ENDURANCE.entry,
         paid: { pp: 0 - taken.pp, ppp: 0 - taken.ppp },
+        engine: ENGINE,
     });
     return { ...runView(run), seed: run.seed };
 }
@@ -233,7 +265,7 @@ async function startEnduranceRun(userId) {
 // Resolves to false if it has to wait.
 async function settleRound(round, now = new Date()) {
     if (await SerpentRun.exists({ mode: "endurance", round, status: "playing" })) return false;
-    const [runs, rows, carried] = await Promise.all([SerpentRun.countDocuments({ mode: "endurance", round }), standingsOf(round), carriedInto(round)]);
+    const [runs, rows, carried] = await Promise.all([SerpentRun.countDocuments(potRuns(round)), standingsOf(round), carriedInto(round)]);
     const pot = runs * ENDURANCE_PER_RUN + carried;
     const top = rows[0] ?? null;
     let claimed;
@@ -319,8 +351,24 @@ async function startRun(userId, bet) {
         const taken = await spend(userId, bet, { reason: "serpentBet", serpent: id });
         paid = { pp: 0 - taken.pp, ppp: 0 - taken.ppp };
     }
-    const run = await SerpentRun.create({ _id: id, user: userId, day, seed: crypto.randomInt(0, 0x7fffffff), bet, free, paid });
+    const run = await SerpentRun.create({ _id: id, user: userId, day, seed: crypto.randomInt(0, 0x7fffffff), bet, free, paid, engine: ENGINE });
     return { ...runView(run), seed: run.seed };
+}
+
+// Hands back a run still playing, as if it had never been played: its bet
+// (or Endurance entry, out of the pot, and the day's play) returned in the
+// coins it was paid in, and nothing fed to the jackpots. For a run the
+// server was updated during (finishRun). Resolves to the run, or null if
+// it wasn't still playing.
+async function refundRun(run, now = new Date()) {
+    const refunded = await SerpentRun.findOneAndUpdate({ _id: run._id, status: "playing" }, { $set: { status: "refunded", finishedAt: now } }, { new: true }).lean();
+    if (!refunded) return null;
+    const back = { pp: refunded.paid?.pp ?? 0, ppp: refunded.paid?.ppp ?? 0 };
+    if (back.pp + back.ppp > 0) await changeWallet(refunded.user, () => back, { reason: "serpentRefund", serpent: refunded._id });
+    if (refunded.mode === "endurance") {
+        await SerpentDay.updateOne({ user: refunded.user, day: refunded.day, endurance: { $gt: 0 } }, { $inc: { endurance: -1 } });
+    }
+    return refunded;
 }
 
 // The inputs the page sends (engine.js encodeInput: step × 16 + a turn,
@@ -339,6 +387,9 @@ function checkInputs(inputs, endTick, maxTicks = engine.MAX_TICKS) {
 
 // A run is over on the page: `inputs` (its turns, and arrows held and let
 // go) and `endTick` (the steps it played).
+// A run started under another engine (the server was updated while it was
+// being played) can't be played again here as it was played there: it's
+// handed back (refundRun) and refused with a 409 (code OUTDATED).
 // Played again here: that's the longest length, and what it's worth. A new
 // best (theirs, or the site's) goes out to every member. An Endurance Mode
 // run goes on its round's standings instead (best: null).
@@ -348,6 +399,13 @@ async function finishRun(userId, runId, { inputs, endTick } = {}, now = new Date
     const run = await SerpentRun.findOne({ _id: runId, user: userId, status: "playing" }).lean();
     if (!run) throw new SerpentError("That run is over.", 404);
     const endurance = run.mode === "endurance";
+    // Runs from before there was a fingerprint have none: scored as ever.
+    if (run.engine && run.engine !== ENGINE) {
+        if (!(await refundRun(run, now))) throw new SerpentError("That run is over.", 404);
+        const what = endurance ? "entry" : "bet";
+        const back = run.free ? "" : ` Your ${run.bet.toLocaleString("en-US")} PP ${what} is back.`;
+        throw new SerpentError(`Wormhole Serpent was updated during your run, so it can't be scored.${back} Reload the page to play the new version.`, 409, OUTDATED);
+    }
     checkInputs(inputs, endTick, maxTicksOf(run.mode));
 
     const elapsed = now.getTime() - run.startedAt.getTime();
@@ -483,6 +541,10 @@ module.exports = {
     leaderboard,
     enduranceStatus,
     startEnduranceRun,
+    checkEngine,
+    refundRun,
+    ENGINE,
+    OUTDATED,
     settleEnduranceRounds,
     startRun,
     finishRun,

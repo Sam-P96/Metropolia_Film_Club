@@ -9,7 +9,16 @@ import { CYAN, SERPENT_BACKDROP, WormholeGlow } from '../components/serpent/Serp
 import SerpentStage from '../components/serpent/SerpentStage'
 import * as serpentSound from '../components/serpent/feedback'
 import useGameFrame from '../hooks/useGameFrame'
-import { cashOutSerpentRun, discardSerpentRun, finishSerpentRun, getSerpent, startEnduranceRun, startSerpentRun } from '../services/serpent'
+import {
+  cashOutSerpentRun,
+  discardSerpentRun,
+  finishSerpentRun,
+  getSerpent,
+  outdatedError,
+  outdatedStatus,
+  startEnduranceRun,
+  startSerpentRun,
+} from '../services/serpent'
 import { CHEAT, CHEAT_WORD, RELEASE, newRun } from '../../../shared/serpent/engine.js'
 import { BACK_SHARE, ENDURANCE, SERPENT, clockText, payoutText, speedText } from '../../../shared/serpent/rules.js'
 
@@ -191,6 +200,23 @@ function Ready({ run }) {
   )
 }
 
+// The game was updated since this page loaded: the server plays every run
+// again by its own engine to score it, so this page's runs wouldn't come
+// out the same there. `message`: the server's (a bet handed back, say).
+function Outdated({ message }) {
+  return (
+    <div className={OVERLAY}>
+      <p className="font-['Bebas_Neue'] text-[max(6cqw,22px)] leading-none tracking-wide text-white">Wormhole Serpent was updated</p>
+      <p className="max-w-[80cqw] text-[max(2.6cqw,11px)] text-white/75">{message || 'Reload the page to play the new version.'}</p>
+      <div className="flex w-[50cqw] gap-[2cqw]">
+        <button type="button" className={PRIMARY} onClick={() => window.location.reload()}>
+          Reload
+        </button>
+      </div>
+    </div>
+  )
+}
+
 function Paused() {
   return (
     <div className={`${OVERLAY} cursor-pointer bg-[#06041a]/70`}>
@@ -284,6 +310,10 @@ export default function WormholeSerpentPlay({ endurance = false }) {
   const [result, setResult] = useState(null)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
+  // The server turned a start or a finish away: this page's engine is out
+  // of date (its message, or '' when it's only `status` that says so).
+  const [outdated, setOutdated] = useState(null)
+  const stale = outdated ?? (outdatedStatus(status) ? '' : null)
   // The run just started (for "press any button"); `live` is the one the
   // stage plays.
   const [started, setStarted] = useState(null)
@@ -329,6 +359,12 @@ export default function WormholeSerpentPlay({ endurance = false }) {
     setView('menu')
   }
 
+  // Out of date: nothing more can be played until it reloads.
+  const goneStale = (error) => {
+    toMenu()
+    setOutdated(error.message)
+  }
+
   const start = async (bet) => {
     setBusy(true)
     setMessage('')
@@ -341,7 +377,8 @@ export default function WormholeSerpentPlay({ endurance = false }) {
       setView('ready')
       document.activeElement?.blur?.()
     } catch (error) {
-      setMessage(error.message)
+      if (outdatedError(error)) goneStale(error)
+      else setMessage(error.message)
     } finally {
       setBusy(false)
     }
@@ -475,7 +512,7 @@ export default function WormholeSerpentPlay({ endurance = false }) {
           setResult({ run, best })
           setView('result')
         })
-        .catch((error) => toMenu(error.message))
+        .catch((error) => (outdatedError(error) ? goneStale(error) : toMenu(error.message)))
     }, 900)
   }
 
@@ -550,7 +587,8 @@ export default function WormholeSerpentPlay({ endurance = false }) {
                 style={{ width, height }}
               >
                 {!status && <div className={OVERLAY}>{loadError || 'Loading…'}</div>}
-                {status && view === 'menu' &&
+                {status && view === 'menu' && stale !== null && <Outdated message={stale} />}
+                {status && view === 'menu' && stale === null &&
                   (endurance ? (
                     <EnduranceMenu status={status} message={message} busy={busy} onStart={start} />
                   ) : (
