@@ -80,6 +80,20 @@ export function priceOf(key, amounts, s = SCRATCH) {
   return biggest ? Math.ceil(biggest.amount * type.priceShare) : null
 }
 
+// "33%": the share of the biggest pool a `key` ticket priced by the
+// jackpot costs (Gamma), for the page and its blurb.
+export const priceShareText = (key, s = SCRATCH) => `${Math.round((ticketType(key, s).priceShare ?? 0) * 100)}%`
+
+// How many `key` tickets one member can buy (config.js limits): { perDay,
+// perWeek }, or null for a type anyone can buy as many of as they like.
+export const buyLimits = (key, s = SCRATCH) => ticketType(key, s).limits ?? null
+
+// "1 a day and 3 a week", for the page; null for a type without limits.
+export function describeLimits(key, s = SCRATCH) {
+  const limits = buyLimits(key, s)
+  return limits && `${limits.perDay} a day and ${limits.perWeek} a week`
+}
+
 // What a `key` ticket that cost `price` spreads back between the pools: its
 // poolFeed share, rounded up (Gamma's half); 0 for the rest.
 export const poolFeedOf = (key, price, s = SCRATCH) => Math.ceil(price * (ticketType(key, s).poolFeed ?? 0))

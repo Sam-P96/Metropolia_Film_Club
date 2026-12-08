@@ -5,7 +5,9 @@ import { getWeekendLimits } from '../services/scratch'
 // ticket they have left today, any more paying normal prizes
 // (backend/utils/scratch.js weekendLimits): { on, perDay, left: { standard,
 // premium, vip } }, { on: false } outside one, or null while it loads. Asked again whenever `key` changes (a new card
-// bought, or the weekend starting or ending).
+// bought, or the weekend starting or ending). Either way with `capped`, the
+// Gamma tickets they can still buy: { gamma: { perDay, perWeek, today,
+// thisWeek, left } }.
 export default function useWeekendLimits(key) {
   const [limits, setLimits] = useState(null)
 

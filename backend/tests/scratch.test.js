@@ -17,7 +17,20 @@ const jwt = require("jsonwebtoken");
 
 const { SCRATCH } = require("../../shared/scratch/config.js");
 const { scratchOdds } = require("../../shared/scratch/odds.js");
-const { TICKET_TYPES, biggestPool, describeHours, poolFeedOf, priceOf, ticketHours, ticketTiers, ticketType, ticketTypeOf } = require("../../shared/scratch/tickets.js");
+const {
+    TICKET_TYPES,
+    biggestPool,
+    buyLimits,
+    describeHours,
+    describeLimits,
+    poolFeedOf,
+    priceOf,
+    priceShareText,
+    ticketHours,
+    ticketTiers,
+    ticketType,
+    ticketTypeOf,
+} = require("../../shared/scratch/tickets.js");
 const engine = require("../games/scratch/engine");
 
 const [STANDARD, PREMIUM, VIP, GAMMA] = TICKET_TYPES.map((key) => ticketType(key));
@@ -107,10 +120,12 @@ describe("the game logic", () => {
 describe("the Gamma ticket", () => {
     const gammaCard = (layout) => ({ ticketType: "gamma", layout, scratched: [], starsFound: 0, tier: null });
 
-    test("costs half the biggest jackpot, rounded up: a 180,000 pool makes it 90,000", () => {
+    test("costs 33% of the biggest jackpot, rounded up: a 180,000 pool makes it 59,400", () => {
         assert.equal(GAMMA.price, null, "no fixed price");
-        assert.equal(priceOf("gamma", { standard: 1000, premium: 5000, vip: 180000 }), 90000);
-        assert.equal(priceOf("gamma", { standard: 200001, premium: 5000, vip: 180000 }), 100001);
+        assert.equal(priceShareText("gamma"), "33%");
+        assert.equal(priceOf("gamma", { standard: 1000, premium: 5000, vip: 180000 }), 59400);
+        assert.equal(priceOf("gamma", { standard: 200001, premium: 5000, vip: 180000 }), 66001);
+        assert.equal(priceOf("gamma", { standard: 100, premium: 100, vip: 100 }), 33);
         assert.equal(priceOf("gamma", null), null, "unknown until the pools are");
         assert.equal(priceOf("vip", null), 30);
     });
@@ -176,14 +191,31 @@ describe("the Gamma ticket", () => {
 
     test("half of what it cost, rounded up, goes back into the pools; the rest is gone", () => {
         assert.equal(GAMMA.jackpotContribution, 0);
-        assert.equal(poolFeedOf("gamma", 90000), 45000);
+        assert.equal(poolFeedOf("gamma", 59400), 29700);
         assert.equal(poolFeedOf("gamma", 1501), 751);
         assert.equal(poolFeedOf("vip", 30), 0);
     });
 
-    test("return to player: about 70% (35% of the time, twice the price back)", () => {
-        assert.equal(scratchOdds("gamma", undefined, { standard: 1, premium: 1, vip: 180000 }).rtp.toFixed(3), "0.700");
-        assert.equal(scratchOdds("gamma").price, 243, "with the pools at their seeds");
+    test("return to player: about 106% (35% of the time, about three times the price back)", () => {
+        assert.equal(scratchOdds("gamma", undefined, { standard: 1, premium: 1, vip: 180000 }).rtp.toFixed(3), "1.061");
+        assert.equal(scratchOdds("gamma").price, 161, "with the pools at their seeds");
+    });
+
+    test("one member can buy 1 a day and 3 a week", () => {
+        assert.deepEqual(buyLimits("gamma"), { perDay: 1, perWeek: 3 });
+        assert.equal(describeLimits("gamma"), "1 a day and 3 a week");
+        assert.equal(buyLimits("vip"), null, "the star tickets have none");
+        assert.equal(describeLimits("standard"), null);
+    });
+
+    test("its week runs Monday to Sunday", () => {
+        const { weekOf } = require("../utils/scratch");
+        const week = ["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"];
+        assert.deepEqual(weekOf("2026-12-07"), week, "a Monday");
+        assert.deepEqual(weekOf("2026-12-08"), week, "a Tuesday");
+        assert.deepEqual(weekOf("2026-12-13"), week, "a Sunday");
+        assert.equal(weekOf("2026-12-14")[0], "2026-12-14", "the next Monday starts a new one");
+        assert.deepEqual(weekOf("2027-01-01").slice(0, 5), ["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01"], "across a new year");
     });
 });
 
@@ -215,11 +247,11 @@ describe("the ticket types", () => {
         assert.deepEqual([STANDARD, PREMIUM, VIP].map((type) => type.jackpotContribution), [9, 18, 27]);
     });
 
-    test("return to player, the jackpots counted in: 168.6% Standard, 172.9% Premium, 174.9% VIP; Gamma 69.9% with the pools at their seeds", () => {
+    test("return to player, the jackpots counted in: 168.6% Standard, 172.9% Premium, 174.9% VIP; Gamma 105.4% with the pools at their seeds", () => {
         assert.equal(scratchOdds("standard").rtp.toFixed(3), "1.686");
         assert.equal(scratchOdds("premium").rtp.toFixed(3), "1.729");
         assert.equal(scratchOdds("vip").rtp.toFixed(3), "1.749");
-        assert.equal(scratchOdds("gamma").rtp.toFixed(3), "0.699");
+        assert.equal(scratchOdds("gamma").rtp.toFixed(3), "1.054");
     });
 
     test("anything without a ticket type is Standard", () => {
@@ -1006,7 +1038,9 @@ describe("the scratch routes", { skip: !uri ? "set MONGO_TEST_URI to run these" 
         const user = await member(1000);
         const [window] = windowsFor("goldenRush", "2026-01-17");
         const inRush = helsinkiTime("2026-01-17", window.from + 5);
-        assert.deepEqual(await weekendLimits(user._id, SATURDAY), { on: true, perDay: 15, left: { standard: 15, premium: 15, vip: 15 } });
+        const { capped, ...weekend } = await weekendLimits(user._id, SATURDAY);
+        assert.deepEqual(weekend, { on: true, perDay: 15, left: { standard: 15, premium: 15, vip: 15 } });
+        assert.ok(capped.gamma, "Gamma's limits come along");
         for (let i = 0; i < 14; i++) await putAway(await flat(buyCard(user._id, "standard", SATURDAY)));
         const fifteenth = await flat(buyCard(user._id, "standard", inRush));
         assert.deepEqual(await boostsOf(fifteenth), { doublePrizes: true, rush: true }, "doubled, and the rush's odds");
@@ -1059,7 +1093,7 @@ describe("the scratch routes", { skip: !uri ? "set MONGO_TEST_URI to run these" 
         assert.equal((await boostsOf(await flat(buyCard(user._id, "standard", helsinkiTime("2026-01-15", tomorrow.from))))).rush, true);
 
         // Never shown: on a weekday the page hears nothing about it.
-        assert.deepEqual(await weekendLimits(user._id, at(late, 30)), { on: false });
+        assert.equal((await weekendLimits(user._id, at(late, 30))).on, false);
     });
 
     test("Friday's morning rush and Friday evening's doubled cards are counted apart", async () => {
@@ -1075,7 +1109,8 @@ describe("the scratch routes", { skip: !uri ? "set MONGO_TEST_URI to run these" 
     test("outside a weekend there's no limit, and the route says so", async () => {
         const { weekendLimits } = require("../utils/scratch");
         const user = await member(0);
-        assert.deepEqual(await weekendLimits(user._id, new Date("2026-01-14T10:00:00Z")), { on: false });
+        const { on } = await weekendLimits(user._id, new Date("2026-01-14T10:00:00Z"));
+        assert.equal(on, false);
         const { status, body } = await call(user, "GET", "/limits");
         assert.equal(status, 200);
         assert.equal(typeof body.on, "boolean");
@@ -1085,16 +1120,16 @@ describe("the scratch routes", { skip: !uri ? "set MONGO_TEST_URI to run these" 
 
     const pools = async () => ({ standard: await pool("standard"), premium: await pool("premium"), vip: await pool("vip") });
 
-    test("a Gamma ticket costs half the biggest pool, rounded up, PP first, and spreads half of that back between the pools", async () => {
+    test("a Gamma ticket costs 33% of the biggest pool, rounded up, PP first, and spreads half of that back between the pools", async () => {
         const { splitFeed } = require("../utils/scratch");
-        const user = await member(1000, 1000);
+        const user = await member(500, 1000);
         await setPools({ standard: 1000, premium: 2000, vip: 3001 });
         const { status, body } = await buy(user, "gamma");
         assert.equal(status, 201);
         assert.equal(body.ticketType, "gamma");
-        assert.equal(body.price, 1501);
-        assert.deepEqual(body.spent, { pp: 1000, ppp: 501 });
-        const fed = splitFeed(751);
+        assert.equal(body.price, 991);
+        assert.deepEqual(body.spent, { pp: 500, ppp: 491 });
+        const fed = splitFeed(496);
         assert.deepEqual(await pools(), { standard: 1000 + fed.standard, premium: 2000 + fed.premium, vip: 3001 + fed.vip });
         assert.equal(await Jackpot.countDocuments({ _id: "gamma" }), 0, "no pool of its own");
         const layout = (await ScratchCard.findById(body._id).lean()).layout;
@@ -1107,19 +1142,19 @@ describe("the scratch routes", { skip: !uri ? "set MONGO_TEST_URI to run these" 
     test("a Gamma price higher than the page showed is refused, nothing taken", async () => {
         const user = await member(5000);
         await setPools({ standard: 1000, premium: 2000, vip: 3001 });
-        const higher = await call(user, "POST", "/cards", { type: "gamma", maxPrice: 1500 });
+        const higher = await call(user, "POST", "/cards", { type: "gamma", maxPrice: 990 });
         assert.equal(higher.status, 409);
-        assert.match(higher.body.error, /now 1,501 points/);
+        assert.match(higher.body.error, /now 991 points/);
         assert.equal((await walletOf(user)).pp, 5000);
         assert.equal(await ScratchCard.countDocuments({ user: user._id }), 0);
-        const same = await call(user, "POST", "/cards", { type: "gamma", maxPrice: 1501 });
+        const same = await call(user, "POST", "/cards", { type: "gamma", maxPrice: 991 });
         assert.equal(same.status, 201);
-        assert.equal(same.body.price, 1501);
+        assert.equal(same.body.price, 991);
     });
 
     test("not enough for a Gamma ticket: 400 with what they have", async () => {
         const user = await member(100, 50);
-        await setPools({ standard: 100, premium: 400, vip: 200 });
+        await setPools({ standard: 100, premium: 1000, vip: 200 });
         const { status, body } = await buy(user, "gamma");
         assert.equal(status, 400);
         assert.match(body.error, /you have 150/);
@@ -1130,25 +1165,25 @@ describe("the scratch routes", { skip: !uri ? "set MONGO_TEST_URI to run these" 
         const user = await member(200);
         await setPools({ standard: 100, premium: 100, vip: 100 });
         const card = (await buy(user, "gamma")).body;
-        assert.equal(card.price, 50);
+        assert.equal(card.price, 33);
         await rig(card, layoutWith({ golden: 9, radioactive: 4 }));
         assert.equal((await scratch(user, card, 0)).body.card.scratchesLeft, SCRATCH.scratches - 1);
         const { status, body } = await scratch(user, card, 4);
         assert.equal(status, 200);
         assert.equal(body.tile.content, RADIOACTIVE);
         assert.deepEqual([body.card.status, body.card.radioactive, body.card.scratchesLeft, body.card.goldenFound], ["complete", true, 0, false]);
-        assert.deepEqual(await walletOf(user), { pp: 150, ppp: 0, lastPayoutDay: null });
+        assert.deepEqual(await walletOf(user), { pp: 167, ppp: 0, lastPayoutDay: null });
         assert.equal((await scratch(user, card, 9)).status, 409, "no more scratches");
-        assert.equal((await buy(user, "gamma")).status, 201);
+        assert.equal((await buy(user, "standard")).status, 201);
     });
 
     test("a Gamma Golden Ticket wins the whole biggest pool, once, which goes back to its seed", async () => {
         const { payJackpot } = require("../utils/scratch");
-        const user = await member(2500);
+        const user = await member(1650);
         const fan = await member(0);
         await setPools({ standard: 1000, premium: 5000, vip: 3000 });
         const card = (await buy(user, "gamma")).body;
-        assert.equal(card.price, 2500);
+        assert.equal(card.price, 1650);
         await rig(card, layoutWith({ golden: 9, radioactive: 4 }));
         const before = await pools();
 
@@ -1176,7 +1211,58 @@ describe("the scratch routes", { skip: !uri ? "set MONGO_TEST_URI to run these" 
         await setPools({ standard: 100, premium: 100, vip: 100 });
         const card = await flat(buyCard(user._id, "gamma", SATURDAY));
         assert.deepEqual(await boostsOf(card), { doublePrizes: false, rush: false });
-        assert.deepEqual(await weekendLimits(user._id, SATURDAY), { on: true, perDay: 15, left: { standard: 15, premium: 15, vip: 15 } });
+        assert.deepEqual(await weekendLimits(user._id, SATURDAY), {
+            on: true,
+            perDay: 15,
+            left: { standard: 15, premium: 15, vip: 15 },
+            capped: { gamma: { perDay: 1, perWeek: 3, today: 1, thisWeek: 1, left: 0 } },
+        });
+    });
+
+    // Monday 7 December 2026 at 12:00 Helsinki time, and `days` after it.
+    const GAMMA_MONDAY = new Date("2026-12-07T10:00:00Z");
+    const daysAfter = (days, from = GAMMA_MONDAY) => new Date(from.getTime() + days * 24 * 60 * 60 * 1000);
+
+    test("one Gamma ticket a day: a second the same Helsinki day is refused, nothing taken; the next day it's fine", async () => {
+        const { buyCard, weekendLimits } = require("../utils/scratch");
+        const user = await member(1000);
+        await setPools({ standard: 100, premium: 100, vip: 100 });
+        await putAway(await flat(buyCard(user._id, "gamma", GAMMA_MONDAY)));
+        // 23:59 the same day in Helsinki.
+        const late = new Date("2026-12-07T21:59:00Z");
+        await assert.rejects(buyCard(user._id, "gamma", late), (error) => {
+            assert.equal(error.status, 403);
+            assert.match(error.message, /today's 1 Gamma ticket\. Come back tomorrow \(2 left this week\)/);
+            return true;
+        });
+        assert.equal((await walletOf(user)).pp, 1000 - 33);
+        assert.equal(await ScratchCard.countDocuments({ user: user._id }), 1);
+        assert.deepEqual((await weekendLimits(user._id, late)).capped.gamma, { perDay: 1, perWeek: 3, today: 1, thisWeek: 1, left: 0 });
+        // A star ticket isn't held back.
+        await putAway(await flat(buyCard(user._id, "standard", late)));
+        // 00:00 the next day in Helsinki.
+        const tuesday = new Date("2026-12-07T22:00:00Z");
+        assert.deepEqual((await weekendLimits(user._id, tuesday)).capped.gamma, { perDay: 1, perWeek: 3, today: 0, thisWeek: 1, left: 1 });
+        assert.equal((await flat(buyCard(user._id, "gamma", tuesday))).ticketType, "gamma");
+    });
+
+    test("three Gamma tickets a week, Monday to Sunday: a fourth is refused until the next Monday", async () => {
+        const { buyCard, weekendLimits } = require("../utils/scratch");
+        const user = await member(1000);
+        await setPools({ standard: 100, premium: 100, vip: 100 });
+        for (const day of [0, 2, 4]) await putAway(await flat(buyCard(user._id, "gamma", daysAfter(day))));
+        // Sunday 23:59 in Helsinki.
+        const sunday = new Date("2026-12-13T21:59:00Z");
+        assert.deepEqual((await weekendLimits(user._id, sunday)).capped.gamma, { perDay: 1, perWeek: 3, today: 0, thisWeek: 3, left: 0 });
+        await assert.rejects(buyCard(user._id, "gamma", sunday), (error) => {
+            assert.equal(error.status, 403);
+            assert.match(error.message, /this week's 3 Gamma tickets\. The week starts again on Monday/);
+            return true;
+        });
+        // Monday 00:00 in Helsinki: a new week.
+        const monday = new Date("2026-12-13T22:00:00Z");
+        assert.deepEqual((await weekendLimits(user._id, monday)).capped.gamma, { perDay: 1, perWeek: 3, today: 0, thisWeek: 0, left: 1 });
+        assert.equal((await flat(buyCard(user._id, "gamma", monday))).ticketType, "gamma");
     });
 
     test("deleting an account takes their name off every pool's Recent jackpots", async () => {

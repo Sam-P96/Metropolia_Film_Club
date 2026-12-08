@@ -5,7 +5,18 @@ import CoinIcon from '../wallet/CoinIcon'
 import { Skeleton } from './Marquee'
 import { ticketTheme } from './ticketThemes'
 import { SCRATCH } from '../../../../shared/scratch/config.js'
-import { STAR_TICKET_TYPES, TICKET_TYPES, biggestPool, cardRules, describeHours, priceOf, ticketTiers, ticketType } from '../../../../shared/scratch/tickets.js'
+import {
+  STAR_TICKET_TYPES,
+  TICKET_TYPES,
+  biggestPool,
+  cardRules,
+  describeHours,
+  describeLimits,
+  priceOf,
+  priceShareText,
+  ticketTiers,
+  ticketType,
+} from '../../../../shared/scratch/tickets.js'
 import { DOUBLE_PRIZES } from '../../../../shared/events.js'
 
 const GLASS = 'rounded-2xl border border-white/10 bg-black/40 shadow-xl shadow-black/40 backdrop-blur-md'
@@ -76,7 +87,7 @@ export default function HowToPlay({ jackpots = null, viewType, hours = null, dou
                 <li>
                   Pick a ticket:{' '}
                   {list(
-                    [...TYPES.map((type) => `${type.name} (${type.price} points)`), ...NO_STARS.map((type) => `${type.name} (half the biggest jackpot)`)],
+                    [...TYPES.map((type) => `${type.name} (${type.price} points)`), ...NO_STARS.map((type) => `${type.name} (${priceShareText(type.key)} of the biggest jackpot)`)],
                     'or'
                   )}
                   . Your PP go first, then P-PP for the rest.
@@ -231,7 +242,7 @@ export default function HowToPlay({ jackpots = null, viewType, hours = null, dou
                       </li>
                       <li>Scratch the radioactive tile and the card ends on the spot: your scratches left are lost.</li>
                       <li>
-                        It costs half the biggest jackpot
+                        It costs {priceShareText(type.key)} of the biggest jackpot
                         {price !== null && (
                           <>
                             {' '}
@@ -240,6 +251,7 @@ export default function HowToPlay({ jackpots = null, viewType, hours = null, dou
                         )}
                         . Half of that goes back into the jackpots; the rest is gone. Never doubled.
                       </li>
+                      {describeLimits(type.key) && <li>You can buy {describeLimits(type.key)} (the week runs Monday to Sunday).</li>}
                     </ul>
                   </div>
                 )

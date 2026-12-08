@@ -28,7 +28,9 @@ function getHours(req, res) {
 
 // In a Double Prize Weekend, how many doubled cards of each ticket they
 // have left today (any more are ordinary cards): { on, perDay, left:
-// { standard, premium, vip } }, or { on: false }.
+// { standard, premium, vip } }, or { on: false }. Always with `capped`:
+// how many Gamma tickets they can still buy today and this week ({ gamma:
+// { perDay, perWeek, today, thisWeek, left } }).
 async function getLimits(req, res) {
     res.json(await weekendLimits(req.user._id));
 }
@@ -40,11 +42,12 @@ async function getCurrentCard(req, res) {
 }
 
 // Buy a ticket, { type, maxPrice }: type 'standard', 'premium', 'vip' or
-// 'gamma' (Standard if it's left out). A Gamma ticket costs half the
+// 'gamma' (Standard if it's left out). A Gamma ticket costs 33% of the
 // biggest jackpot right now; `maxPrice` is what the page showed, and a
 // price above it is refused with a 409. 201 with the new card and its seal; 409 if they already have
 // one going (so a double tap only ever buys one); 400 if they don't have
-// the points or the type isn't one; 403 for a VIP ticket out of its hours.
+// the points or the type isn't one; 403 for a VIP ticket out of its hours,
+// or a Gamma ticket past its limits (1 a day, 3 a week).
 async function postCard(req, res) {
     try {
         const maxPrice = Number.isFinite(req.body?.maxPrice) ? req.body.maxPrice : null;

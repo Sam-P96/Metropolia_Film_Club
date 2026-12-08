@@ -8,7 +8,7 @@ import { getDoubleStatus } from '../../services/double'
 import { GoldenTicketIcon, StarIcon } from '../scratch/TileFace'
 import { BOT_MODE } from '../../../../shared/farkle/rules.js'
 import { SCRATCH } from '../../../../shared/scratch/config.js'
-import { TICKET_TYPES, describeHours, hasStars, ticketType } from '../../../../shared/scratch/tickets.js'
+import { TICKET_TYPES, describeHours, describeLimits, hasStars, priceShareText, ticketType } from '../../../../shared/scratch/tickets.js'
 import SymbolArt from '../slots/SymbolArt'
 import GameTitle from '../slots/GameTitle'
 import { SLOTS } from '../../../../shared/slots/config.js'
@@ -213,7 +213,7 @@ export function ScratchCard({ events }) {
         {listed(SCRATCH_TICKETS.map((type) => type.name))} scratch cards, from {Math.min(...SCRATCH_PRICES)} to {Math.max(...SCRATCH_PRICES)} points.
         Find {SCRATCH.starsToWin} stars in {SCRATCH.scratches} scratches to win P-PP, and hunt for the Golden Ticket and your ticket&apos;s jackpot.
         {SCRATCH_TIMED.map((type) => ` ${type.name} is on sale ${describeHours(type.hours)}.`).join('')}
-        {SCRATCH_GAMMA.map((type) => ` ${type.name} costs half the biggest jackpot and has no stars: find its Golden Ticket to win that jackpot, but don't touch the radioactive tile.`).join('')}
+        {SCRATCH_GAMMA.map((type) => ` ${type.name} costs ${priceShareText(type.key)} of the biggest jackpot and has no stars: find its Golden Ticket to win that jackpot, but don't touch the radioactive tile. Up to ${describeLimits(type.key)}.`).join('')}
       </Blurb>
     </GameCard>
   )
