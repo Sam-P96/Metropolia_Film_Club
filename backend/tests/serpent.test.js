@@ -44,6 +44,25 @@ function play(seed, { maxTicks = engine.MAX_TICKS, visual = false, endurance = f
     return { s, inputs };
 }
 
+describe("the engine's fingerprint", () => {
+    const fs = require("fs");
+    const crypto = require("crypto");
+    const { ENGINE_FILE, engineFingerprint } = require("../../shared/serpent/fingerprint.js");
+    const hash = (text) => crypto.createHash("sha256").update(text).digest("hex").slice(0, 16);
+    const source = () => fs.readFileSync(ENGINE_FILE, "utf8").replace(/\r\n/g, "\n");
+
+    test("a hash of engine.js, the same with Windows line endings or Linux ones", () => {
+        assert.match(engineFingerprint(), /^[0-9a-f]{16}$/);
+        assert.equal(engineFingerprint(), hash(source()));
+        assert.equal(hash(source().replace(/\n/g, "\r\n").replace(/\r\n/g, "\n")), engineFingerprint());
+    });
+
+    test("any change to the engine changes it (last night's: blue orbs 10% to 50%)", () => {
+        assert.ok(source().includes("blueChance: 0.5,"));
+        assert.notEqual(hash(source().replace("blueChance: 0.5,", "blueChance: 0.1,")), engineFingerprint());
+    });
+});
+
 describe("the engine", () => {
     test("its own sine and cosine match Math's to within 1e-7", () => {
         let worst = 0;
@@ -612,6 +631,65 @@ describe("the server", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbNam
         const lengths = top.map((row) => row.length);
         assert.deepEqual(lengths, [...lengths].sort((a, b) => b - a));
         assert.equal(new Set(top.map((row) => String(row.user._id))).size, top.length);
+    });
+
+    // ---- A page running another engine than the server's ----
+
+    test("a run is only started for a page running the server's engine: nothing taken otherwise", async () => {
+        const player = await member({ pp: 100, ppp: 0 });
+        for (const engineSent of [undefined, null, "0123456789abcdef", 42]) {
+            assert.throws(() => serpent.checkEngine(engineSent), (error) => {
+                assert.equal(error.status, 409);
+                assert.equal(error.code, serpent.OUTDATED);
+                assert.match(error.message, /has been updated\. Reload the page/);
+                return true;
+            });
+        }
+        assert.doesNotThrow(() => serpent.checkEngine(serpent.ENGINE));
+        assert.deepEqual(await walletOf(player), { pp: 100, ppp: 0 });
+        assert.equal((await serpent.statusOf(player._id)).engine, serpent.ENGINE, "the page can tell from any status too");
+        const run = await serpent.startRun(player._id, 10);
+        assert.equal((await SerpentRun.findById(run.id).lean()).engine, serpent.ENGINE, "each run keeps the engine it started under");
+    });
+
+    test("the server updated during a run: the bet back in its own coins, nothing scored, nothing to the jackpots; refused with OUTDATED", async () => {
+        const player = await member({ pp: 60, ppp: 100 });
+        const { run, inputs, s } = await playRun(player, 100, 42);
+        assert.deepEqual(await walletOf(player), { pp: 0, ppp: 60 });
+        await SerpentRun.updateOne({ _id: run.id }, { $set: { engine: "an older engine" } });
+        await assert.rejects(serpent.finishRun(player._id, run.id, { inputs, endTick: s.tick }), (error) => {
+            assert.equal(error.status, 409);
+            assert.equal(error.code, serpent.OUTDATED);
+            assert.match(error.message, /updated during your run, so it can't be scored\. Your 100 PP bet is back\./);
+            return true;
+        });
+        assert.deepEqual(await walletOf(player), { pp: 60, ppp: 100 });
+        const saved = await SerpentRun.findById(run.id).lean();
+        assert.deepEqual([saved.status, saved.length, saved.worth], ["refunded", 0, 0]);
+        const refund = await WalletTx.findOne({ user: player._id, reason: "serpentRefund" }).lean();
+        assert.deepEqual([refund.pp, refund.ppp, String(refund.serpent)], [60, 40, run.id]);
+        await assert.rejects(serpent.finishRun(player._id, run.id, { inputs, endTick: s.tick }), /That run is over/, "only once");
+        assert.equal((await serpent.statusOf(player._id)).cashOutsLeft, 3, "no cash-out used");
+    });
+
+    test("a run from before there was a fingerprint is scored as ever", async () => {
+        const player = await member();
+        const { run, s, finish } = await playRun(player, 10, 42);
+        await SerpentRun.updateOne({ _id: run.id }, { $set: { engine: null } });
+        const { run: scored } = await finish();
+        assert.deepEqual([scored.status, scored.length], ["finished", s.maxTail]);
+    });
+
+    test("an Endurance run the server was updated during: its entry back, out of the pot, and the day's play back", async () => {
+        const player = await member({ pp: 1000, ppp: 0 });
+        const potBefore = (await serpent.enduranceStatus(null)).pot;
+        const { run, finish } = await enduranceRun(player, 31);
+        assert.equal((await serpent.enduranceStatus(null)).pot, potBefore + 2000);
+        await SerpentRun.updateOne({ _id: run.id }, { $set: { engine: "an older engine" } });
+        await assert.rejects(finish(), /Your 1,000 PP entry is back/);
+        assert.deepEqual(await walletOf(player), { pp: 1000, ppp: 0 });
+        const status = await serpent.enduranceStatus(player._id);
+        assert.deepEqual([status.pot, status.playsLeft, status.mine], [potBefore, 3, null]);
     });
 
     // ---- Endurance Mode ----

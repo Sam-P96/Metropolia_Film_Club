@@ -80,6 +80,8 @@ const Schema = mongoose.Schema;
 //   serpentEnduranceEntry  an Endurance Mode run's entry (PP first, then P-PP)
 //   serpentEndurancePot    an Endurance Mode round's pot, won, in P-PP (the
 //                    winning run in `serpent`)
+//   serpentRefund    a run's bet or Endurance entry handed back, in the coins
+//                    it was paid in: the game was updated during the run
 // Lord Gang Orca (utils/orca/player.js):
 //   orcaBeg          a beg: PP (never past the PP cap), plus P-PP for a
 //                    question answered right
@@ -126,7 +128,7 @@ const walletTxSchema = new Schema({
             "gomokuBet", "gomokuWin", "gomokuRefund", "gomokuShop",
             "catflixShop", "ruinRunEntry", "ruinRunCashOut", "kittyRaceBet", "kittyRaceWin", "kittyRaceRefund", "catflixGift", "catflixStolen", "catflixTrade", "catflixTradeBack", "catflixCoin",
             "poolBet", "poolWin", "poolRefund", "poolSideBet", "poolSideWin", "poolSideRefund", "poolShop",
-            "crashBet", "crashWin", "crashRefund", "crashProtect", "forrestEntry", "forrestCashOut", "serpentBet", "serpentCashOut", "serpentEnduranceEntry", "serpentEndurancePot", "orcaBeg", "orcaForgive",
+            "crashBet", "crashWin", "crashRefund", "crashProtect", "forrestEntry", "forrestCashOut", "serpentBet", "serpentCashOut", "serpentEnduranceEntry", "serpentEndurancePot", "serpentRefund", "orcaBeg", "orcaForgive",
             "quizPrize", "quizStreak", "adminGrant",
         ],
         required: true,

@@ -53,6 +53,7 @@ const REASONS = {
   serpentCashOut: 'Wormhole Serpent: cashed out',
   serpentEnduranceEntry: 'Wormhole Serpent: Endurance Mode entry',
   serpentEndurancePot: 'Wormhole Serpent: Endurance Mode pot won',
+  serpentRefund: 'Wormhole Serpent: refunded (game updated mid-run)',
   catflixShop: 'Catflix No Chill shop',
   ruinRunEntry: 'Ruin Run bet',
   ruinRunCashOut: 'Ruin Run: cashed out',

@@ -14,7 +14,7 @@ async function handle(req, res, work) {
         res.json({ ...result, status: await serpent.statusOf(req.user._id) });
     } catch (error) {
         if (!(error instanceof serpent.SerpentError) && !(error instanceof serpent.WalletError)) throw error;
-        res.status(error.status).json({ error: error.message });
+        res.status(error.status).json({ error: error.message, ...(error.code && { code: error.code }) });
     }
 }
 
@@ -22,15 +22,29 @@ async function handle(req, res, work) {
 // and a scored run still waiting.
 router.get("/", (req, res) => handle(req, res, async () => ({})));
 
-// A new run: { bet } (one of the bets, or 0 for free play). Answers with
-// the run and its seed.
-router.post("/runs", (req, res) => handle(req, res, async () => ({ run: await serpent.startRun(req.user._id, Number(req.body?.bet)) })));
+// A new run: { bet, engine } (one of the bets, or 0 for free play; the
+// page's engine fingerprint). Answers with the run and its seed. A page
+// running another engine than the server's is refused with a 409, code
+// OUTDATED, before anything is taken (utils/serpent.js checkEngine).
+router.post("/runs", (req, res) =>
+    handle(req, res, async () => {
+        serpent.checkEngine(req.body?.engine);
+        return { run: await serpent.startRun(req.user._id, Number(req.body?.bet)) };
+    })
+);
 
-// A new Endurance Mode run: its entry (1,000 PP) into the round's pot.
-// Answers with the run and its seed; it finishes like any run.
-router.post("/endurance/runs", (req, res) => handle(req, res, async () => ({ run: await serpent.startEnduranceRun(req.user._id) })));
+// A new Endurance Mode run: { engine }, its entry (1,000 PP) into the
+// round's pot. Answers with the run and its seed; it finishes like any run.
+// Out of date: refused like a run.
+router.post("/endurance/runs", (req, res) =>
+    handle(req, res, async () => {
+        serpent.checkEngine(req.body?.engine);
+        return { run: await serpent.startEnduranceRun(req.user._id) };
+    })
+);
 
-// The run's over on the page: { inputs, endTick }. Scored here.
+// The run's over on the page: { inputs, endTick }. Scored here, or handed
+// back if the server was updated during it (409, code OUTDATED).
 router.post("/runs/:id/finish", (req, res) =>
     handle(req, res, () => serpent.finishRun(req.user._id, req.params.id, { inputs: req.body?.inputs, endTick: req.body?.endTick }))
 );
