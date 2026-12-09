@@ -168,7 +168,8 @@
     <!-- In the game (Catflix No Chill) the stage fills the screen, which holds still, and the menu over the game picks
          the bet and shows each run's result, like Forrest Bounce's (forge.js "Ruin Run, in the game") -->
     <div class="gamestage" id="runStage">
-      <div class="runwrap" id="runWrap"><canvas id="runCanvas" tabindex="0" aria-label="Ruin Run game"></canvas><div class="runmenu" id="runMenu" hidden></div></div>
+      <div class="runwrap" id="runWrap"><canvas id="runCanvas" tabindex="0" aria-label="Ruin Run game"></canvas><div class="runmenu" id="runMenu" hidden></div>
+        <button type="button" class="runsound" id="runSound" aria-pressed="true" aria-label="Sound effects" title="Sound effects on or off">🔊</button></div>
     </div>
   </section>
 
@@ -333,6 +334,8 @@
 <script src="gif.js"></script>
 <!-- Ruin Run's engine, shared with the server (it plays every run in the game again) -->
 <script src="ruin-engine.js"></script>
+<!-- Ruin Run's sound effects (made in the browser, no sound files) -->
+<script src="ruin-sound.js"></script>
 <script src="forge.js"></script>
 </body>
 </html>

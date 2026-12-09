@@ -16,7 +16,7 @@ const FRIENDS_PAGE = 5;
 const router = express.Router();
 router.use(requireAuth);
 
-// Where they stand today: { dailyPp, maxBet, used, left, points, banned }.
+// Where they stand today: { dailyPp, used, left, points, banned }.
 router.get("/status", async (req, res) => {
     res.json(await crash.statusOf(req.user._id));
 });

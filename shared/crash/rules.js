@@ -23,27 +23,17 @@ export const CRASH_RULES = {
   // Rounds a member can play a day, 12:00 to 12:00 Helsinki time, by how
   // many players the round starts with: [alone, 2, 3, 4, 5 or more]. Each
   // is a cap on all of the day's rounds together, so the more players, the
-  // more rounds: after 3 alone there are still 3 to play with 2 players, 9
-  // with 3, 21 with 4 and 22 with 5 or more.
-  roundsPerDay: [3, 6, 12, 24, 25],
+  // more rounds: after 9 alone there are still 9 to play with 2 players, 27
+  // with 3, 63 with 4 and 66 with 5 or more.
+  roundsPerDay: [9, 18, 36, 72, 75],
   // A round that starts with this many players or more is protected:
   // everyone who loses in it gets this share of what they lost back (whole
   // points, rounded down).
   protectedPlayers: 5,
   protectShare: 0.5,
-  // In a room of protectedPlayers or more, a player can take their betting
-  // cap off (Remove Betting Cap): they bet anything they have, PP first,
-  // then P-PP, and give up their own protection: nothing back if they lose,
-  // even as the 5th player. They still count towards the 5, so everyone
-  // else keeps theirs. And their cash-outs pay `uncappedPays` of the
-  // multiplier: the game gives back 99% on average (every round starts at
-  // 0.99x and moves fairly from there: backend/games/crash/engine.js), so
-  // 97/99 of it is 97%, 2 points less (the half back left out of it).
-  uncappedPays: 97 / 99,
-  // The smallest bet, and the biggest as a share of the member's daily PP
-  // (1 PP per review they've written).
+  // The smallest bet. There's no biggest: anything they have, PP first,
+  // then P-PP.
   minBet: 1,
-  maxBetShare: 0.25,
   // Auto-cash-out targets, from just above 1x to the cap.
   autoMin: 1.01,
   autoMax: 25,
@@ -54,20 +44,12 @@ export const CRASH_RULES = {
   bigWinAt: 10,
 }
 
-// The biggest bet for a member whose daily PP is `dailyPp`: a quarter of
-// it, rounded down, but always at least 1.
-export const maxBetFor = (dailyPp) => Math.max(1, Math.floor(dailyPp * CRASH_RULES.maxBetShare))
-
 // Rounds a day for a round of `players` (1: alone; 5 or more all get the
 // last).
 export const roundsFor = (players) => CRASH_RULES.roundsPerDay[Math.min(Math.max(1, players), CRASH_RULES.roundsPerDay.length) - 1]
 
 // Whether a round of `players` protects whoever loses in it.
 export const isProtected = (players) => players >= CRASH_RULES.protectedPlayers
-
-// Whether a player can take their betting cap off in a round of `players`:
-// the same 5 or more that protects it.
-export const canUncap = (players) => isProtected(players)
 
 // The kind of round `players` start: "solo" alone, "protected" with 5 or
 // more, else "group".
@@ -104,11 +86,10 @@ export function autoTarget(value) {
 
 // Why a member can't ready up with `bet` in a room of `players` (counting
 // them; a round played alone is 1), or null if they can. `status`: where
-// they stand today ({ dailyPp, maxBet, used, points, banned }, from the
-// server). `uncapped`: they've taken their betting cap off, which only
-// counts in a round of 5 or more. The server checks this again as the
-// round starts.
-export function blockedFor(status, bet, players, { uncapped = false } = {}) {
+// they stand today ({ dailyPp, used, points, banned }, from the server).
+// Any bet they have the points for goes. The server checks this again as
+// the round starts.
+export function blockedFor(status, bet, players) {
   if (!status) return 'Checking your points…'
   if (status.banned) return status.banned
   if (status.dailyPp < 1) return 'Write a review to play: your daily PP comes from your reviews.'
@@ -119,19 +100,14 @@ export function blockedFor(status, bet, players, { uncapped = false } = {}) {
     return `A round of ${players} gets ${roundsFor(players)} rounds a day and you've played them: wait for ${needed} players.`
   }
   if (!Number.isInteger(bet) || bet < CRASH_RULES.minBet) return 'Pick a bet first.'
-  if (bet > status.maxBet && !(uncapped && canUncap(players))) {
-    return uncapped
-      ? `No betting cap takes ${CRASH_RULES.protectedPlayers} or more players: until then, bets go up to ${status.maxBet} for you.`
-      : `Bets go up to ${status.maxBet} for you (a quarter of your daily PP).`
-  }
   if (status.points < bet) return 'Not enough points for that bet.'
   return null
 }
 
 // Lord Gang Orca's offer, not in the page's rules (it just turns up): once a
 // play day, for anyone who's played all their rounds alone, one more round
-// alone with everything they have on it, PP and P-PP, past the usual
-// biggest bet and with no auto cash-out. `status.allIn`: null when it isn't
+// alone with everything they have on it, PP and P-PP, with no auto
+// cash-out. `status.allIn`: null when it isn't
 // on offer, else { elsewhere: [{ points, where }] }, points they've put
 // somewhere they could get back (backend/utils/pointsElsewhere.js). All in
 // means all of it, so it won't go while there are any. Why they can't take

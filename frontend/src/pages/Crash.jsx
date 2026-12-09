@@ -19,7 +19,7 @@ import useCrash from '../hooks/useCrash'
 import useCountdown from '../hooks/useCountdown'
 import { devResetCrashDay } from '../services/crash'
 import { getCurrentUserId } from '../utils/currentUser'
-import { CRASH_RULES, autoTarget, blockedFor, canUncap, isProtected, playsLeft, playsLine, roundsFor } from '../../../shared/crash/rules.js'
+import { CRASH_RULES, autoTarget, blockedFor, isProtected, playsLeft, playsLine, roundsFor } from '../../../shared/crash/rules.js'
 
 const autoOf = (value) => (value.autoOn ? autoTarget(value.autoText) : null)
 
@@ -99,9 +99,10 @@ function HowItWorks() {
           P-PP; your stake comes back in the same coins, and anything above it is P-PP.
         </p>
         <p>
-          You can bet up to a quarter of your daily PP. How many rounds you can play a day (from 12:00) goes by how many players a round starts with: 3
-          alone, 6 with 2 players, 12 with 3, 24 with 4 and 25 with 5 or more. They all count together, so once you&apos;ve played 3 alone you can keep
-          playing with others.
+          You can bet as much as you have. How many rounds you can play a day (from 12:00) goes by how many players a round starts with:{' '}
+          {CRASH_RULES.roundsPerDay[0]} alone, {CRASH_RULES.roundsPerDay[1]} with 2 players, {CRASH_RULES.roundsPerDay[2]} with 3,{' '}
+          {CRASH_RULES.roundsPerDay[3]} with 4 and {CRASH_RULES.roundsPerDay[4]} with 5 or more. They all count together, so once you&apos;ve played{' '}
+          {CRASH_RULES.roundsPerDay[0]} alone you can keep playing with others.
         </p>
         <p>
           A round of 5 or more players is protected: everyone who loses gets half of what they lost back (whole points, rounded down), crashed or cashed
@@ -227,7 +228,7 @@ function Lobby({ game, value, onValue }) {
 
   // The climb simulator goes outside the page: the page slides in, and a
   // full-screen layer inside something that moved would move with it.
-  if (import.meta.env.DEV && climbing) return <DevClimb onClose={() => setClimbing(false)} value={value} onValue={onValue} maxBet={me?.maxBet} />
+  if (import.meta.env.DEV && climbing) return <DevClimb onClose={() => setClimbing(false)} value={value} onValue={onValue} maxBet={Math.max(1, me?.points ?? 1)} />
 
   return (
     <CrashPage
@@ -235,14 +236,14 @@ function Lobby({ game, value, onValue }) {
       aside={
         me && (
           <p className="rounded-full border border-white/15 bg-white/5 px-3 py-1 text-sm font-semibold text-white/85 tabular-nums">
-            {playsLine(me.used)} · bets up to {me.maxBet}
+            {playsLine(me.used)} · {me.points.toLocaleString('en-US')} points to bet
           </p>
         )
       }
     >
       <Notice text={game.notice} onClose={game.clearNotice} />
       {!connected && <p className="text-center text-sm text-white/60">Connecting…</p>}
-      {me && me.dailyPp < 1 && <p className={`${CARD} text-center text-white/80`}>Write a review to play: your daily PP, and so your bets, come from your reviews.</p>}
+      {me && me.dailyPp < 1 && <p className={`${CARD} text-center text-white/80`}>Write a review to play: your daily PP comes from your reviews.</p>}
       {me && <RoundsPerDay used={me.used} />}
 
       <section aria-labelledby="crash-rooms" className={`${CARD} flex flex-col gap-4`}>
@@ -290,7 +291,7 @@ function Lobby({ game, value, onValue }) {
             Play alone
           </h2>
           <p className="-mt-2 text-sm text-white/60">Every room is full. Play a round on your own instead.</p>
-          <BetControls value={value} maxBet={me.maxBet} onChange={onValue} />
+          <BetControls value={value} maxBet={Math.max(1, me.points)} onChange={onValue} />
           <button
             type="button"
             onClick={() => run(() => game.solo(value.bet, autoOf(value)))}
@@ -348,13 +349,9 @@ function RoomScreen({ game, myId, value, onValue }) {
   const watching = room.players.length - seated.length
   const seatsFull = seated.length >= CRASH_RULES.roomSize
   const size = room.private ? 1 : seated.length
-  // Remove Betting Cap (No Bet Protection): only in a room of 5 or more.
-  // On, your bet goes up to everything you have, and you give up the half
-  // back (everyone else keeps it).
-  const canTakeOff = !room.private && canUncap(size)
-  const uncapped = canTakeOff && Boolean(mine?.uncapped)
-  const maxBet = uncapped ? Math.max(1, me?.points ?? 1) : (me?.maxBet ?? 1)
-  const blocked = blockedFor(me, value.bet, size, { uncapped })
+  // Bets go up to everything you have.
+  const maxBet = Math.max(1, me?.points ?? 1)
+  const blocked = blockedFor(me, value.bet, size)
   const full = !room.private && isProtected(size)
   const countdown = useCountdown(room.countdownEndsAt)
   // Seconds left, never more than the rules' own lengths.
@@ -365,7 +362,7 @@ function RoomScreen({ game, myId, value, onValue }) {
   const readyCount = seated.filter((player) => player.ready).length
   // Start Game: the countdown's over, you're ready, and nobody's pressed it yet.
   const canStart = !room.private && room.startable && !offer && mine?.ready && !spectating
-  const startBlocked = canStart ? blockedFor(me, mine.bet, readyCount, { uncapped }) : null
+  const startBlocked = canStart ? blockedFor(me, mine.bet, readyCount) : null
   // The prompt to join a smaller game: you were asked, and haven't answered.
   const prompted = Boolean(offer && !liveRound && mine?.ready && offer.asked.includes(myId) && !offer.answers[myId])
   // Ready ones first, then a "+N" past ROOM_FACES.
@@ -389,13 +386,6 @@ function RoomScreen({ game, myId, value, onValue }) {
     if (mine?.ready) game.setBet(next.bet, autoOf(next)).catch((problem) => setError(problem.message))
   }
 
-  // The cap back on: a bet over it comes down to it.
-  const toggleCap = () =>
-    run(async () => {
-      await game.uncap(!uncapped)
-      if (uncapped && me && value.bet > me.maxBet) onValue({ ...value, bet: me.maxBet })
-    })
-
   const cashOut = () => run(game.cashOut)
   const cashOutRef = useRef(cashOut)
   useEffect(() => {
@@ -417,7 +407,7 @@ function RoomScreen({ game, myId, value, onValue }) {
   if (liveRound && stillIn) {
     panel =
       liveRound.status === 'playing' ? (
-        <CashOutButton bet={riding.bet} pays={riding.uncapped ? CRASH_RULES.uncappedPays : 1} displayRef={displayRef} onCashOut={cashOut} busy={busy} />
+        <CashOutButton bet={riding.bet} displayRef={displayRef} onCashOut={cashOut} busy={busy} />
       ) : (
         <p className="py-4 text-center font-['Bebas_Neue'] text-3xl tracking-wide text-white">Bets are in. Get ready…</p>
       )
@@ -448,7 +438,7 @@ function RoomScreen({ game, myId, value, onValue }) {
           <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
             <ul className="flex flex-wrap items-center justify-center gap-1.5">
               {faces.slice(0, ROOM_FACES).map((player) => (
-                <li key={player.userId} className="relative" title={`${player.user?.username}: bet ${player.bet}${player.uncapped ? ', no betting cap (no bet protection)' : ''}${player.ready ? ', ready' : ''}`}>
+                <li key={player.userId} className="relative" title={`${player.user?.username}: bet ${player.bet}${player.ready ? ', ready' : ''}`}>
                   <span className={player.ready ? '' : 'opacity-60'}>
                     <MemberAvatar user={player.user} size="sm" />
                   </span>
@@ -463,7 +453,7 @@ function RoomScreen({ game, myId, value, onValue }) {
             </ul>
             <p className={`text-sm font-semibold ${full ? 'text-[#FFD76A]' : 'text-white/70'}`}>
               {full
-                ? `${size}/${CRASH_RULES.roomSize} players: protected, half of every loss back${uncapped ? ' (not for you: no cap)' : ''}`
+                ? `${size}/${CRASH_RULES.roomSize} players: protected, half of every loss back`
                 : `${size}/${CRASH_RULES.roomSize} players: ${roundsFor(size)} rounds a day. ${CRASH_RULES.protectedPlayers - size} more for ${roundsFor(CRASH_RULES.protectedPlayers)} and half of every loss back`}
               {watching > 0 && <span className="font-normal text-white/55"> · {watching} watching</span>}
             </p>
@@ -479,27 +469,7 @@ function RoomScreen({ game, myId, value, onValue }) {
           </div>
         ) : (
           <>
-            <BetControls value={value} maxBet={maxBet} capOff={uncapped} onChange={changeBet} disabled={busy} />
-            {canTakeOff && (
-              <div className="flex flex-col items-center gap-1 text-center">
-                <button
-                  type="button"
-                  onClick={toggleCap}
-                  disabled={busy}
-                  aria-pressed={uncapped}
-                  className={`min-h-11 cursor-pointer rounded-xl border px-4 text-sm font-bold transition-colors disabled:cursor-default disabled:opacity-50 ${
-                    uncapped ? 'border-[#FF8A8A] bg-[#FF8A8A]/15 text-[#FFB3B3] hover:bg-[#FF8A8A]/25' : 'border-white/20 bg-white/5 text-white hover:bg-white/10'
-                  }`}
-                >
-                  {uncapped ? 'Betting cap removed: put it back' : 'Remove Betting Cap (No Bet Protection)'}
-                </button>
-                <p className="max-w-md text-xs text-white/60">
-                  {uncapped
-                    ? `Bet as much as you have (${(me?.points ?? 0).toLocaleString('en-US')} points, PP first). Lose, and you get nothing back: the half back is only for everyone else. Cash-outs pay a little less: 97% back on average instead of 99%.`
-                    : `Bet as much as you have, but lose and you get none of the half back, even as the ${CRASH_RULES.protectedPlayers}th player (everyone else still does), and cash-outs pay a little less: 97% back on average instead of 99%.`}
-                </p>
-              </div>
-            )}
+            <BetControls value={value} maxBet={maxBet} onChange={changeBet} disabled={busy} />
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"

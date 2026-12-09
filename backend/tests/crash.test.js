@@ -98,10 +98,6 @@ describe("the engine", () => {
         assert.deepEqual(payoutFor({ pp: 10, ppp: 0 }, 0, 0.5), { pp: 5, ppp: 0, total: 5 }, "crashed: half the bet");
         assert.deepEqual(payoutFor({ pp: 6, ppp: 4 }, 0, 0.5), { pp: 3, ppp: 2, total: 5 });
         assert.deepEqual(payoutFor({ pp: 7, ppp: 0 }, 0, 0.5), { pp: 3, ppp: 0, total: 3 }, "3.5 rounds down");
-        // No betting cap: 97/99 of the multiplier, so 97% back on average instead of 99%.
-        assert.deepEqual(payoutFor({ pp: 1000, ppp: 0 }, 2, 0, CRASH_RULES.uncappedPays), { pp: 1000, ppp: 959, total: 1959 }, "1000 x 2 x 97/99 = 1959.6");
-        assert.deepEqual(payoutFor({ pp: 990, ppp: 0 }, 0.99, 0, CRASH_RULES.uncappedPays), { pp: 960, ppp: 0, total: 960 }, "990 x 0.99 x 97/99 = 960.3");
-        assert.equal(Math.round(CRASH.start * CRASH_RULES.uncappedPays * 1e6) / 1e6, 0.97, "from 0.99x: 97%");
         assert.deepEqual(payoutFor({ pp: 10, ppp: 0 }, 0.7, 0.5), { pp: 8, ppp: 0, total: 8 }, "7 back, and 1 of the 3 lost");
         assert.deepEqual(payoutFor({ pp: 1, ppp: 0 }, 0, 0.5), { pp: 0, ppp: 0, total: 0 }, "half of 1 rounds down to nothing");
         assert.deepEqual(payoutFor({ pp: 10, ppp: 0 }, 2.5, 0.5), { pp: 10, ppp: 15, total: 25 });
@@ -141,21 +137,25 @@ const uri = process.env.MONGO_TEST_URI;
 const dbName = uri ? new URL(uri).pathname.slice(1) : "";
 
 describe("the daily plays (shared/crash/rules.js)", () => {
-    test("rounds a day go by the size of the round: 3 alone, 6, 12, 24, then 25 with 5 or more (rooms of up to 30)", () => {
+    test("rounds a day go by the size of the round: 9 alone, 18, 36, 72, then 75 with 5 or more (rooms of up to 30)", () => {
         assert.equal(CRASH_RULES.roomSize, 30);
-        assert.deepEqual([1, 2, 3, 4, 5, 12, 30].map(roundsFor), [3, 6, 12, 24, 25, 25, 25]);
+        assert.deepEqual([1, 2, 3, 4, 5, 12, 30].map(roundsFor), [9, 18, 36, 72, 75, 75, 75]);
         assert.deepEqual([1, 2, 3, 4, 5, 30].map(roundKindFor), ["solo", "group", "group", "group", "protected", "protected"]);
-        // No betting cap: only counts with 5 or more.
-        const status = { dailyPp: 40, maxBet: 10, used: { total: 0 }, points: 5000, banned: null };
-        assert.match(blockedFor(status, 1000, 5), /Bets go up to 10/);
-        assert.equal(blockedFor(status, 1000, 5, { uncapped: true }), null);
-        assert.match(blockedFor(status, 1000, 4, { uncapped: true }), /No betting cap takes 5 or more players/);
-        assert.match(blockedFor(status, 5001, 5, { uncapped: true }), /Not enough points/);
         assert.deepEqual([1, 4, 5, 30].map(isProtected), [false, false, true, true]);
     });
 
+    test("no betting cap: any bet they have the points for, alone or in any room", () => {
+        const status = { dailyPp: 1, used: { total: 0 }, points: 5000, banned: null };
+        for (const players of [1, 2, 4, 5, 30]) {
+            assert.equal(blockedFor(status, 5000, players), null, `everything, in a round of ${players}`);
+            assert.match(blockedFor(status, 5001, players), /Not enough points/);
+        }
+        assert.match(blockedFor(status, 0, 5), /Pick a bet/);
+        assert.match(blockedFor({ ...status, dailyPp: 0 }, 10, 5), /Write a review to play/, "reviews still open the game");
+    });
+
     test("Lord Gang Orca's all in: only while it's on offer, with points, and nothing stashed elsewhere", () => {
-        const status = (allIn, points = 100) => ({ dailyPp: 40, maxBet: 10, points, banned: null, used: { total: 3 }, allIn });
+        const status = (allIn, points = 100) => ({ dailyPp: 40, points, banned: null, used: { total: 9 }, allIn });
         assert.match(allInBlockedFor(status(null)), /Not today/);
         assert.equal(allInBlockedFor(status({ elsewhere: [] })), null);
         assert.match(allInBlockedFor(status({ elsewhere: [] }, 0)), /nothing to put in/);
@@ -166,20 +166,20 @@ describe("the daily plays (shared/crash/rules.js)", () => {
     });
 
     test("they all count together: what's left in each size, and the fewest players still playable", () => {
-        const used = { total: 4 };
-        assert.deepEqual([1, 2, 3, 4, 5].map((players) => playsLeft(used, players)), [0, 2, 8, 20, 21]);
-        assert.equal(playsLeft(used), 21, "the most: a full room's");
-        assert.deepEqual([0, 3, 6, 12, 24, 25].map((total) => playersNeeded({ total })), [1, 2, 3, 4, 5, null]);
+        const used = { total: 12 };
+        assert.deepEqual([1, 2, 3, 4, 5].map((players) => playsLeft(used, players)), [0, 6, 24, 60, 63]);
+        assert.equal(playsLeft(used), 63, "the most: a full room's");
+        assert.deepEqual([0, 9, 18, 36, 72, 75].map((total) => playersNeeded({ total })), [1, 2, 3, 4, 5, null]);
     });
 
-    test("ready or not: alone used up asks for a room; a room too small asks for more players; none left at 25", () => {
-        const status = (total) => ({ dailyPp: 40, maxBet: 10, points: 100, banned: null, used: { total } });
-        assert.equal(blockedFor(status(2), 5, 1), null);
-        assert.match(blockedFor(status(3), 5, 1), /No rounds alone left .*room of 2/);
-        assert.equal(blockedFor(status(3), 5, 2), null);
-        assert.match(blockedFor(status(12), 5, 3), /wait for 4 players/);
-        assert.equal(blockedFor(status(24), 5, 5), null);
-        assert.match(blockedFor(status(25), 5, 5), /No rounds left today/);
+    test("ready or not: alone used up asks for a room; a room too small asks for more players; none left at 75", () => {
+        const status = (total) => ({ dailyPp: 40, points: 100, banned: null, used: { total } });
+        assert.equal(blockedFor(status(8), 5, 1), null);
+        assert.match(blockedFor(status(9), 5, 1), /No rounds alone left \(9 a day\).*room of 2/);
+        assert.equal(blockedFor(status(9), 5, 2), null);
+        assert.match(blockedFor(status(36), 5, 3), /wait for 4 players/);
+        assert.equal(blockedFor(status(74), 5, 5), null);
+        assert.match(blockedFor(status(75), 5, 5), /No rounds left today/);
     });
 });
 
@@ -268,7 +268,7 @@ describe("the rooms", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbName
     test("alone: a solo round with an auto-cash-out; the stake back in PP, profit in P-PP; the round kept", async () => {
         const rider = await member({ reviews: 8, pp: 5, ppp: 5 });
         await rooms.hello(socketOf(rider));
-        await assert.rejects(rooms.solo(idOf(rider), { bet: 3 }), /up to 2/, "a quarter of 8 daily PP");
+        await assert.rejects(rooms.solo(idOf(rider), { bet: 11 }), /Not enough points/, "no cap, but only what they have");
 
         queue = [...ups(13)];
         const view = await rooms.solo(idOf(rider), { bet: 2, autoAt: 1.5 });
@@ -374,9 +374,9 @@ describe("the rooms", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbName
     test("more players, more rounds: alone used up still plays in a room; a round of 5 is protected, half of every loss back; the last round sends a player back to the lobby", async () => {
         const players = [await member(), await member(), await member(), await member(), await member()];
         const [tired, busy, fresh, last] = players;
-        await CrashDay.create({ user: tired._id, day: playDay(), total: 3 });
-        await CrashDay.create({ user: busy._id, day: playDay(), total: 12 });
-        await CrashDay.create({ user: last._id, day: playDay(), total: 24 });
+        await CrashDay.create({ user: tired._id, day: playDay(), total: 9 });
+        await CrashDay.create({ user: busy._id, day: playDay(), total: 36 });
+        await CrashDay.create({ user: last._id, day: playDay(), total: 74 });
         for (const player of players) await rooms.hello(socketOf(player));
 
         await assert.rejects(rooms.solo(idOf(tired), { bet: 1 }), /No rounds alone left/);
@@ -385,10 +385,10 @@ describe("the rooms", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbName
         await rooms.join(idOf(busy), id);
         await rooms.ready(idOf(tired), { bet: 10 });
         await rooms.ready(idOf(tired), { ready: false });
-        await assert.rejects(rooms.ready(idOf(busy), { bet: 10 }), /wait for 4 players/, "12 played: rooms of 4 or more");
+        await assert.rejects(rooms.ready(idOf(busy), { bet: 10 }), /wait for 4 players/, "36 played: rooms of 4 or more");
         await rooms.join(idOf(fresh), id);
         await rooms.join(idOf(last), id);
-        await assert.rejects(rooms.ready(idOf(last), { bet: 10 }), /wait for 5 players/, "24 played: only a full room");
+        await assert.rejects(rooms.ready(idOf(last), { bet: 10 }), /wait for 5 players/, "74 played: only a full room");
         await rooms.join(idOf(players[4]), id);
 
         // It crashes at once: everyone loses their 10, and gets 5 back.
@@ -406,57 +406,57 @@ describe("the rooms", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbName
         assert.deepEqual([saved.kind, saved.players[2].payout.pp], ["protected", 5]);
 
         const totals = await Promise.all([tired, busy, last].map((player) => CrashDay.findOne({ user: player._id, day: playDay() }).lean()));
-        assert.deepEqual(totals.map((day) => day.total), [4, 13, 25]);
+        assert.deepEqual(totals.map((day) => day.total), [10, 37, 75]);
         await until(() => lastFor(last, "crash:kicked"));
-        assert.ok(!room.players.some((player) => player.userId === idOf(last)), "25 of 25 played: out of the room");
+        assert.ok(!room.players.some((player) => player.userId === idOf(last)), "75 of 75 played: out of the room");
         assert.match(lastFor(last, "crash:kicked").message, /last round/);
     });
 
-    test("Remove Betting Cap (No Bet Protection): only in a room of 5 or more; bet anything you have, and none of the half back for you; everyone else keeps theirs", async () => {
-        const [bold, ...rest] = [await member({ pp: 2000, ppp: 0 }), await member(), await member(), await member(), await member()];
+    test("no betting cap in a room of 5: bet anything you have, everyone keeps the half back, and cash-outs pay the whole multiplier", async () => {
+        const [bold, ...rest] = [await member({ reviews: 1, pp: 2000, ppp: 0 }), await member(), await member(), await member(), await member()];
         for (const player of [bold, ...rest]) await rooms.hello(socketOf(player));
         const { id } = await rooms.create(idOf(bold));
         const room = rooms.rooms.get(id);
-        for (const player of rest.slice(0, 3)) await rooms.join(idOf(player), id);
-        assert.throws(() => rooms.setUncap(idOf(bold), { on: true }), /5 or more/, "4 in the room");
-        await assert.rejects(rooms.ready(idOf(bold), { bet: 1000 }), /Bets go up to 10/);
-        await rooms.join(idOf(rest[3]), id);
-
-        rooms.setUncap(idOf(bold), { on: true });
-        assert.equal(room.players[0].uncapped, true);
+        for (const player of rest) await rooms.join(idOf(player), id);
         await assert.rejects(rooms.ready(idOf(bold), { bet: 2001 }), /Not enough points/, "no cap, but only what you have");
-        // It crashes at once: the four keep their half back; no cap, none back.
+
+        // It crashes at once: all five get half of what they lost back, the 1,000 bet too.
         queue = [];
         await rooms.ready(idOf(bold), { bet: 1000 });
         for (const player of rest) await rooms.ready(idOf(player), { bet: 10 });
         await until(() => room.round?.status === "over" && room.last);
-        assert.deepEqual([room.last.kind, room.last.protected], ["protected", true], "the 5 still count: protected for the rest");
+        assert.deepEqual([room.last.kind, room.last.protected], ["protected", true]);
         assert.deepEqual(
-            room.last.players.map((player) => [player.uncapped, player.payout, player.net]),
-            [[true, 0, -1000], ...rest.map(() => [false, 5, -5])]
+            room.last.players.map((player) => [player.payout, player.net]),
+            [[500, -500], ...rest.map(() => [5, -5])]
         );
-        assert.deepEqual(await walletOf(bold), { pp: 1000, ppp: 0 });
-        const saved = await CrashRound.findById(room.last.roundId).lean();
-        assert.deepEqual(saved.players.map((player) => player.uncapped), [true, false, false, false, false]);
+        assert.deepEqual(await walletOf(bold), { pp: 1500, ppp: 0 });
 
-        // Cashing out without the cap: 97/99 of the multiplier (97% back, not 99%); with it, the whole multiplier.
+        // Cashing out: the whole multiplier, for everyone.
         queue = [...ups(40)];
         await rooms.ready(idOf(bold), { bet: 500 });
         for (const player of rest) await rooms.ready(idOf(player), { bet: 10 });
         await until(() => room.round?.status === "playing" && room.round.engine.tick >= 3);
         const out = rooms.cashOut(idOf(bold));
-        const other = rooms.cashOut(idOf(rest[0]));
         await until(() => room.round?.status === "over" && room.last);
-        assert.equal(out.payout, Math.floor(500 * out.multiplier * CRASH_RULES.uncappedPays + 1e-9));
-        assert.equal(other.payout, Math.floor(10 * other.multiplier + 1e-9));
-        // 1,000 PP left after the first round; 500 PP bet: the 500 back as PP, the rest as P-PP.
+        assert.equal(out.payout, Math.floor(500 * out.multiplier + 1e-9));
         assert.ok(out.payout >= 500, `cashed out ahead (${out.payout})`);
-        assert.deepEqual(await walletOf(bold), { pp: 1000, ppp: out.payout - 500 });
+        assert.deepEqual(await walletOf(bold), { pp: 1500, ppp: out.payout - 500 });
+    });
 
-        // Down to 4: the cap's back on.
-        await rooms.leave(idOf(rest[3]));
-        assert.equal(room.players.find((player) => player.userId === idOf(bold)).uncapped, false);
-        await assert.rejects(rooms.ready(idOf(bold), { bet: 1000 }), /Bets go up to 10/);
+    test("no betting cap in a smaller room either: a round of 2 takes a bet of everything", async () => {
+        const [a, b] = [await member({ reviews: 1, pp: 300, ppp: 200 }), await member()];
+        for (const player of [a, b]) await rooms.hello(socketOf(player));
+        const { id } = await rooms.create(idOf(a));
+        const room = rooms.rooms.get(id);
+        await rooms.join(idOf(b), id);
+        queue = [];
+        await rooms.ready(idOf(a), { bet: 500 });
+        await rooms.ready(idOf(b), { bet: 10 });
+        await until(() => room.round?.status === "over" && room.last);
+        assert.deepEqual([room.last.kind, room.last.protected], ["group", false]);
+        assert.deepEqual(room.last.players.map((player) => player.payout), [0, 0], "fewer than 5: nothing back");
+        assert.deepEqual(await walletOf(a), { pp: 0, ppp: 0 });
     });
 
     test("a big room: the first one ready starts the countdown, which never starts a round by itself; Start Game asks the others ready; whoever doesn't answer sits out; 30 is full", async () => {
@@ -514,8 +514,8 @@ describe("the rooms", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbName
         rooms.stopAll();
         rooms = createCrashRooms({ io, random, config: { ...CRASH, tickMs: 5 }, countdownMs: 0, readyMs: 60, offerMs: 60000, graceMs: 20 });
         const [e, f, g, h, i] = [await member(), await member(), await member(), await member(), await member()];
-        // f has played 12: fine in a round of 4, not of 3.
-        await CrashDay.create({ user: f._id, day: playDay(), total: 12 });
+        // f has played 36: fine in a round of 4, not of 3.
+        await CrashDay.create({ user: f._id, day: playDay(), total: 36 });
         for (const player of [e, f, g, h, i]) await rooms.hello(socketOf(player));
         const { id } = await rooms.create(idOf(e));
         const room = rooms.rooms.get(id);
@@ -524,7 +524,7 @@ describe("the rooms", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbName
         queue = [];
         for (const player of [e, f, g]) await rooms.ready(idOf(player), { bet: 5 });
         await until(() => room.startable);
-        await assert.rejects(rooms.startGame(idOf(f)), /A round of 3 gets 12 rounds a day/, "f can't play a round of the 3 ready");
+        await assert.rejects(rooms.startGame(idOf(f)), /A round of 3 gets 36 rounds a day/, "f can't play a round of the 3 ready");
         await rooms.startGame(idOf(g));
         await rooms.ready(idOf(h), { bet: 5 });
         assert.equal(room.offer.answers.get(idOf(h)), "yes", "h readied during the prompt");
@@ -535,7 +535,7 @@ describe("the rooms", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbName
         // f and h it's a round of 3, too small for f, so f sits it out too.
         await until(() => room.last, 3000);
         assert.deepEqual(room.last.players.map((player) => player.userId).sort(), [idOf(g), idOf(h)].sort());
-        assert.match(lastFor(f, "crash:error").message, /^You sat this round out. A round of 3 gets 12 rounds a day/);
+        assert.match(lastFor(f, "crash:error").message, /^You sat this round out. A round of 3 gets 36 rounds a day/);
         assert.equal(room.offer, null);
         assert.equal(room.startable, false);
     });
@@ -616,9 +616,9 @@ describe("the rooms", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbName
         const PlayerDebt = require("../models/playerDebtModel");
         const gambler = await member({ pp: 60, ppp: 40 });
         const friend = await member();
-        await CrashDay.create({ user: gambler._id, day: playDay(), total: 2 });
+        await CrashDay.create({ user: gambler._id, day: playDay(), total: 8 });
         assert.equal((await crash.statusOf(gambler._id)).allIn, null, "rounds alone left: not yet");
-        await CrashDay.updateOne({ user: gambler._id, day: playDay() }, { $set: { total: 3 } });
+        await CrashDay.updateOne({ user: gambler._id, day: playDay() }, { $set: { total: 9 } });
         assert.deepEqual((await crash.statusOf(gambler._id)).allIn, { elsewhere: [] });
 
         // Stashed: poker chips, a loan offer, a loan, Kasino credits.
@@ -643,7 +643,7 @@ describe("the rooms", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbName
         const saved = await CrashRound.findOne({ kind: "allIn", "players.user": gambler._id }).lean();
         assert.deepEqual([saved.players[0].bet, saved.players[0].paid.pp, saved.players[0].paid.ppp, saved.endedBy], [100, 60, 40, "crash"]);
         const day = await CrashDay.findOne({ user: gambler._id, day: playDay() }).lean();
-        assert.deepEqual([day.total, day.allIn], [3, true], "it doesn't use a round");
+        assert.deepEqual([day.total, day.allIn], [9, true], "it doesn't use a round");
         const said = lastFor(gambler, "crash:kicked").message;
         assert.ok(ORCA_LINES.lost.some((line) => said === `Lord Gang Orca: "${line}"`), said);
         assert.ok(!room.players.length && !rooms.rooms.has(view.id), "back to the lobby");
@@ -706,12 +706,12 @@ describe("the rooms", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbName
 
     test("plays are claimed atomically: racing for the last round alone, only one gets it", async () => {
         const racer = await member();
-        await CrashDay.create({ user: racer._id, day: playDay(), total: 2 });
+        await CrashDay.create({ user: racer._id, day: playDay(), total: 8 });
         const results = await Promise.allSettled([1, 2, 3, 4].map(() => crash.claimPlay(racer._id, 1)));
         assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
-        assert.equal((await CrashDay.findOne({ user: racer._id, day: playDay() }).lean()).total, 3);
+        assert.equal((await CrashDay.findOne({ user: racer._id, day: playDay() }).lean()).total, 9);
         await crash.claimPlay(racer._id, 2);
-        assert.equal((await CrashDay.findOne({ user: racer._id, day: playDay() }).lean()).total, 4, "a room of 2 still has rounds");
+        assert.equal((await CrashDay.findOne({ user: racer._id, day: playDay() }).lean()).total, 10, "a room of 2 still has rounds");
     });
 
     test("notifications: 10x or more goes to every member; anything else to the player's followers", async () => {
@@ -766,7 +766,7 @@ describe("the rooms", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbName
         });
         // And an all-in round: the offer comes back too.
         const allInRider = await member({ pp: 30, ppp: 0 });
-        await CrashDay.create({ user: allInRider._id, day: playDay(), total: 3 });
+        await CrashDay.create({ user: allInRider._id, day: playDay(), total: 9 });
         await crash.claimAllIn(allInRider._id);
         const allInId = new mongoose.Types.ObjectId();
         const allInPaid = await crash.takeBet(allInRider._id, 30, allInId);
@@ -779,6 +779,6 @@ describe("the rooms", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbName
         assert.equal((await CrashDay.findOne({ user: rider._id }).lean()).total, 0);
         assert.deepEqual(await walletOf(allInRider), { pp: 30, ppp: 0 });
         const allInDay = await CrashDay.findOne({ user: allInRider._id }).lean();
-        assert.deepEqual([allInDay.total, allInDay.allIn], [3, false]);
+        assert.deepEqual([allInDay.total, allInDay.allIn], [9, false]);
     });
 });
