@@ -8,7 +8,7 @@ const { activeBansOf, banFor, banMessage } = require("./steal/moderation");
 const { payoutFor } = require("../games/crash/engine");
 const { pointsElsewhere } = require("./pointsElsewhere");
 const { feedFromCrash } = require("./jackpotFeed");
-const { allInBlockedFor, blockedFor, maxBetFor, playsLeft, roundsFor } = require("../../shared/crash/rules.js");
+const { allInBlockedFor, blockedFor, playsLeft, roundsFor } = require("../../shared/crash/rules.js");
 
 // Crash in the database: who can play and how much, the daily plays, bets,
 // payouts, and the rounds kept for replays. The rooms and the live rounds
@@ -19,7 +19,7 @@ const { allInBlockedFor, blockedFor, maxBetFor, playsLeft, roundsFor } = require
 
 // ---- Who can play ----
 
-// Where a member stands today: { dailyPp, maxBet, used: { total }, left:
+// Where a member stands today: { dailyPp, used: { total }, left:
 // { alone, total }, points, banned, allIn }. `left`: rounds left today
 // alone, and with 5 or more (the most); `banned`: the message, if an admin
 // has banned them from games; `allIn`: Lord Gang Orca's offer, once their
@@ -38,7 +38,6 @@ async function statusOf(userId, day = playDay()) {
     const offered = !ban && playsLeft(usage, 1) < 1 && !used?.allIn;
     return {
         dailyPp: daily,
-        maxBet: maxBetFor(daily),
         used: usage,
         left: { alone: playsLeft(usage, 1), total: playsLeft(usage) },
         points: (user?.wallet?.pp ?? 0) + (user?.wallet?.ppp ?? 0),
@@ -109,8 +108,8 @@ async function giveBack(userId, paid, roundId) {
 // (games/crash/engine.js payoutFor). In a protected round, `protectShare`
 // of a loss comes back too; a multiplier of 0 is a crash, and only that
 // comes back ("crashProtect"). Resolves to { pp, ppp, total }.
-async function payCashOut(userId, paid, multiplier, roundId, protectShare = 0, pays = 1) {
-    const payout = payoutFor(paid, multiplier, protectShare, pays);
+async function payCashOut(userId, paid, multiplier, roundId, protectShare = 0) {
+    const payout = payoutFor(paid, multiplier, protectShare);
     if (payout.total > 0 && userId) {
         try {
             await changeWallet(userId, () => ({ pp: payout.pp, ppp: payout.ppp }), { reason: multiplier > 0 ? "crashWin" : "crashProtect", crash: roundId });
@@ -148,7 +147,7 @@ function startRound({ room, isPrivate, kind, day }, players, roundId) {
         kind,
         day,
         status: "playing",
-        players: players.map((player) => ({ user: player.userId, bet: player.bet, paid: player.paid, autoAt: player.autoAt, uncapped: Boolean(player.uncapped) })),
+        players: players.map((player) => ({ user: player.userId, bet: player.bet, paid: player.paid, autoAt: player.autoAt })),
         path: [],
     });
 }
@@ -169,7 +168,6 @@ function finishRound(roundId, { path, ticks, endedBy, players }) {
                     bet: player.bet,
                     paid: player.paid,
                     autoAt: player.autoAt,
-                    uncapped: Boolean(player.uncapped),
                     cashedAt: player.cashedAt,
                     cashedTick: player.cashedTick,
                     auto: player.auto,

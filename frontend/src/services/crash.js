@@ -3,7 +3,7 @@ import { api } from './api'
 // Crash over HTTP (backend/routes/crashRouter.js). The game itself is live,
 // over Socket.IO (hooks/useCrash.js).
 
-// Where they stand today: { dailyPp, maxBet, used, left, points, banned }.
+// Where they stand today: { dailyPp, used, left, points, banned }.
 export function getCrashStatus() {
   return api('/crash/status')
 }
