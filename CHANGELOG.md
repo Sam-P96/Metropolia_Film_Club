@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Catflix No Chill's Ruin Run has sound effects: a blip for every jump and
+  lane change, chimes for hearts, a crunch for pet food, a thud for
+  bumping into a pet, thunder for the storm and its strikes, a jingle for
+  each speed-up, and a sound for each way a run ends (crashed, tripped,
+  fell in, knocked out), with a fanfare for a new best. They're made in the
+  browser, with no sound files (`backend/public/pet-forge/ruin-sound.js`),
+  and a 🔊 button in the game's corner turns them off and on (kept for
+  next time).
+
 ### Changed
 - Box Office Crash has no betting cap: a bet can be anything you have, PP
   first, then P-PP, alone or in any room (it was a quarter of your daily

@@ -2147,6 +2147,8 @@ $('raceShuffle').onclick=()=>{if(RC.phase==='running'||RC.phase==='countdown')re
 // ruin-engine.js, shared with the server, which plays every Catflix No Chill run again from the same seed and what
 // the player did. This page draws it, and adds what's only for show (dust, sparks, lightning, the pets' moods).
 const RE=RuinEngine,RUN=RE.RUN,OB=RE.OB;
+// Ruin Run's sound effects (ruin-sound.js): played from what the run does, never from the engine.
+const SFX=name=>{try{window.RuinSound&&window.RuinSound.play(name);}catch(e){}};
 const RN={state:'ready',pet:null,petId:null,guests:[],dist:0,mult:1,lane:1,laneF:1,obs:[],hp:RUN.maxHp,foodBags:0,storm:null,now:0,tick:0,jy:0,
   best:0,banner:null,over:null,overAt:0,lastTap:0,running:false,last:0,layers:null,smoke:[],fx:[],bolts:[],boltFlash:0,flash:0,acc:0,pending:[],inputs:[],enemyPool:[]};
 try{RN.best=+localStorage.getItem('forge.runBest')||0;}catch(e){}
@@ -2247,7 +2249,7 @@ function runSprites(){
 function runReset(){Object.assign(RN,{state:'ready',dist:0,mult:1,lane:1,laneF:1,obs:[],hp:RUN.maxHp,foodBags:0,storm:null,ko:null,jy:0,now:0,tick:0,
   petBack:0,stopUntil:0,over:null,overAt:0,ended:false,banner:null,fx:[],bolts:[],boltFlash:0,flash:0,acc:0,pending:[],inputs:[],wantLane:undefined});
   if(RN.pet)RN.pet.setState('idle');}
-function runStart(seed){runReset();RE.reset(RN,seed??Math.floor(Math.random()*0x7fffffff));if(RN.pet)RN.pet.setState('walk');if(LIVE)runLiveRender();}
+function runStart(seed){runReset();RE.reset(RN,seed??Math.floor(Math.random()*0x7fffffff));if(RN.pet)RN.pet.setState('walk');SFX('start');if(LIVE)runLiveRender();}
 // What the player does is queued, and played at the start of the next tick (and recorded, for the server).
 function runInput(code){if(RN.state==='running')RN.pending.push(code);}
 const laneNow=()=>RN.wantLane??RN.lane;   // the lane they're heading for, with presses not played yet
@@ -2265,7 +2267,19 @@ function runPetState(){
 function enemyPet(o){if(o.pet)return o.pet;const pool=RN.enemyPool.length?RN.enemyPool:(RN.pet?[RN.pet]:[]);const t=pool[o.look%pool.length];if(!t)return null;
   o.pet=new Racer({id:'enemy',name:t.name,form:t.form,map:t.map,guest:true});o.pet.cache=t.cache;o.pet.setState('walk');return o.pet;}
 const POOF={dust:['#e8e2ea','#bdb4c0','#8f8794'],zap:['#fff6a8','#ffffff','#5a5060','#2a2430'],heart:['#ff5a7a','#ffd1dc','#ffffff'],food:['#c98a4a','#f4ead8','#e86a5a'],bolt:['#ffe14a','#fff8c8','#ffffff']};
+// What each of the engine's events sounds like: pickups by what was picked up (their poofs), a bumped
+// pet's dust as it goes, speed-ups by their banner. A zapped pet's poof is the strike's own thunder.
+const POOF_SFX={heart:'heart',food:'food',dust:'poof'};
+function runEventSound(ev){
+  if(ev.type==='poof'){if(POOF_SFX[ev.colors])SFX(POOF_SFX[ev.colors]);}
+  else if(ev.type==='banner'){if(/SPEED/.test(ev.text))SFX('speed');}
+  else if(ev.type==='hit')SFX('hit');
+  else if(ev.type==='storm')SFX('storm');
+  else if(ev.type==='strike')SFX('strike');
+  else if(ev.type==='over')SFX({crash:'crash',trip:'trip',fell:'fell',brawl:'ko'}[ev.why]);
+}
 function runEvent(ev,now){
+  runEventSound(ev);
   if(ev.type==='poof'){runPoof(ev.x,ev.y,now,POOF[ev.colors]||POOF.dust);if(ev.colors==='zap')runPoof(ev.x,ev.y+6,now,['#3a3440','#5a5060']);}
   else if(ev.type==='banner')RN.banner={t:now,txt:ev.text};
   else if(ev.type==='hit')RN.flash=now;
@@ -2279,7 +2293,11 @@ function runUpdate(dt,now){
     while(RN.acc>=RE.TICK_MS&&RN.state==='running'){RN.acc-=RE.TICK_MS;
       const codes=RN.pending.length?RN.pending.splice(0):null;
       if(codes){for(const c of codes)RN.inputs.push(RN.tick*8+c);RN.wantLane=undefined;}
-      for(const ev of RE.step(RN,codes))runEvent(ev,now);}
+      // Jumps, landings and lane changes aren't events: they're heard by what changed in the step.
+      const air=RN.air,lane=RN.lane;
+      for(const ev of RE.step(RN,codes))runEvent(ev,now);
+      if(!air&&RN.air)SFX('jump');else if(air&&!RN.air&&RN.state==='running')SFX('land');
+      if(RN.lane!==lane&&RN.state==='running')SFX('lane');}
     if(RN.state==='over')runOver(now);}
   const pet=RN.pet;if(pet){pet.setState(runPetState());const stopped=RN.now<(RN.stopUntil||0);pet.step(dt*(RN.state==='running'&&!stopped?Math.min(1.8,RN.mult):1));}
   for(const o of RN.obs)if(o.kind==='enemy'){const p=enemyPet(o);if(p){p.setState(o.hitAt||o.zap?'angry':'walk');p.step(dt);}}
@@ -2292,6 +2310,7 @@ function runPoof(x,y,now,cols){for(let i=0;i<14;i++){const a=Math.random()*Math.
 function runOver(now){if(RN.ended)return;RN.ended=true;RN.overAt=now;
   Object.assign(RN.over,{fall:RN.over.why==='fell',vy:0,dy:0});
   const score=RE.metres(RN);if(score>RN.best){RN.best=score;RN.newBest=true;try{localStorage.setItem('forge.runBest',score);}catch(e){}}else RN.newBest=false;
+  if(RN.newBest&&!LIVE&&score>0)setTimeout(()=>SFX('best'),700);   // in the game, the server says if it's a best (runLiveFinish)
   $('runBest').textContent=RN.best+' m';
   if(LIVE)runLiveFinish();
 }
@@ -2471,6 +2490,10 @@ document.addEventListener('keydown',e=>{
   else if(k===' ')doJump();
 });
 document.addEventListener('keyup',e=>{if(e.key===' ')releaseJump();});
+// Sound effects on or off (ruin-sound.js keeps the choice).
+(()=>{const b=$('runSound');if(!window.RuinSound){b.hidden=true;return;}
+  const show=()=>{const on=!RuinSound.muted;b.textContent=on?'🔊':'🔇';b.setAttribute('aria-pressed',String(on));b.setAttribute('aria-label',on?'Sound effects: on':'Sound effects: off');};
+  show();b.addEventListener('click',()=>{RuinSound.setMuted(!RuinSound.muted);show();b.blur();});})();
 /* Touch, two modes (picked above the game in Pet Forge; the game itself only has Swipe, and the buttons under it):
    • Swipe     — swipe up / down anywhere to change lane; tap (or swipe right) to jump (the default)
    • Tap lanes — tap a lane to move there (anywhere above the road = back lane); double-tap to jump
@@ -2620,7 +2643,7 @@ async function runBegin(bet){
 async function runLiveFinish(){const run=RL.run;if(!run)return;RL.run=null;RL.finishing=true;runLiveRender();
   await new Promise(done=>setTimeout(done,700));
   try{const d=await cfx(`/run/${run.id}/finish`,{method:'POST',body:{inputs:RN.inputs,endTick:RN.tick}});
-    RL.result=d.run;RL.best=d.best||null;runLiveTake(d);if(d.pet){livePet(d.pet);RL.error=false;RL.message=`${d.pet.name}: +${RL.status.rules.confidence} confidence.`;}}
+    RL.result=d.run;RL.best=d.best||null;runLiveTake(d);if(RL.best&&(RL.best.site||RL.best.personal))SFX('best');if(d.pet){livePet(d.pet);RL.error=false;RL.message=`${d.pet.name}: +${RL.status.rules.confidence} confidence.`;}}
   catch(e){RL.error=true;RL.message=e.message;runLiveLoad();}finally{RL.finishing=false;runLiveRender();}}
 
 /* ---------- Nekomusume: Kitty Race, in the game: races the server runs (backend/utils/catflix/kittyRace.js) ----------
