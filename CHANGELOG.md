@@ -8,6 +8,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Favourite Film Picker, now the first game on the Games page. Members
+  rank the films they've rated or reviewed two at a time: tap the one you
+  like more, winners meet winners until your #1, then on down to last
+  place. Rank All ranks every film, Rank Top Movies only the films rated at
+  or above a minimum star rating you pick, and Rank MCU just the films on
+  the MCU list. Every mode only has films you've rated or reviewed, so a
+  film you haven't seen never shows up. Each mode is a ranking of its own,
+  kept on the server (`backend/utils/picker.js`), so it carries on between
+  visits and devices. Films rated later, and MCU films admins add, are
+  slotted in with the same question, and Rank Again starts a mode over from
+  the first pick whenever you like (your last finished ranking still counts
+  for Compare, your friends and the bonus until the new one is finished). Undo takes back the last 10 picks, the top 4 can go on
+  your profile as your favourite films, and a reset takes three steps.
+  Your star ratings are hidden while you pick, so they don't sway you;
+  "Show my rating" brings them back after a warning, and is remembered on
+  that device.
+- The admin panel's MCU films page (`/admin/mcu`): the MCU list Rank MCU
+  uses, kept in the database. It starts with the 37 films from Iron Man to
+  The Fantastic Four: First Steps; admins add films from a TMDB search, set
+  their phase, or take them off.
+- Finishing Rank All with 100 or more films doubles your daily PP and your
+  PP cap. Rank Top Movies and Rank MCU don't count, and a reset ends the
+  bonus until Rank All is finished again.
+- Compare your ranking, open once you've finished Rank All or Rank MCU:
+  your ranking next to another member's who finished the same one, over
+  only the films you've both ranked, with how alike they are (the share of
+  pairs you both put in the same order). Members with private profiles,
+  and friends-only ones you aren't friends with, aren't listed.
+- Finishing Rank All or Rank MCU (the first time, or again after Rank
+  Again) tells your friends in their Notifications. A friend who has
+  finished the same ranking sees your top 5 and a Compare button; one who
+  hasn't sees it locked, with "Complete yours and compare!". Each friend
+  only ever has one notification about each of your rankings: finishing
+  again updates it, and brings it back to the top at most once a day.
+  Private profiles tell nobody.
 - Catflix No Chill's Ruin Run has sound effects: a blip for every jump and
   lane change, chimes for hearts, a crunch for pet food, a thud for
   bumping into a pet, thunder for the storm and its strikes, a jingle for

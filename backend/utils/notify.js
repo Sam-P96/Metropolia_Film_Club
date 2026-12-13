@@ -19,7 +19,7 @@ const FROM_ONE_MEMBER = [
     "review", "trending", "reply", "follow", "pvp", ...Object.values(Notification.EVENT_RSVP_TYPES), "cut", "cutReply", "gift", "scratchWin", "scratchJackpot",
     "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...Notification.FARKLE_TYPES, ...Notification.GOMOKU_TYPES, ...Notification.POOL_TYPES, ...Notification.STEAL_TYPES,
     "loanJob", "loanRepay", "loanRepaid", "loanBorrowed", "quizWinner", ...Notification.CRASH_TYPES, ...Notification.FORREST_TYPES, ...Notification.SERPENT_TYPES, ...Notification.RUIN_TYPES,
-    ...Notification.TRADE_TYPES,
+    ...Notification.TRADE_TYPES, ...Notification.PICKER_TYPES,
 ];
 
 // The Farkle notifications that wait for the member to act, pinned to the
@@ -450,6 +450,42 @@ async function noteForrestBest(userId, { fruit, score, level, previous, site }) 
     await sendToEach(members, { type: site ? "forrestRecord" : "forrestBest", forrest: { fruit, score, level, previous }, actors: [userId] });
 }
 
+// Favourite Film Picker (utils/picker.js): `userId` finished their Rank All
+// or Rank MCU (`scope`), with `films` films in it: the first time, or again
+// after Rank Again. Their friends (members they follow who follow them
+// back) hear it, unless their profile is private. Each friend only ever
+// has one about each of their rankings: finishing again updates it and
+// brings it back to the top, but at most once a day (PICKER_RENOTE_MS), so
+// ranking a few films over and over can't flood anyone's Notifications.
+// Whether a friend sees the ranking is decided when their Feed is drawn
+// (utils/picker.js noticeViews).
+const PICKER_RENOTE_MS = 24 * 60 * 60 * 1000;
+async function notePickerDone(userId, scope, films) {
+    const user = await User.findById(userId).select("privacy").lean();
+    if (!user || user.privacy === "private") return;
+    const [following, followers] = await Promise.all([
+        Follow.find({ follower: userId }).distinct("following"),
+        Follow.find({ following: userId }).distinct("follower"),
+    ]);
+    const back = new Set(followers.map(String));
+    const friends = following.filter((id) => back.has(String(id)));
+    if (!friends.length) return;
+
+    const now = new Date();
+    const about = { type: "pickerDone", actors: [userId], "picker.scope": scope };
+    // Theirs from more than a day ago come back to the top.
+    await Notification.updateMany({ ...about, recipient: { $in: friends }, at: { $lt: new Date(now - PICKER_RENOTE_MS) } }, { $set: { at: now } });
+    await Notification.bulkWrite(
+        friends.map((recipient) => ({
+            updateOne: {
+                filter: { ...about, recipient },
+                update: { $set: { "picker.films": films }, $setOnInsert: { at: now } },
+                upsert: true,
+            },
+        }))
+    );
+}
+
 // Wormhole Serpent (utils/serpent.js), as Forrest Bounce's: a run cashed
 // out. 5 times the bet or more (SERPENT.bigWinTimes) is big news: every
 // member hears it, the player included. Anything less goes to the player's
@@ -856,6 +892,7 @@ function forgetKittyRaceInvites(raceId) {
 }
 
 module.exports = {
+    notePickerDone,
     noteCatflixGift,
     noteKittyRaceInvite,
     forgetKittyRaceInvites,

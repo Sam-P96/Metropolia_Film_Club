@@ -194,6 +194,14 @@ const SERPENT_TYPES = ["serpentCashOut", "serpentBigWin", "serpentBest", "serpen
 // lost), previous (the best speed it beat) }.
 const RUIN_TYPES = ["ruinCashOut", "ruinBigWin", "ruinBest", "ruinRecord"];
 
+// Favourite Film Picker (utils/notify.js notePickerDone):
+//   pickerDone  `actors[0]`, their friend, finished their Rank All or Rank
+//               MCU for the first time. `picker`: { scope ("all" or
+//               "mcu"), films (how many it had) }. Their ranking only
+//               shows to a friend who has finished the same one
+//               (utils/picker.js noticeViews).
+const PICKER_TYPES = ["pickerDone"];
+
 // Catflix No Chill's Trade Spell (utils/catflix/trades.js), about `trade`,
 // with `actors[0]` the other member:
 //   tradeOffer     they offered you a card (and points): pinned until you
@@ -238,6 +246,7 @@ const EVENT_RSVP_TYPES = { attending: "eventAttending", interested: "eventIntere
 
 const GAME_TYPES = [
     ...CRASH_TYPES,
+    ...PICKER_TYPES,
     ...FORREST_TYPES,
     ...SERPENT_TYPES,
     ...RUIN_TYPES,
@@ -259,7 +268,7 @@ const notificationSchema = new Schema({
     recipient: {type: Schema.Types.ObjectId, ref: "User", required: true},
     type: {
         type: String,
-        enum: ["like", "dislike", "review", "trending", "reply", "follow", "event", ...Object.values(EVENT_RSVP_TYPES), "pvp", "cut", "cutReply", "payout", "gift", "scratchWin", "scratchJackpot", "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...FARKLE_TYPES, ...GOMOKU_TYPES, ...POOL_TYPES, ...STEAL_TYPES, ...LOAN_TYPES, ...QUIZ_TYPES, ...ADMIN_TYPES, ...SITE_EVENT_TYPES, ...CRASH_TYPES, ...FORREST_TYPES, ...SERPENT_TYPES, ...RUIN_TYPES, ...TRADE_TYPES, ...CATFLIX_TYPES, ...PACK_AWARD_TYPES, ...KITTY_RACE_TYPES, ...SCRATCH_RUSH_TYPES],
+        enum: ["like", "dislike", "review", "trending", "reply", "follow", "event", ...Object.values(EVENT_RSVP_TYPES), "pvp", "cut", "cutReply", "payout", "gift", "scratchWin", "scratchJackpot", "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...FARKLE_TYPES, ...GOMOKU_TYPES, ...POOL_TYPES, ...STEAL_TYPES, ...LOAN_TYPES, ...QUIZ_TYPES, ...ADMIN_TYPES, ...SITE_EVENT_TYPES, ...CRASH_TYPES, ...FORREST_TYPES, ...SERPENT_TYPES, ...RUIN_TYPES, ...PICKER_TYPES, ...TRADE_TYPES, ...CATFLIX_TYPES, ...PACK_AWARD_TYPES, ...KITTY_RACE_TYPES, ...SCRATCH_RUSH_TYPES],
         required: true,
     },
     review: {
@@ -267,7 +276,7 @@ const notificationSchema = new Schema({
         ref: "Review",
         default: null,
         required() {
-            return !["follow", "event", ...Object.values(EVENT_RSVP_TYPES), "pvp", "cut", "cutReply", "payout", "gift", "scratchWin", "scratchJackpot", "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...FARKLE_TYPES, ...GOMOKU_TYPES, ...POOL_TYPES, ...STEAL_TYPES, ...LOAN_TYPES, ...QUIZ_TYPES, ...ADMIN_TYPES, ...SITE_EVENT_TYPES, ...CRASH_TYPES, ...FORREST_TYPES, ...SERPENT_TYPES, ...RUIN_TYPES, ...TRADE_TYPES, ...CATFLIX_TYPES, ...PACK_AWARD_TYPES, ...KITTY_RACE_TYPES, ...SCRATCH_RUSH_TYPES].includes(this.type);
+            return !["follow", "event", ...Object.values(EVENT_RSVP_TYPES), "pvp", "cut", "cutReply", "payout", "gift", "scratchWin", "scratchJackpot", "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...FARKLE_TYPES, ...GOMOKU_TYPES, ...POOL_TYPES, ...STEAL_TYPES, ...LOAN_TYPES, ...QUIZ_TYPES, ...ADMIN_TYPES, ...SITE_EVENT_TYPES, ...CRASH_TYPES, ...FORREST_TYPES, ...SERPENT_TYPES, ...RUIN_TYPES, ...PICKER_TYPES, ...TRADE_TYPES, ...CATFLIX_TYPES, ...PACK_AWARD_TYPES, ...KITTY_RACE_TYPES, ...SCRATCH_RUSH_TYPES].includes(this.type);
         },
     },
     match: {type: Schema.Types.ObjectId, ref: "FarkleMatch", default: null},
@@ -308,6 +317,11 @@ const notificationSchema = new Schema({
         net: {type: Number},
         previous: {type: Number},
         players: {type: Number},
+    },
+    // Favourite Film Picker: the ranking finished.
+    picker: {
+        scope: {type: String},
+        films: {type: Number},
     },
     // Catflix No Chill's Trade Spell: the trade.
     trade: {type: Schema.Types.ObjectId, ref: "CatflixTrade"},
@@ -397,6 +411,7 @@ Notification.CRASH_TYPES = CRASH_TYPES;
 Notification.FORREST_TYPES = FORREST_TYPES;
 Notification.SERPENT_TYPES = SERPENT_TYPES;
 Notification.RUIN_TYPES = RUIN_TYPES;
+Notification.PICKER_TYPES = PICKER_TYPES;
 Notification.TRADE_TYPES = TRADE_TYPES;
 Notification.CATFLIX_TYPES = CATFLIX_TYPES;
 Notification.PACK_AWARD_TYPES = PACK_AWARD_TYPES;

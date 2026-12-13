@@ -34,3 +34,23 @@ export function awardPack(userId, kind) {
 export function runPayoutNow() {
   return api('/wallet/payout', { method: 'POST' })
 }
+
+// Favourite Film Picker's MCU list (/admin/mcu). Each resolves to the
+// whole list: { films: [{ tmdbId, title, year, posterPath, phase }] },
+// oldest first.
+export function getMcuFilms() {
+  return api('/admin/mcu')
+}
+
+// Adds a film by TMDB id; `phase` 1 to 7, or null for none.
+export function addMcuFilm(tmdbId, phase) {
+  return api('/admin/mcu', { method: 'POST', body: { tmdbId, phase } })
+}
+
+export function setMcuPhase(tmdbId, phase) {
+  return api(`/admin/mcu/${tmdbId}`, { method: 'PATCH', body: { phase } })
+}
+
+export function removeMcuFilm(tmdbId) {
+  return api(`/admin/mcu/${tmdbId}`, { method: 'DELETE' })
+}

@@ -81,6 +81,10 @@ const ForrestBounce = lazy(() => import("./pages/ForrestBounce"));
 const ForrestPlay = lazy(() => import("./pages/ForrestPlay"));
 const WormholeSerpent = lazy(() => import("./pages/WormholeSerpent"));
 const WormholeSerpentPlay = lazy(() => import("./pages/WormholeSerpentPlay"));
+const FilmPicker = lazy(() => import("./pages/FilmPicker"));
+const AdminMcu = lazy(() => import("./pages/AdminMcu"));
+const FilmPickerPlay = lazy(() => import("./pages/FilmPickerPlay"));
+const FilmPickerCompare = lazy(() => import("./pages/FilmPickerCompare"));
 const Catflix = lazy(() => import("./pages/Catflix"));
 const AllCats = lazy(() => import("./pages/AllCats"));
 const LordGangOrca = lazy(() => import("./pages/LordGangOrca"));
@@ -171,6 +175,10 @@ function App() {
                 name on their own profile links here. Not in the nav. */}
             <Route path="/admin" element={
               isAuthenticated ? (<AdminPanel />) : (<Navigate to="/login" state={{ from: '/admin' }} />)
+            } />
+            {/* Favourite Film Picker's MCU list, for admins (the server checks). */}
+            <Route path="/admin/mcu" element={
+              isAuthenticated ? (<AdminMcu />) : (<Navigate to="/login" state={{ from: '/admin/mcu' }} />)
             } />
             {/* Pet Forge: the admin panel's pet maker. */}
             <Route path="/admin/pet-forge" element={
@@ -277,6 +285,16 @@ function App() {
             {/* The game itself, on a screen that doesn't scroll. */}
             <Route path="/games/forrest-bounce/play" element={
               isAuthenticated ? (<ForrestPlay />) : (<Navigate to="/login" state={{ from: location.pathname }} />)
+            } />
+            {/* Favourite Film Picker: rank your films two at a time. */}
+            <Route path="/games/favourite-film-picker" element={
+              isAuthenticated ? (<FilmPicker />) : (<Navigate to="/login" state={{ from: location.pathname }} />)
+            } />
+            <Route path="/games/favourite-film-picker/play/:mode" element={
+              isAuthenticated ? (<FilmPickerPlay />) : (<Navigate to="/login" state={{ from: location.pathname }} />)
+            } />
+            <Route path="/games/favourite-film-picker/compare" element={
+              isAuthenticated ? (<FilmPickerCompare />) : (<Navigate to="/login" state={{ from: location.pathname }} />)
             } />
             {/* Wormhole Serpent: grow the longest serpent, cash the best runs out. */}
             <Route path="/games/wormhole-serpent" element={

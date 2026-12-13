@@ -9,11 +9,12 @@ import PpLeaderboard from '../components/wallet/PpLeaderboard'
 // shimmering stand-in.
 const card = (name) => lazy(() => import('../components/games/GameCards').then((cards) => ({ default: cards[name] })))
 
-// Every game on the site, as a card each, in this order: Loan Shark first,
-// then Farkle, Box Office Scratch, Catflix No Chill, Infinite Gomoku, 8 Ball
+// Every game on the site, as a card each, in this order: Favourite Film
+// Picker first, then Loan Shark, Farkle, Box Office Scratch, Catflix No Chill, Infinite Gomoku, 8 Ball
 // Pool, Box Office Crash, Forrest Bounce, Wormhole Serpent, Kino Kasino, Kino
 // Poker, Double or Nothing, Lord Gang Orca, and Steal and Defend last.
 const GAMES = [
+  ['picker', card('FilmPickerCard')],
   ['loanShark', card('LoanSharkCard')],
   ['farkle', card('FarkleCard')],
   ['scratch', card('ScratchCard')],

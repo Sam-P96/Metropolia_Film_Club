@@ -3,6 +3,7 @@ const User = require("../models/userModel");
 const Review = require("../models/reviewModel");
 const WalletTx = require("../models/walletTxModel");
 const { WalletError, dailyPp, giftPpp, leaderboardStages, ppCap } = require("../utils/wallet");
+const { ppBoostOf } = require("../utils/picker");
 const { nextPayoutAt, runPayout } = require("../jobs/dailyPayout");
 const { MEMBER_FIELDS, userSummary } = require("../utils/serialize");
 const { parseOffset } = require("../utils/paging");
@@ -13,18 +14,21 @@ const LEADERBOARD_PAGE = 10;
 const LEADERBOARD_MAX = 100;
 
 // The logged-in member's wallet: both balances, what they get each day,
-// their PP cap, and when the next payout is.
+// their PP cap (both doubled by Favourite Film Picker's bonus: `boost`
+// 2), and when the next payout is.
 const getMyWallet = async (req, res) => {
-    const [user, reviews] = await Promise.all([
+    const [user, reviews, boost] = await Promise.all([
         User.findById(req.user._id).select("wallet").lean(),
         Review.countDocuments({ user: req.user._id }),
+        ppBoostOf(req.user._id),
     ]);
 
     res.json({
         pp: user?.wallet?.pp ?? 0,
         ppp: user?.wallet?.ppp ?? 0,
-        dailyPp: dailyPp(reviews),
-        ppCap: ppCap(reviews),
+        dailyPp: dailyPp(reviews) * boost,
+        ppCap: ppCap(reviews) * boost,
+        boost,
         nextPayoutAt: nextPayoutAt(),
     });
 };

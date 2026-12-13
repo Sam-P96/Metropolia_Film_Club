@@ -33,6 +33,7 @@ const poolRouter = require("./routes/poolRouter");
 const crashRouter = require("./routes/crashRouter");
 const forrestRouter = require("./routes/forrestRouter");
 const serpentRouter = require("./routes/serpentRouter");
+const pickerRouter = require("./routes/pickerRouter");
 const orcaRouter = require("./routes/orcaRouter");
 const quizRouter = require("./routes/quizRouter");
 const adminRouter = require("./routes/adminRouter");
@@ -278,6 +279,7 @@ app.use("/api/pool", refuseGameBans, poolRouter);
 app.use("/api/crash", refuseGameBans, crashRouter);
 app.use("/api/forrest", refuseGameBans, forrestRouter);
 app.use("/api/serpent", refuseGameBans, serpentRouter);
+app.use("/api/picker", refuseGameBans, pickerRouter);
 app.use("/api/orca", refuseGameBans, orcaRouter);
 // Catflix No Chill: pets, their care, the Room Room and the pet shop.
 app.use("/api/catflix", refuseGameBans, catflixRouter);

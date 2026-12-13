@@ -26,6 +26,8 @@ import { SerpentLogo, SerpentTitle } from '../serpent/SerpentChrome'
 import CatflixLogo from '../catflix/CatflixLogo'
 import { getCatflixMe } from '../../services/catflix'
 import { BLACK_FRIDAY } from '../../../../shared/events.js'
+import { PickerLogo, PickerTitle } from '../picker/PickerParts'
+import { PICKER } from '../../../../shared/picker/rules.js'
 
 // Every game's card on the Games page (pages/Games.jsx), one component each.
 // They all take { loggedIn, events }: events says which site events are on
@@ -60,6 +62,27 @@ const SCRATCH_GAMMA = SCRATCH_TICKETS.filter((type) => !hasStars(type.key))
 const SCRATCH_TIMED = SCRATCH_TICKETS.filter((type) => type.hours)
 
 // ---------- Games ----------
+
+// Favourite Film Picker, top of the page: rank your films two at a time.
+export function FilmPickerCard() {
+  return (
+    <GameCard
+      to="/games/favourite-film-picker"
+      logo={<PickerLogo />}
+      title={<PickerTitle />}
+      cta="Rank your films"
+      className="border-brand-gold/40"
+    >
+      <Blurb>
+        Two films at a time: pick the one you like more, until your #1 to last place is ranked. Rank All, your top-rated films or the MCU, then compare
+        with friends.
+      </Blurb>
+      <Blurb>
+        Finish Rank All with {PICKER.bonusMinFilms}+ films for <Gold>{PICKER.bonusTimes}× daily PP</Gold> and a {PICKER.bonusTimes}× PP cap.
+      </Blurb>
+    </GameCard>
+  )
+}
 
 // Shows your pet (none: no pet yet, or logged out). In the Black Friday Sale
 // its aura crystals are half price, and it says so.

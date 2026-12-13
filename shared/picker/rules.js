@@ -1,0 +1,82 @@
+// Favourite Film Picker: the rules both the server (backend/utils/picker.js)
+// and the pages share.
+
+export const PICKER = {
+  // The modes, in the order the landing page shows them. Only Rank All
+  // counts for the bonus; Rank All and Rank MCU open Compare.
+  modes: ['all', 'top', 'mcu'],
+  // Rank Top Movies: films rated at least this many stars (0.5 to 5, in
+  // half steps). Films reviewed without stars are left out.
+  defaultMinStars: 4,
+  // The top this many go on a member's profile (MAX_FAVOURITES in
+  // backend/controllers/userControllers.js).
+  topN: 4,
+  // How many picks Undo can take back.
+  maxUndo: 10,
+  // Finishing Rank All with at least this many films in it doubles a
+  // member's daily PP and their PP cap (backend/utils/wallet.js).
+  bonusMinFilms: 100,
+  bonusTimes: 2,
+}
+
+export const MODE_NAMES = { all: 'Rank All', top: 'Rank Top Movies', mcu: 'Rank MCU' }
+
+export const isMode = (mode) => PICKER.modes.includes(mode)
+
+// A minimum star rating from a page: 0.5 to 5 in half steps, else the
+// default.
+export function minStarsOf(value) {
+  const n = Number(value)
+  return Number.isFinite(n) && n >= 0.5 && n <= 5 && Number.isInteger(n * 2) ? n : PICKER.defaultMinStars
+}
+
+// The Marvel Cinematic Universe's films the MCU list starts with, as
+// [TMDB id, phase, title, year]. The list itself is kept in the database
+// (backend/utils/pickerMcu.js), and admins add to it or take from it on
+// the admin panel's MCU films page (/admin/mcu).
+export const MCU_DEFAULTS = [
+  [1726, 1, 'Iron Man', 2008], [1724, 1, 'The Incredible Hulk', 2008], [10138, 1, 'Iron Man 2', 2010],
+  [10195, 1, 'Thor', 2011], [1771, 1, 'Captain America: The First Avenger', 2011], [24428, 1, 'The Avengers', 2012],
+  [68721, 2, 'Iron Man 3', 2013], [76338, 2, 'Thor: The Dark World', 2013], [100402, 2, 'Captain America: The Winter Soldier', 2014],
+  [118340, 2, 'Guardians of the Galaxy', 2014], [99861, 2, 'Avengers: Age of Ultron', 2015], [102899, 2, 'Ant-Man', 2015],
+  [271110, 3, 'Captain America: Civil War', 2016], [284052, 3, 'Doctor Strange', 2016], [283995, 3, 'Guardians of the Galaxy Vol. 2', 2017],
+  [315635, 3, 'Spider-Man: Homecoming', 2017], [284053, 3, 'Thor: Ragnarok', 2017], [284054, 3, 'Black Panther', 2018],
+  [299536, 3, 'Avengers: Infinity War', 2018], [363088, 3, 'Ant-Man and the Wasp', 2018], [299537, 3, 'Captain Marvel', 2019],
+  [299534, 3, 'Avengers: Endgame', 2019], [429617, 3, 'Spider-Man: Far From Home', 2019],
+  [497698, 4, 'Black Widow', 2021], [566525, 4, 'Shang-Chi and the Legend of the Ten Rings', 2021], [524434, 4, 'Eternals', 2021],
+  [634649, 4, 'Spider-Man: No Way Home', 2021], [453395, 4, 'Doctor Strange in the Multiverse of Madness', 2022],
+  [616037, 4, 'Thor: Love and Thunder', 2022], [505642, 4, 'Black Panther: Wakanda Forever', 2022],
+  [640146, 5, 'Ant-Man and the Wasp: Quantumania', 2023], [447365, 5, 'Guardians of the Galaxy Vol. 3', 2023], [609681, 5, 'The Marvels', 2023],
+  [533535, 5, 'Deadpool & Wolverine', 2024], [822119, 5, 'Captain America: Brave New World', 2025], [986056, 5, 'Thunderbolts*', 2025],
+  [617126, 6, 'The Fantastic Four: First Steps', 2025],
+].map(([tmdbId, phase, title, year]) => ({ tmdbId, phase, title, year, posterPath: null }))
+
+// The MCU's phases an admin can give a film (null: none given).
+export const MCU_PHASES = [1, 2, 3, 4, 5, 6, 7]
+
+// The films a mode ranks, from a member's films ({ tmdbId, rating }), which
+// are only ever films they've rated or reviewed: Rank All every one, Rank
+// Top Movies those rated `minStars` or more, Rank MCU those on the MCU list
+// (`mcu`: a Map or Set of its TMDB ids).
+export function filmsInMode(films, mode, minStars = PICKER.defaultMinStars, mcu = new Set()) {
+  if (mode === 'top') return films.filter((film) => film.rating != null && film.rating >= minStars)
+  if (mode === 'mcu') return films.filter((film) => mcu.has(film.tmdbId))
+  return films
+}
+
+// How alike two rankings of the same films are, as a whole percent: the
+// share of pairs of films both put in the same order (0 to 100). null with
+// fewer than 2 films.
+export function agreement(mine, theirs) {
+  const at = new Map(theirs.map((id, i) => [id, i]))
+  const order = mine.map((id) => at.get(id))
+  let same = 0
+  let pairs = 0
+  for (let i = 0; i < order.length; i++) {
+    for (let j = i + 1; j < order.length; j++) {
+      pairs++
+      if (order[i] < order[j]) same++
+    }
+  }
+  return pairs ? Math.round((same / pairs) * 100) : null
+}

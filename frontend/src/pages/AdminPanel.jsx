@@ -39,6 +39,11 @@ const TOOLS = [
     about: 'Every name style and border on made-up members, side by side.',
   },
   {
+    path: '/admin/mcu',
+    name: 'MCU films',
+    about: 'The list Favourite Film Picker’s Rank MCU uses: add films from a TMDB search, set their phase, or take them off. Members only see the ones they’ve rated or reviewed.',
+  },
+  {
     path: '/daily-quiz/questions',
     name: 'Daily Quiz questions',
     about: 'The queue of questions written for the Daily Quiz: edit, reveal, move or shuffle them. Add more on the Daily Quiz page.',
