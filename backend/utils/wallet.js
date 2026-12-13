@@ -2,10 +2,13 @@ const User = require("../models/userModel");
 const Review = require("../models/reviewModel");
 const WalletTx = require("../models/walletTxModel");
 const { notePayout, noteGift } = require("./notify");
+const { PICKER } = require("../../shared/picker/rules.js");
 
 // Every member has two kinds of points:
 //   PP    Power Points. Paid out at 12:00 each day: 1 per review they've
 //         written, up to 3 days' worth (40 reviews: +40 a day, at most 120).
+//         A finished Rank All of 100 films or more in Favourite Film Picker
+//         doubles both (utils/picker.js ppBoostOf).
 //   P-PP  Premium Power Points, `ppp` in the code. Only won, never capped.
 // Bets take PP first, then P-PP. Winnings are always P-PP. Neither can be
 // bought or cashed out: they only buy things on the site.
@@ -249,7 +252,8 @@ function helsinkiHour(date = new Date()) {
 }
 
 // The daily payout: each member who has written reviews gets 1 PP per
-// review, but never past their cap, and only once per Helsinki day. A
+// review (twice that with Favourite Film Picker's bonus), but never past
+// their cap, and only once per Helsinki day. A
 // member already at their cap still counts as paid, but isn't told, since
 // they got nothing. Returns how many members got PP.
 //
@@ -263,7 +267,9 @@ function helsinkiHour(date = new Date()) {
 // first out of what's left, as P-PP; the rest comes in as usual.
 async function payEveryone(day = helsinkiDay()) {
     const { membersWithLoans, lockedInOffers } = require("./loanShark/daily");
+    const { boostedMembers } = require("./picker");
     const writers = await Review.aggregate([{ $group: { _id: "$user", reviews: { $sum: 1 } } }]);
+    const boosted = await boostedMembers();
     const reviewsOf = new Map(writers.map((row) => [String(row._id), row.reviews]));
     const members = new Map([...writers.map((row) => row._id), ...(await membersWithLoans())].map((id) => [String(id), id]));
     const locked = await lockedInOffers();
@@ -272,7 +278,11 @@ async function payEveryone(day = helsinkiDay()) {
 
     for (const [key, userId] of members) {
         try {
-            const result = await payMember(userId, day, { reviews: reviewsOf.get(key) ?? 0, locked: locked.get(key) ?? 0 });
+            const result = await payMember(userId, day, {
+                reviews: reviewsOf.get(key) ?? 0,
+                locked: locked.get(key) ?? 0,
+                boost: boosted.has(key) ? PICKER.bonusTimes : 1,
+            });
             if (result?.credited > 0) paid += 1;
         } catch (error) {
             // One member's trouble (say, their account was just deleted)
@@ -288,15 +298,17 @@ async function payEveryone(day = helsinkiDay()) {
 class AlreadyPaid extends Error {}
 
 // One member's payout for `day` (`reviews`: how many they've written,
-// `locked`: their PP up in loan offers), loans and all, as one
+// `locked`: their PP up in loan offers, `boost`: 2 with Favourite Film
+// Picker's bonus, looked up if left out), loans and all, as one
 // transaction where the database can (utils/steal/tx.js). Days are
 // compared as text ("2026-11-06"), so a day already paid, or one paid
 // ahead by an admin's Loan Shark test check, is never paid again. Returns
 // { daily, deducted, credited, loans }, or null if they'd been paid.
-async function payMember(userId, day, { reviews = 0, locked = 0 } = {}) {
+async function payMember(userId, day, { reviews = 0, locked = 0, boost } = {}) {
     const { dailyLoans } = require("./loanShark/daily");
     const { inSession } = require("./steal/tx");
-    const daily = dailyPp(reviews);
+    const times = boost ?? (await require("./picker").ppBoostOf(userId));
+    const daily = dailyPp(reviews) * times;
 
     try {
         return await inSession(async (session, after) => {
@@ -311,7 +323,7 @@ async function payMember(userId, day, { reviews = 0, locked = 0 } = {}) {
                 (wallet) => {
                     if ((wallet.lastPayoutDay ?? "") >= day) throw new AlreadyPaid();
                     const toDebt = wallet.ppp < 0 ? Math.min(kept, 0 - wallet.ppp) : 0;
-                    const room = Math.max(0, ppCap(reviews) - wallet.pp - locked);
+                    const room = Math.max(0, ppCap(reviews) * times - wallet.pp - locked);
                     return { pp: Math.min(kept - toDebt, room), ppp: toDebt, lastPayoutDay: day };
                 },
                 { reason: "dailyPayout", session }

@@ -188,7 +188,7 @@ export default function Wallet() {
           {wallet && (
             <p className="mt-2 text-sm text-white/70">
               {wallet.dailyPp > 0
-                ? `+${format(wallet.dailyPp)} PP every day at 12:00, up to ${format(wallet.ppCap)}.`
+                ? `+${format(wallet.dailyPp)} PP every day at 12:00, up to ${format(wallet.ppCap)}${wallet.boost > 1 ? ` (${wallet.boost}× from Favourite Film Picker)` : ''}.`
                 : 'Write a review to start earning: 1 PP per review you have written, every day at 12:00.'}
               {wallet.dailyPp > 0 && wallet.nextPayoutAt && ` Next payout: ${payoutTime(wallet.nextPayoutAt)}.`}
             </p>

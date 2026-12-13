@@ -8,6 +8,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Favourite Film Picker, now the first game on the Games page. Members
+  rank the films they've rated or reviewed two at a time: tap the one you
+  like more, winners meet winners until your #1, then on down to last
+  place. Rank All ranks every film, Rank Top Movies only the films rated at
+  or above a minimum star rating you pick, and Rank MCU just the Marvel
+  Cinematic Universe's (`shared/picker/rules.js`). There's one ranking for
+  every mode, kept on the server (`backend/utils/picker.js`), so it carries
+  on between visits and devices. Films rated later are slotted in with the
+  same question. Undo takes back the last 10 picks, the top 4 can go on
+  your profile as your favourite films, and a reset takes three steps.
+- Finishing Rank All with 100 or more films doubles your daily PP and your
+  PP cap. Rank Top Movies and Rank MCU don't count, and a reset ends the
+  bonus until Rank All is finished again.
+- Compare your ranking, open once you've finished Rank All or Rank MCU:
+  your ranking next to another member's, over only the films you've both
+  ranked (all of them, or the MCU's), with how alike they are (the share
+  of pairs you both put in the same order). Members with private
+  profiles, and friends-only ones you aren't friends with, aren't listed.
 - Catflix No Chill's Ruin Run has sound effects: a blip for every jump and
   lane change, chimes for hearts, a crunch for pet food, a thud for
   bumping into a pet, thunder for the storm and its strikes, a jingle for

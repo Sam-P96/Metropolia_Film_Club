@@ -1,0 +1,291 @@
+// Favourite Film Picker: the ranking on its own (shared/picker/engine.js),
+// then the server's side (utils/picker.js) against a test database: the
+// modes, finishing Rank All, the doubled daily PP and cap, and Compare.
+//
+// From backend/: npm test (or node --test tests/picker.test.js), with
+// MONGO_TEST_URI set to a database whose name ends in _test for the second
+// part.
+const { test, describe, before, after } = require("node:test");
+const assert = require("node:assert/strict");
+const engine = require("../../shared/picker/engine.js");
+const { PICKER, agreement, filmsInMode, minStarsOf } = require("../../shared/picker/rules.js");
+
+// A seeded random, so runs repeat.
+function rng(seed = 1) {
+    let s = seed >>> 0;
+    return () => {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return s / 2 ** 32;
+    };
+}
+
+// Answers every question by `taste` (higher is liked more) until all of
+// `pool` is placed. Returns how many picks it took.
+function rankAll(S, pool, taste, random = rng()) {
+    engine.advance(S, pool, random);
+    let picks = 0;
+    for (let pair = engine.currentPair(S); pair.length; pair = engine.currentPair(S)) {
+        engine.answer(S, pool, taste(pair[0]) >= taste(pair[1]) ? pair[0] : pair[1], random);
+        picks++;
+        assert.ok(picks < 10000, "runs away");
+    }
+    return picks;
+}
+
+describe("the ranking", () => {
+    const ids = Array.from({ length: 40 }, (_, i) => 1000 + i * 7);
+    const taste = (id) => (id * 37) % 101;
+    const truth = [...ids].sort((a, b) => taste(b) - taste(a));
+
+    test("ranks every film in the order picked", () => {
+        const S = engine.fresh();
+        const picks = rankAll(S, ids, taste);
+        assert.deepEqual(engine.placedIn(S, ids), truth);
+        assert.ok(engine.isDone(S, ids));
+        assert.ok(picks < 40 * 8, `took ${picks} picks`);
+    });
+
+    test("places films that come in later with the same question", () => {
+        const S = engine.fresh();
+        const first = ids.slice(0, 30);
+        rankAll(S, first, taste);
+        const picks = rankAll(S, ids, taste);
+        assert.deepEqual(engine.placedIn(S, ids), truth);
+        assert.ok(picks <= 10 * 7, `took ${picks} picks for 10 new films`);
+    });
+
+    test("one mode's ranking carries into another", () => {
+        const S = engine.fresh();
+        const some = ids.filter((id) => id % 2 === 0);
+        rankAll(S, some, taste);
+        assert.ok(engine.isDone(S, some));
+        assert.ok(!engine.isDone(S, ids));
+        rankAll(S, ids, taste);
+        assert.deepEqual(engine.placedIn(S, ids), truth);
+    });
+
+    test("undo takes a pick back, beat and all", () => {
+        const S = engine.fresh();
+        engine.advance(S, ids, rng(3));
+        const before = JSON.stringify({ placed: S.placed, duel: S.duel, beat: S.beat });
+        const [a] = engine.currentPair(S);
+        engine.answer(S, ids, a, rng(4));
+        assert.equal(S.answered, 1);
+        assert.ok(engine.undo(S));
+        assert.equal(JSON.stringify({ placed: S.placed, duel: S.duel, beat: S.beat }), before);
+        assert.equal(S.answered, 0);
+        assert.ok(!engine.undo(S));
+    });
+
+    test("only the last few picks can be undone", () => {
+        const S = engine.fresh();
+        engine.advance(S, ids, rng());
+        for (let i = 0; i < PICKER.maxUndo + 5; i++) engine.answer(S, ids, engine.currentPair(S)[0], rng(i));
+        assert.equal(S.undo.length, PICKER.maxUndo);
+    });
+
+    test("turns away a film that isn't being shown", () => {
+        const S = engine.fresh();
+        engine.advance(S, ids, rng());
+        const other = ids.find((id) => !engine.currentPair(S).includes(id));
+        assert.throws(() => engine.answer(S, ids, other));
+    });
+
+    test("drops a question whose films left the pool", () => {
+        const S = engine.fresh();
+        engine.advance(S, ids, rng());
+        const pair = engine.currentPair(S);
+        engine.settle(S, ids.filter((id) => id !== pair[0]));
+        assert.deepEqual(engine.currentPair(S), []);
+    });
+
+    test("modes and minimum stars", () => {
+        const films = [
+            { tmdbId: 1726, rating: 4.5 },
+            { tmdbId: 5, rating: 3 },
+            { tmdbId: 6, rating: null },
+        ];
+        assert.equal(filmsInMode(films, "all").length, 3);
+        assert.deepEqual(filmsInMode(films, "top", 4).map((f) => f.tmdbId), [1726]);
+        assert.deepEqual(filmsInMode(films, "top", 3).map((f) => f.tmdbId), [1726, 5]);
+        assert.deepEqual(filmsInMode(films, "mcu").map((f) => f.tmdbId), [1726]);
+        assert.equal(minStarsOf("3.5"), 3.5);
+        assert.equal(minStarsOf(3.3), PICKER.defaultMinStars);
+        assert.equal(minStarsOf(9), PICKER.defaultMinStars);
+    });
+
+    test("agreement is the share of pairs in the same order", () => {
+        assert.equal(agreement([1, 2, 3], [1, 2, 3]), 100);
+        assert.equal(agreement([1, 2, 3], [3, 2, 1]), 0);
+        assert.equal(agreement([1, 2, 3], [2, 1, 3]), 67);
+        assert.equal(agreement([1], [1]), null);
+    });
+});
+
+const uri = process.env.MONGO_TEST_URI;
+const dbName = uri ? new URL(uri).pathname.slice(1) : "";
+
+describe("the server", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbName.endsWith("_test") ? "MONGO_TEST_URI's database must end in _test" : false }, () => {
+    const mongoose = require("mongoose");
+    let User;
+    let FilmLog;
+    let Review;
+    let Follow;
+    let PickerRanking;
+    let picker;
+    let wallet;
+
+    before(async () => {
+        await mongoose.connect(uri);
+        await mongoose.connection.dropDatabase();
+        User = require("../models/userModel");
+        FilmLog = require("../models/filmLogModel");
+        Review = require("../models/reviewModel");
+        Follow = require("../models/followModel");
+        PickerRanking = require("../models/pickerRankingModel");
+        picker = require("../utils/picker");
+        wallet = require("../utils/wallet");
+        await PickerRanking.syncIndexes();
+    });
+    after(async () => {
+        await mongoose.disconnect();
+    });
+
+    let count = 0;
+    const member = async (extra = {}) => {
+        count += 1;
+        return User.create({ username: `picker${count}`, email: `picker${count}@test.invalid`, password: "x", wallet: { pp: 0, ppp: 0 }, ...extra });
+    };
+    // `n` films rated 1 to 5 (TMDB ids from `from`), and reviews of the
+    // first `reviews` of them. MCU ids can be added with `mcu`.
+    async function giveFilms(user, n, { from = 1, reviews = 0, mcu = [] } = {}) {
+        const ids = [...Array.from({ length: n }, (_, i) => from + i), ...mcu];
+        await FilmLog.insertMany(
+            ids.map((tmdbId, i) => ({ user: user._id, tmdbId, title: `Film ${tmdbId}`, status: "completed", rating: (i % 10) / 2 + 0.5 }))
+        );
+        await Review.insertMany(
+            ids.slice(0, reviews).map((tmdbId) => ({ user: user._id, tmdbId, filmTitle: `Film ${tmdbId}`, text: "Good." }))
+        );
+        return ids;
+    }
+    // No two films alike (1000003 is prime), so the same taste always
+    // makes the same order.
+    const taste = (id) => (id * 7919) % 1000003;
+    async function playAll(user, mode, minStars) {
+        let view = await picker.open(user._id, { mode, minStars });
+        while (view.question) {
+            const [a, b] = view.question.pair;
+            view = await picker.pick(user._id, { mode, minStars, rev: view.rev, pair: [a, b], winner: taste(a) >= taste(b) ? a : b });
+        }
+        return view;
+    }
+
+    test("films rated or reviewed are ranked; plan-to-watch never", async () => {
+        const user = await member();
+        await giveFilms(user, 5);
+        await FilmLog.create({ user: user._id, tmdbId: 99, title: "Later", status: "plan_to_watch" });
+        await Review.create({ user: user._id, tmdbId: 98, filmTitle: "No stars", text: "Hmm." });
+        const films = await picker.filmsOf(user._id);
+        assert.deepEqual(films.map((f) => f.tmdbId), [1, 2, 3, 4, 5, 98]);
+        const summary = await picker.summaryOf(user._id);
+        assert.equal(summary.films, 6);
+        assert.equal(summary.stars[0.5], 5);
+        assert.equal(summary.canCompare, false);
+    });
+
+    test("finishing Rank All with 100 films doubles daily PP and the PP cap", async () => {
+        const user = await member();
+        await giveFilms(user, 100, { from: 1000, reviews: 10 });
+        assert.equal(await picker.ppBoostOf(user._id), 1);
+
+        const view = await playAll(user, "all");
+        assert.equal(view.done, true);
+        assert.equal(view.ranking.length, 100);
+        assert.deepEqual(view.ranking, [...view.ranking].sort((a, b) => taste(b) - taste(a)));
+        assert.equal(view.bonus.active, true);
+        assert.equal(await picker.ppBoostOf(user._id), 2);
+
+        const paid = await wallet.payMember(user._id, "2026-12-13", { reviews: 10 });
+        assert.equal(paid.credited, 20);
+        await User.updateOne({ _id: user._id }, { $set: { "wallet.pp": 50 } });
+        const capped = await wallet.payMember(user._id, "2026-12-14", { reviews: 10 });
+        assert.equal(capped.credited, 10, "the cap is 60, not 30");
+
+        // A new film to place doesn't take the bonus away; a reset does.
+        await giveFilms(user, 1, { from: 5000 });
+        assert.equal(await picker.ppBoostOf(user._id), 2);
+        await picker.reset(user._id);
+        assert.equal(await picker.ppBoostOf(user._id), 1);
+    });
+
+    test("fewer than 100 films, or Rank Top Movies, never earns the bonus", async () => {
+        const small = await member();
+        await giveFilms(small, 30, { from: 2000 });
+        const done = await playAll(small, "all");
+        assert.equal(done.done, true);
+        assert.equal(done.bonus.active, false);
+        assert.equal((await picker.summaryOf(small._id)).canCompare, true);
+
+        const top = await member();
+        await giveFilms(top, 100, { from: 3000 });
+        const view = await playAll(top, "top", 0.5);
+        assert.equal(view.done, true);
+        assert.equal(await picker.ppBoostOf(top._id), 1);
+        assert.equal((await picker.summaryOf(top._id)).canCompare, false);
+    });
+
+    test("Rank Top Movies only ranks films at the minimum stars or more", async () => {
+        const user = await member();
+        await giveFilms(user, 20, { from: 4000 });
+        const view = await picker.open(user._id, { mode: "top", minStars: 4 });
+        assert.ok(view.films.every((film) => film.rating >= 4));
+        assert.equal(view.films.length, 6);
+    });
+
+    test("a pick for a pair no longer shown is turned away as STALE", async () => {
+        const user = await member();
+        await giveFilms(user, 10, { from: 6000 });
+        const view = await picker.open(user._id, { mode: "all" });
+        const [a, b] = view.question.pair;
+        await picker.pick(user._id, { mode: "all", rev: view.rev, pair: [a, b], winner: a });
+        await assert.rejects(picker.pick(user._id, { mode: "all", rev: view.rev, pair: [a, b], winner: b }), { code: "STALE" });
+        await assert.rejects(picker.pick(user._id, { mode: "mcu", pair: [a, b], winner: b }), { code: "STALE" });
+        const undone = await picker.undo(user._id, { mode: "all" });
+        assert.equal(undone.answered, 0);
+    });
+
+    test("Rank MCU opens Compare, over the films both ranked", async () => {
+        const mcu = [1726, 24428, 118340, 299534, 634649];
+        const a = await member();
+        const b = await member();
+        const hidden = await member({ privacy: "private" });
+        await giveFilms(a, 3, { from: 7000, mcu });
+        await giveFilms(b, 3, { from: 7100, mcu: mcu.slice(0, 4) });
+        await giveFilms(hidden, 3, { from: 7200, mcu });
+        await assert.rejects(picker.comparable(a._id), { status: 403 });
+
+        const done = await playAll(a, "mcu");
+        assert.equal(done.result.finished, "mcu");
+        await playAll(b, "mcu");
+        await playAll(hidden, "mcu");
+
+        const list = await picker.comparable(a._id);
+        const names = list.map((row) => row.user.username);
+        assert.ok(names.includes(b.username));
+        assert.ok(!names.includes(hidden.username), "a private profile stays out");
+        assert.equal(list.find((row) => row.user.username === b.username).shared, 4);
+
+        const cmp = await picker.compare(a._id, b._id, "mcu");
+        assert.equal(cmp.mine.length, 4);
+        assert.deepEqual([...cmp.mine].sort(), [...cmp.theirs].sort());
+        assert.equal(cmp.agreement, 100, "same taste, same order");
+        await assert.rejects(picker.compare(a._id, hidden._id), { status: 404 });
+
+        await Follow.create([
+            { follower: a._id, following: hidden._id },
+            { follower: hidden._id, following: a._id },
+        ]);
+        await User.updateOne({ _id: hidden._id }, { $set: { privacy: "friends" } });
+        assert.ok((await picker.comparable(a._id)).some((row) => row.user.username === hidden.username), "friends can see it");
+    });
+});

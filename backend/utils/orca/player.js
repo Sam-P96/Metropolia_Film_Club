@@ -105,16 +105,19 @@ const reviewsOf = (userId) => Review.countDocuments({ user: userId });
 // One beg's worth: half their daily PP (BEG.share), rounded up, at least 1.
 const begAmount = (reviews) => Math.max(1, Math.ceil(dailyPp(reviews) * BEG.share));
 
-// Pays a beg: `pp` in PP, never past their PP cap (reviews x 3, counting PP
-// up in loan offers, like the daily payout), and `ppp` in P-PP. Resolves to
+// Pays a beg: `pp` in PP, never past their PP cap (reviews x 3, doubled by
+// Favourite Film Picker's bonus, counting PP up in loan offers, like the
+// daily payout), and `ppp` in P-PP. Resolves to
 // what was paid, { pp, ppp }.
 async function pay(userId, reviews, pp, ppp = 0) {
     const { lockedInOffers } = require("../loanShark/daily");
+    const { ppBoostOf } = require("../picker");
     const locked = (await lockedInOffers()).get(String(userId)) ?? 0;
+    const boost = await ppBoostOf(userId);
     const change = await changeWallet(
         userId,
         (wallet) => {
-            const room = Math.max(0, ppCap(reviews) - wallet.pp - locked);
+            const room = Math.max(0, ppCap(reviews) * boost - wallet.pp - locked);
             const paid = { pp: Math.min(pp, room), ppp };
             return paid.pp > 0 || paid.ppp > 0 ? paid : null;
         },
