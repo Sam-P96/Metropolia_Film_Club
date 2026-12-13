@@ -61,3 +61,26 @@ export const BackLink = ({ to = '/games/favourite-film-picker', children = 'Favo
     ← {children}
   </Link>
 )
+
+// A yes-or-no question over the page, like Rank Again's.
+export function ConfirmDialog({ title, children, confirm, cancel = 'Cancel', onConfirm, onCancel, busy = false, error = null }) {
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-3 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="pickerConfirmTitle">
+      <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-ink-light p-5">
+        <h3 id="pickerConfirmTitle" className="font-['Bebas_Neue'] text-3xl tracking-wide text-white">
+          {title}
+        </h3>
+        <div className="mt-1 text-sm text-white/70">{children}</div>
+        {error && <p className="mt-2 text-sm text-red-300">{error}</p>}
+        <div className="mt-5 flex justify-end gap-2">
+          <button type="button" autoFocus onClick={onCancel} className="rounded-full border border-white/20 px-4 py-2 font-semibold text-white">
+            {cancel}
+          </button>
+          <button type="button" disabled={busy} onClick={onConfirm} className="rounded-full bg-brand-gold px-4 py-2 font-semibold text-[#1a1300] disabled:opacity-50">
+            {confirm}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}

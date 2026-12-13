@@ -24,7 +24,13 @@ export function undoPick(view) {
   return api('/picker/undo', { method: 'POST', body: { mode: view.mode, minStars: view.minStars, rev: view.rev } })
 }
 
-// Clears the whole ranking. Answers like getPicker.
+// Rank Again: starts `mode`'s ranking over from the first pick. Answers
+// like openPicker.
+export function rankAgain(mode, minStars) {
+  return api('/picker/again', { method: 'POST', body: { mode, minStars } })
+}
+
+// Clears every ranking. Answers like getPicker.
 export function resetPicker() {
   return api('/picker', { method: 'DELETE' })
 }

@@ -451,10 +451,15 @@ async function noteForrestBest(userId, { fruit, score, level, previous, site }) 
 }
 
 // Favourite Film Picker (utils/picker.js): `userId` finished their Rank All
-// or Rank MCU (`scope`) for the first time, with `films` films in it.
-// Their friends (members they follow who follow them back) hear it, unless
-// their profile is private. Whether a friend sees their ranking is decided
-// when the friend's Feed is drawn (utils/picker.js noticeViews).
+// or Rank MCU (`scope`), with `films` films in it: the first time, or again
+// after Rank Again. Their friends (members they follow who follow them
+// back) hear it, unless their profile is private. Each friend only ever
+// has one about each of their rankings: finishing again updates it and
+// brings it back to the top, but at most once a day (PICKER_RENOTE_MS), so
+// ranking a few films over and over can't flood anyone's Notifications.
+// Whether a friend sees the ranking is decided when their Feed is drawn
+// (utils/picker.js noticeViews).
+const PICKER_RENOTE_MS = 24 * 60 * 60 * 1000;
 async function notePickerDone(userId, scope, films) {
     const user = await User.findById(userId).select("privacy").lean();
     if (!user || user.privacy === "private") return;
@@ -464,7 +469,21 @@ async function notePickerDone(userId, scope, films) {
     ]);
     const back = new Set(followers.map(String));
     const friends = following.filter((id) => back.has(String(id)));
-    await sendToEach(friends, { type: "pickerDone", picker: { scope, films }, actors: [userId] });
+    if (!friends.length) return;
+
+    const now = new Date();
+    const about = { type: "pickerDone", actors: [userId], "picker.scope": scope };
+    // Theirs from more than a day ago come back to the top.
+    await Notification.updateMany({ ...about, recipient: { $in: friends }, at: { $lt: new Date(now - PICKER_RENOTE_MS) } }, { $set: { at: now } });
+    await Notification.bulkWrite(
+        friends.map((recipient) => ({
+            updateOne: {
+                filter: { ...about, recipient },
+                update: { $set: { "picker.films": films }, $setOnInsert: { at: now } },
+                upsert: true,
+            },
+        }))
+    );
 }
 
 // Wormhole Serpent (utils/serpent.js), as Forrest Bounce's: a run cashed

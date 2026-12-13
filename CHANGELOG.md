@@ -14,10 +14,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   place. Rank All ranks every film, Rank Top Movies only the films rated at
   or above a minimum star rating you pick, and Rank MCU just the films on
   the MCU list. Every mode only has films you've rated or reviewed, so a
-  film you haven't seen never shows up. There's one ranking for
-  every mode, kept on the server (`backend/utils/picker.js`), so it carries
-  on between visits and devices. Films rated later are slotted in with the
-  same question. Undo takes back the last 10 picks, the top 4 can go on
+  film you haven't seen never shows up. Each mode is a ranking of its own,
+  kept on the server (`backend/utils/picker.js`), so it carries on between
+  visits and devices. Films rated later, and MCU films admins add, are
+  slotted in with the same question, and Rank Again starts a mode over from
+  the first pick whenever you like (your last finished ranking still counts
+  for Compare, your friends and the bonus until the new one is finished). Undo takes back the last 10 picks, the top 4 can go on
   your profile as your favourite films, and a reset takes three steps.
   Your star ratings are hidden while you pick, so they don't sway you;
   "Show my rating" brings them back after a warning, and is remembered on
@@ -34,10 +36,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   only the films you've both ranked, with how alike they are (the share of
   pairs you both put in the same order). Members with private profiles,
   and friends-only ones you aren't friends with, aren't listed.
-- Finishing Rank All or Rank MCU for the first time tells your friends in
-  their Notifications. A friend who has finished the same ranking sees your
-  top 5 and a Compare button; one who hasn't sees it locked, with "Complete
-  yours and compare!". Private profiles tell nobody.
+- Finishing Rank All or Rank MCU (the first time, or again after Rank
+  Again) tells your friends in their Notifications. A friend who has
+  finished the same ranking sees your top 5 and a Compare button; one who
+  hasn't sees it locked, with "Complete yours and compare!". Each friend
+  only ever has one notification about each of your rankings: finishing
+  again updates it, and brings it back to the top at most once a day.
+  Private profiles tell nobody.
 - Catflix No Chill's Ruin Run has sound effects: a blip for every jump and
   lane change, chimes for hearts, a crunch for pet food, a thud for
   bumping into a pet, thunder for the storm and its strikes, a jingle for

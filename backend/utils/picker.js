@@ -56,11 +56,19 @@ const idsOf = (films) => films.map((film) => film.tmdbId);
 // `mcu`: the MCU list (utils/pickerMcu.js mcuMap), for its phase tags.
 const filmView = (film, mcu) => ({ ...film, phase: mcu.get(film.tmdbId) ?? null });
 
-// Their ranking as saved, or a fresh one (rev 0, not saved yet).
+// Their rankings as saved, or fresh ones (rev 0, not saved yet). Each mode
+// is a ranking of its own: `states` { all, top, mcu }, as engine.js keeps
+// them. `finished` { all, mcu }: the order of their last finished Rank All
+// and Rank MCU. Compare and friends' notifications go by it, so a ranking
+// being done again (Rank Again), or with a new film to place, still counts
+// as it was until it's finished again.
 async function rankingOf(userId) {
     const doc = await PickerRanking.findOne({ user: userId }).lean();
-    return doc ?? { user: userId, state: null, mode: "all", minStars: PICKER.defaultMinStars, rev: 0, allDoneAt: null, allDoneFilms: 0, mcuDoneAt: null };
+    return (
+        doc ?? { user: userId, states: {}, finished: {}, minStars: PICKER.defaultMinStars, rev: 0, allDoneAt: null, allDoneFilms: 0, mcuDoneAt: null }
+    );
 }
+const stateOf = (doc, mode) => doc.states?.[mode] ?? engine.fresh();
 
 // Saves `set` over the ranking at `doc.rev`. Someone else saved first (a
 // second tab): STALE.
@@ -79,39 +87,56 @@ async function save(doc, set) {
     Object.assign(doc, set, { rev: doc.rev + 1 });
 }
 
-// What finishing this mode now changes: Rank All's time and size, Rank
-// MCU's time. Rank Top Movies never counts.
-function finished(doc, S, films, mode, mcu) {
-    const set = {};
-    if (mode === "all") {
-        const pool = idsOf(films);
-        if (engine.isDone(S, pool) && (!doc.allDoneAt || pool.length > doc.allDoneFilms)) {
-            set.allDoneAt = new Date();
-            set.allDoneFilms = Math.max(doc.allDoneFilms ?? 0, pool.length);
+// Runs `work` (which loads the ranking and saves it) again if another save
+// got in first. Opening a mode does it twice at once now and then (a
+// double click, or React running a page's loading twice while developing),
+// and the loser shouldn't be told about "another tab": it just goes again.
+async function retrying(work) {
+    for (let tries = 1; ; tries++) {
+        try {
+            return await work();
+        } catch (error) {
+            if (error?.code !== "STALE" || tries >= 4) throw error;
         }
     }
-    if (mode === "mcu" && !doc.mcuDoneAt && engine.isDone(S, idsOf(filmsInMode(films, "mcu", null, mcu)))) set.mcuDoneAt = new Date();
-    return set;
 }
 
-// Finishing Rank All or Rank MCU for the first time tells their friends
-// (utils/notify.js notePickerDone), once ever for each. What to save for it.
-function announcements(doc, done) {
-    const set = {};
-    if (done.allDoneAt && !doc.allAnnouncedAt) set.allAnnouncedAt = done.allDoneAt;
-    if (done.mcuDoneAt && !doc.mcuAnnouncedAt) set.mcuAnnouncedAt = done.mcuDoneAt;
-    return set;
+// A mode's ranking with `S` in it, to save.
+const withState = (doc, mode, S) => ({ states: { ...(doc.states ?? {}), [mode]: S } });
+
+// What finishing Rank All or Rank MCU now changes: its order in
+// `finished`, and when (Rank All's size counts for the bonus). Rank Top
+// Movies never counts. `tell`: their friends hear it (utils/notify.js
+// notePickerDone), on the first finish and on one after Rank Again, but
+// not for a new film slotted into a finished ranking.
+function finishing(doc, S, films, mode, mcu) {
+    const none = { set: {}, tell: false };
+    if (mode === "top") return none;
+    const pool = idsOf(filmsInMode(films, mode, null, mcu));
+    if (!engine.isDone(S, pool)) return none;
+    const order = engine.placedIn(S, pool);
+    const before = doc.finished?.[mode];
+    const changed = !before || before.length !== order.length || before.some((id, i) => id !== order[i]);
+    if (!changed && !S.again) return none;
+    const tell = !before || Boolean(S.again);
+    delete S.again;
+    const set = { finished: { ...(doc.finished ?? {}), [mode]: order } };
+    if (mode === "all") {
+        set.allDoneAt = new Date();
+        set.allDoneFilms = Math.max(doc.allDoneFilms ?? 0, order.length);
+    } else {
+        set.mcuDoneAt = new Date();
+    }
+    return { set, tell };
 }
 
-// Tells their friends, after the save that won (a second tab's can't).
-// A notification that fails mustn't undo the pick.
-async function announce(userId, said, films, mcu) {
-    const { notePickerDone } = require("./notify");
-    const sends = [];
-    if (said.allAnnouncedAt) sends.push(notePickerDone(userId, "all", films.length));
-    if (said.mcuAnnouncedAt) sends.push(notePickerDone(userId, "mcu", filmsInMode(films, "mcu", null, mcu).length));
-    for (const result of await Promise.allSettled(sends)) {
-        if (result.status === "rejected") console.error("Favourite Film Picker notification failed:", result.reason?.message);
+// Tells their friends they finished `mode`, after the save that won (a
+// second tab's can't). A notification that fails mustn't undo the pick.
+async function tellFriends(userId, mode, films) {
+    try {
+        await require("./notify").notePickerDone(userId, mode, films);
+    } catch (error) {
+        console.error("Favourite Film Picker notification failed:", error.message);
     }
 }
 
@@ -131,22 +156,27 @@ function bonusView(doc, films) {
 
 // The landing page: how many films each mode has, how far they've got,
 // the bonus, and whether Compare is open. `stars`: how many films have each
-// rating or more, for Rank Top Movies' minimum.
+// rating or more, for Rank Top Movies' minimum. Each mode's progress:
+// { films, placed, done, again (being done again), finished (Rank All and
+// Rank MCU: finished before) }.
 async function summaryOf(userId) {
     const [doc, films, mcu] = await Promise.all([rankingOf(userId), filmsOf(userId), mcuMap()]);
-    const S = doc.state ?? engine.fresh();
-    const progress = (pool) => ({ films: pool.length, placed: engine.placedIn(S, pool).length, done: engine.isDone(S, pool) });
+    const progress = (mode, pool) => {
+        const S = stateOf(doc, mode);
+        const done = engine.isDone(S, pool);
+        return { films: pool.length, placed: engine.placedIn(S, pool).length, done, again: Boolean(S.again), finished: mode === "top" ? done : Boolean(doc.finished?.[mode]) };
+    };
     const stars = {};
     for (let s = 0.5; s <= 5; s += 0.5) stars[s] = films.filter((film) => film.rating != null && film.rating >= s).length;
     return {
         films: films.length,
         stars,
         minStars: doc.minStars ?? PICKER.defaultMinStars,
-        answered: S.answered,
+        answered: PICKER.modes.reduce((sum, mode) => sum + stateOf(doc, mode).answered, 0),
         progress: {
-            all: progress(idsOf(films)),
-            top: progress(idsOf(filmsInMode(films, "top", doc.minStars))),
-            mcu: progress(idsOf(filmsInMode(films, "mcu", null, mcu))),
+            all: progress("all", idsOf(films)),
+            top: progress("top", idsOf(filmsInMode(films, "top", doc.minStars))),
+            mcu: progress("mcu", idsOf(filmsInMode(films, "mcu", null, mcu))),
         },
         mcuDone: Boolean(doc.mcuDoneAt),
         bonus: bonusView(doc, films),
@@ -156,9 +186,9 @@ async function summaryOf(userId) {
 
 // The play page: the films in play, their ranking so far, the films still
 // to place, the question, and the profile's favourites (for "Update
-// favourite films").
+// favourite films"). `again`: being done again with Rank Again.
 async function playView(userId, doc, films, mcu, mode, minStars, extra = {}) {
-    const S = doc.state;
+    const S = stateOf(doc, mode);
     const inPlay = filmsInMode(films, mode, minStars, mcu);
     const pool = idsOf(inPlay);
     const ranking = engine.placedIn(S, pool);
@@ -182,6 +212,7 @@ async function playView(userId, doc, films, mcu, mode, minStars, extra = {}) {
         answered: S.answered,
         undo: S.undo.length,
         done: engine.isDone(S, pool),
+        again: Boolean(S.again),
         favourites: user?.favouriteFilms ?? [],
         bonus: bonusView(doc, films),
         canCompare: canCompare(doc),
@@ -193,14 +224,26 @@ function scopeOf(mode, minStars) {
     if (!isMode(mode)) throw new PickerError("Pick Rank All, Rank Top Movies or Rank MCU.");
     return { mode, minStars: mode === "top" ? minStarsOf(minStars) : PICKER.defaultMinStars };
 }
-const sameScope = (doc, { mode, minStars }) => doc.mode === mode && (mode !== "top" || doc.minStars === minStars);
+
+// Saves a mode's ranking after a change, finishing it if it now is, and
+// tells their friends if that's news. Resolves to `finishing`'s set.
+async function commit(userId, doc, films, mcu, scope, S, extra = {}) {
+    const { set, tell } = finishing(doc, S, films, scope.mode, mcu);
+    await save(doc, { ...withState(doc, scope.mode, S), ...extra, ...set });
+    if (tell) await tellFriends(userId, scope.mode, set.finished[scope.mode].length);
+    return set;
+}
 
 // Opens a mode: works out the question, and saves it.
-async function open(userId, body = {}) {
+function open(userId, body = {}) {
     const scope = scopeOf(body.mode, body.minStars);
+    return retrying(() => opening(userId, scope));
+}
+async function opening(userId, scope) {
     const [doc, films, mcu] = await Promise.all([rankingOf(userId), filmsOf(userId), mcuMap()]);
-    const S = doc.state ?? engine.fresh();
-    if (!sameScope(doc, scope)) {
+    const S = stateOf(doc, scope.mode);
+    const topChanged = scope.mode === "top" && doc.minStars !== scope.minStars;
+    if (topChanged) {
         // Other films are in play: drop the question, and the undo too.
         S.duel = S.ins = null;
         S.undo = [];
@@ -208,21 +251,18 @@ async function open(userId, body = {}) {
     const pool = idsOf(filmsInMode(films, scope.mode, scope.minStars, mcu));
     engine.settle(S, pool);
     engine.advance(S, pool);
-    const done = finished(doc, S, films, scope.mode, mcu);
-    const said = announcements(doc, done);
-    await save(doc, { state: S, mode: scope.mode, ...(scope.mode === "top" && { minStars: scope.minStars }), ...done, ...said });
-    await announce(userId, said, films, mcu);
-    doc.state = S;
+    await commit(userId, doc, films, mcu, scope, S, topChanged ? { minStars: scope.minStars } : {});
     return playView(userId, doc, films, mcu, scope.mode, scope.minStars);
 }
 
-// Loads their ranking for a pick or an undo in `scope`. The page must be
-// on the mode the ranking is (else STALE).
+// Loads a mode's ranking for a pick or an undo. The page must be on the
+// ranking as it is (else STALE).
 async function loadFor(userId, body) {
     const scope = scopeOf(body.mode, body.minStars);
     const [doc, films, mcu] = await Promise.all([rankingOf(userId), filmsOf(userId), mcuMap()]);
-    if (!doc.state || !sameScope(doc, scope) || (body.rev != null && Number(body.rev) !== doc.rev)) throw STALE();
-    return { scope, doc, films, mcu, S: doc.state, pool: idsOf(filmsInMode(films, scope.mode, scope.minStars, mcu)) };
+    const stale = !doc.states?.[scope.mode] || (scope.mode === "top" && doc.minStars !== scope.minStars) || (body.rev != null && Number(body.rev) !== doc.rev);
+    if (stale) throw STALE();
+    return { scope, doc, films, mcu, S: doc.states[scope.mode], pool: idsOf(filmsInMode(films, scope.mode, scope.minStars, mcu)) };
 }
 
 // They picked `winner` from `pair` (the two films they were shown).
@@ -238,14 +278,11 @@ async function pick(userId, body = {}) {
 
     const hadBonus = hasBonus(doc);
     const result = engine.answer(S, pool, winner);
-    const done = finished(doc, S, films, scope.mode, mcu);
-    const said = announcements(doc, done);
-    await save(doc, { state: S, ...done, ...said });
-    await announce(userId, said, films, mcu);
+    const set = await commit(userId, doc, films, mcu, scope, S);
     return playView(userId, doc, films, mcu, scope.mode, scope.minStars, {
         result: {
             ...result,
-            finished: done.allDoneAt ? "all" : done.mcuDoneAt ? "mcu" : null,
+            finished: set.allDoneAt ? "all" : set.mcuDoneAt ? "mcu" : null,
             bonusNow: !hadBonus && hasBonus(doc),
         },
     });
@@ -257,15 +294,29 @@ async function undo(userId, body = {}) {
     if (!engine.undo(S)) throw new PickerError("There's nothing to undo.");
     engine.settle(S, pool);
     engine.advance(S, pool);
-    await save(doc, { state: S });
+    await save(doc, withState(doc, scope.mode, S));
     return playView(userId, doc, films, mcu, scope.mode, scope.minStars);
 }
 
-// Clears their whole ranking. Rank All and Rank MCU are no longer
-// finished, so the bonus and Compare go until they finish again.
+// Rank Again: starts one mode's ranking over from the first pick, whether
+// anything changed or not. Their last finished order still counts (Compare,
+// friends, the bonus) until the new one is finished and takes its place.
+function rankAgain(userId, body = {}) {
+    const scope = scopeOf(body.mode, body.minStars);
+    return retrying(() => startingAgain(userId, scope));
+}
+async function startingAgain(userId, scope) {
+    const [doc, films, mcu] = await Promise.all([rankingOf(userId), filmsOf(userId), mcuMap()]);
+    const S = { ...engine.fresh(), again: true };
+    engine.advance(S, idsOf(filmsInMode(films, scope.mode, scope.minStars, mcu)));
+    await save(doc, { ...withState(doc, scope.mode, S), ...(scope.mode === "top" && { minStars: scope.minStars }) });
+    return playView(userId, doc, films, mcu, scope.mode, scope.minStars);
+}
+
+// Clears every ranking. Rank All and Rank MCU are no longer finished, so
+// the bonus and Compare go until they finish again.
 async function reset(userId) {
-    const doc = await rankingOf(userId);
-    await save(doc, { state: engine.fresh(), allDoneAt: null, allDoneFilms: 0, mcuDoneAt: null });
+    await retrying(async () => save(await rankingOf(userId), { states: {}, finished: {}, allDoneAt: null, allDoneFilms: 0, mcuDoneAt: null }));
     return summaryOf(userId);
 }
 
@@ -280,10 +331,11 @@ async function canSee(owner, viewerId) {
     return privacy === "friends" && (await areFriends(owner._id, viewerId));
 }
 
-// Placed films that are still among their films, in order.
-const rankedOf = (doc, films) => {
+// Their last finished Rank All or Rank MCU (`scope`), in order, without
+// films no longer among their films.
+const rankedOf = (doc, films, scope) => {
     const have = new Set(idsOf(films));
-    return (doc.state?.placed ?? []).filter((id) => have.has(id));
+    return (doc?.finished?.[scope] ?? []).filter((id) => have.has(id));
 };
 
 // Which rankings two members can compare: the ones both have finished
@@ -298,9 +350,9 @@ async function comparable(userId) {
     const doc = await rankingOf(userId);
     if (!canCompare(doc)) throw new PickerError("Finish Rank All or Rank MCU to compare rankings.", 403);
     const [myFilms, mcu] = await Promise.all([filmsOf(userId), mcuMap()]);
-    const mine = new Set(rankedOf(doc, myFilms));
+    const mine = { all: new Set(rankedOf(doc, myFilms, "all")), mcu: new Set(rankedOf(doc, myFilms, "mcu")) };
     const others = await PickerRanking.find({ user: { $ne: userId }, $or: [{ allDoneAt: { $ne: null } }, { mcuDoneAt: { $ne: null } }] })
-        .select("user state.placed allDoneAt mcuDoneAt")
+        .select("user finished allDoneAt mcuDoneAt")
         .populate("user", MEMBER_FIELDS)
         .lean();
     const friends = new Set(
@@ -318,11 +370,12 @@ async function comparable(userId) {
         if (privacy === "private" || (privacy === "friends" && !friend)) continue;
         const scopes = sharedScopes(doc, other);
         if (!scopes.length) continue;
-        const placed = other.state?.placed ?? [];
+        const common = (scope) => (scopes.includes(scope) ? (other.finished?.[scope] ?? []).filter((id) => mine[scope].has(id) && (scope === "all" || mcu.has(id))).length : 0);
         rows.push({
             user: userSummary(owner),
-            shared: placed.filter((id) => mine.has(id)).length,
-            sharedMcu: placed.filter((id) => mine.has(id) && mcu.has(id)).length,
+            // Films in common in the first ranking both finished.
+            shared: common(scopes[0]),
+            sharedMcu: common("mcu"),
             scopes,
         });
     }
@@ -347,10 +400,10 @@ async function compare(userId, otherId, scope = "all") {
     const [myFilms, theirFilms, me, mcu] = await Promise.all([filmsOf(userId), filmsOf(otherId), User.findById(userId).select(MEMBER_FIELDS).lean(), mcuMap()]);
 
     const mcuOnly = scope === "mcu";
-    const theirRanked = rankedOf(otherDoc, theirFilms);
+    const theirRanked = rankedOf(otherDoc, theirFilms, mcuOnly ? "mcu" : "all");
     const theirSet = new Set(theirRanked);
     const keep = (id) => theirSet.has(id) && (!mcuOnly || mcu.has(id));
-    const mine = rankedOf(doc, myFilms).filter(keep);
+    const mine = rankedOf(doc, myFilms, mcuOnly ? "mcu" : "all").filter(keep);
     const sharedSet = new Set(mine);
     const theirs = theirRanked.filter((id) => sharedSet.has(id));
     const byId = new Map([...theirFilms, ...myFilms].map((film) => [film.tmdbId, film]));
@@ -381,7 +434,7 @@ async function noticeViews(rows, viewerId) {
     const actorIds = [...new Set(rows.map((row) => String(row.actors[0])))];
     const [mine, docs, owners, mcu] = await Promise.all([
         PickerRanking.findOne({ user: viewerId }).select("allDoneAt mcuDoneAt").lean(),
-        PickerRanking.find({ user: { $in: actorIds } }).select("user state.placed allDoneAt mcuDoneAt").lean(),
+        PickerRanking.find({ user: { $in: actorIds } }).select("user finished allDoneAt mcuDoneAt").lean(),
         User.find({ _id: { $in: actorIds } }).select("privacy").lean(),
         mcuMap(),
     ]);
@@ -404,7 +457,7 @@ async function noticeViews(rows, viewerId) {
                 if (!filmsBy.has(actor)) filmsBy.set(actor, await filmsOf(actor));
                 const films = filmsBy.get(actor);
                 const byId = new Map(films.map((film) => [film.tmdbId, film]));
-                view.top = rankedOf(theirs, films)
+                view.top = rankedOf(theirs, films, scope)
                     .filter((id) => scope === "all" || mcu.has(id))
                     .slice(0, 5)
                     .map((id) => ({ tmdbId: id, title: byId.get(id).title, year: byId.get(id).year, posterPath: byId.get(id).posterPath }));
@@ -441,6 +494,7 @@ module.exports = {
     reset,
     comparable,
     compare,
+    rankAgain,
     noticeViews,
     boostedMembers,
     ppBoostOf,

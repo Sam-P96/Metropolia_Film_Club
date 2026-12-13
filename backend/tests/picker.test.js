@@ -176,11 +176,11 @@ describe("the server", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbNam
     // No two films alike (1000003 is prime), so the same taste always
     // makes the same order.
     const taste = (id) => (id * 7919) % 1000003;
-    async function playAll(user, mode, minStars) {
-        let view = await picker.open(user._id, { mode, minStars });
+    async function playAll(user, mode, minStars, like = taste, first = null) {
+        let view = first ?? (await picker.open(user._id, { mode, minStars }));
         while (view.question) {
             const [a, b] = view.question.pair;
-            view = await picker.pick(user._id, { mode, minStars, rev: view.rev, pair: [a, b], winner: taste(a) >= taste(b) ? a : b });
+            view = await picker.pick(user._id, { mode, minStars, rev: view.rev, pair: [a, b], winner: like(a) >= like(b) ? a : b });
         }
         return view;
     }
@@ -376,5 +376,67 @@ describe("the server", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbNam
         await giveFilms(quiet, 3, { from: 10200 });
         await playAll(quiet, "all");
         assert.equal(await Notification.countDocuments({ type: "pickerDone", actors: quiet._id }), 0);
+    });
+
+    test("Rank Again starts a mode over; the last finished order counts until the new one is done, and friends keep one notification", async () => {
+        const me = await member();
+        const pal = await member();
+        await Follow.create([
+            { follower: me._id, following: pal._id },
+            { follower: pal._id, following: me._id },
+        ]);
+        await giveFilms(me, 6, { from: 11000, mcu: [1726, 24428, 118340] });
+        await giveFilms(pal, 6, { from: 11000 });
+        await playAll(pal, "all");
+        const first = await playAll(me, "all");
+        const order = first.ranking;
+        // The pal hasn't seen the MCU films, so Compare leaves them out.
+        const shared = (list) => list.filter((id) => id >= 11000 && id < 11006);
+        const notices = () => Notification.find({ type: "pickerDone", actors: me._id, recipient: pal._id, "picker.scope": "all" }).lean();
+        assert.equal((await notices()).length, 1);
+
+        // Nothing changed, and they can still start over.
+        const again = await picker.rankAgain(me._id, { mode: "all" });
+        assert.equal(again.again, true);
+        assert.deepEqual(again.ranking, []);
+        assert.ok(again.question);
+        let summary = await picker.summaryOf(me._id);
+        assert.equal(summary.progress.all.again, true);
+        assert.equal(summary.progress.all.finished, true);
+        assert.equal(summary.canCompare, true);
+        assert.deepEqual((await picker.compare(pal._id, me._id, "all")).theirs, shared(order), "the old order counts meanwhile");
+
+        // Other modes are their own rankings: Rank MCU isn't touched.
+        await playAll(me, "mcu");
+        assert.equal((await picker.summaryOf(me._id)).progress.all.placed, 0);
+
+        // Finishing again, the other way round, replaces the old order. The
+        // pal's notification is the same one, back at the top (its last
+        // was over a day ago).
+        await Notification.updateMany({ actors: me._id, "picker.scope": "all" }, { $set: { at: new Date(Date.now() - 2 * 86400000) } });
+        const redone = await playAll(me, "all", null, (id) => -taste(id));
+        assert.deepEqual(redone.ranking, [...order].reverse());
+        assert.deepEqual((await picker.compare(pal._id, me._id, "all")).theirs, shared([...order].reverse()));
+        const [notice] = await notices();
+        assert.equal((await notices()).length, 1, "still one notification about Rank All");
+        assert.ok(Date.now() - notice.at < 60000, "brought back to the top");
+        summary = await picker.summaryOf(me._id);
+        assert.equal(summary.progress.all.again, false);
+
+        // Again within the day: still one, and not bumped.
+        const at = notice.at;
+        await picker.rankAgain(me._id, { mode: "all" });
+        await playAll(me, "all");
+        assert.equal((await notices()).length, 1);
+        assert.equal((await notices())[0].at.getTime(), at.getTime());
+    });
+
+    test("opening a mode twice at once doesn't trip over itself", async () => {
+        const user = await member();
+        await giveFilms(user, 8, { from: 12000, mcu: [1726, 24428, 118340] });
+        for (const mode of ["mcu", "mcu", "all"]) {
+            const views = await Promise.all([1, 2, 3].map(() => picker.open(user._id, { mode })));
+            assert.ok(views.every((view) => view.question), mode);
+        }
     });
 });

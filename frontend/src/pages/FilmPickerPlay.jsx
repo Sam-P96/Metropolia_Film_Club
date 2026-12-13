@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { isStale, openPicker, pickFilm, undoPick } from '../services/picker'
+import { isStale, openPicker, pickFilm, rankAgain, undoPick } from '../services/picker'
 import { updateMe } from '../services/users'
 import useApi from '../hooks/useApi'
-import { BackLink, Mini, Poster } from '../components/picker/PickerParts'
+import { BackLink, ConfirmDialog, Mini, Poster } from '../components/picker/PickerParts'
 import { PLACE_COLOURS, stars } from '../components/picker/pickerText'
 import { MODE_NAMES, PICKER, isMode, minStarsOf } from '../../../shared/picker/rules.js'
 
@@ -143,6 +143,7 @@ export default function FilmPickerPlay() {
   const [favOpen, setFavOpen] = useState(false)
   const [showRating, setShowRating] = useState(() => localStorage.getItem(RATING_KEY) === 'on')
   const [askRating, setAskRating] = useState(false)
+  const [askAgain, setAskAgain] = useState(false)
   const saveShowRating = (on) => {
     setShowRating(on)
     setAskRating(false)
@@ -191,6 +192,12 @@ export default function FilmPickerPlay() {
     [busy, view, send, showToast]
   )
 
+  // Rank Again: this mode's ranking, over from the first pick.
+  const startAgain = async () => {
+    setAskAgain(false)
+    if (await send(() => rankAgain(mode, view.minStars))) showToast('Starting over from the first pick')
+  }
+
   const undo = useCallback(async () => {
     if (busy || !view?.undo) return
     if (await send(() => undoPick(view))) showToast('Undone')
@@ -198,7 +205,7 @@ export default function FilmPickerPlay() {
 
   useEffect(() => {
     const onKey = (e) => {
-      if (favOpen || askRating || e.target.matches?.('input,select,textarea') || e.metaKey || e.ctrlKey || e.altKey) return
+      if (favOpen || askRating || askAgain || e.target.matches?.('input,select,textarea') || e.metaKey || e.ctrlKey || e.altKey) return
       const k = e.key.toLowerCase()
       const pair = view?.question?.pair
       if (pair && (k === '1' || k === 'arrowleft')) {
@@ -214,7 +221,7 @@ export default function FilmPickerPlay() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [view, tap, undo, favOpen, askRating])
+  }, [view, tap, undo, favOpen, askRating, askAgain])
 
   if (error && !view) {
     return (
@@ -247,7 +254,19 @@ export default function FilmPickerPlay() {
       <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10" aria-hidden="true">
         <div className="h-full rounded-full bg-gradient-to-r from-brand-red to-brand-gold transition-[width] duration-300" style={{ width: `${total ? (ranked / total) * 100 : 0}%` }} />
       </div>
-      <div className="mt-3 flex justify-end">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+        {ranked > 0 || view.done ? (
+          <button
+            type="button"
+            onClick={() => setAskAgain(true)}
+            disabled={busy}
+            className="rounded-full border border-white/15 px-3 py-1.5 text-sm font-semibold text-white/80 hover:border-brand-gold/60 hover:text-brand-gold"
+          >
+            ↻ Rank Again
+          </button>
+        ) : (
+          <span />
+        )}
         <button
           type="button"
           role="switch"
@@ -261,6 +280,13 @@ export default function FilmPickerPlay() {
           </span>
         </button>
       </div>
+
+      {view.again && (
+        <p className="mt-3 rounded-xl border border-brand-orange/40 bg-brand-orange/10 px-3 py-2 text-sm text-orange-100">
+          You&apos;re ranking this again from the first pick.
+          {mode !== 'top' && ' Your last finished ranking still counts for Compare, your friends and the bonus until you finish this one.'}
+        </p>
+      )}
 
       {/* The stage */}
       <section className="mt-4 rounded-2xl border border-white/10 bg-ink-light p-3 sm:p-5" aria-live="polite">
@@ -366,6 +392,9 @@ export default function FilmPickerPlay() {
                   ↶ Undo
                 </button>
               )}
+              <button type="button" onClick={() => setAskAgain(true)} disabled={busy} className="rounded-full border border-white/15 px-4 py-2 text-sm font-semibold text-white">
+                ↻ Rank Again
+              </button>
               {view.canCompare && (
                 <Link to="/games/favourite-film-picker/compare" className="rounded-full bg-brand-gold px-5 py-2 text-sm font-semibold text-[#1a1300]">
                   Compare your ranking
@@ -438,6 +467,14 @@ export default function FilmPickerPlay() {
           </>
         )}
       </section>
+
+      {askAgain && (
+        <ConfirmDialog title={`${MODE_NAMES[mode]} again?`} confirm="Rank Again" onConfirm={startAgain} onCancel={() => setAskAgain(false)}>
+          {mode === 'top'
+            ? 'Start this ranking over from the first pick.'
+            : 'Start this ranking over from the first pick. Your last finished one still counts for Compare, your friends and the bonus until you finish the new one.'}
+        </ConfirmDialog>
+      )}
 
       {askRating && <RatingDialog onCancel={() => setAskRating(false)} onConfirm={() => saveShowRating(true)} />}
 

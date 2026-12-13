@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import useApi from '../hooks/useApi'
-import { getPicker, resetPicker } from '../services/picker'
-import { PickerLogo, PickerTitle } from '../components/picker/PickerParts'
-import { PICKER } from '../../../shared/picker/rules.js'
+import { getPicker, rankAgain, resetPicker } from '../services/picker'
+import { ConfirmDialog, PickerLogo, PickerTitle } from '../components/picker/PickerParts'
+import { MODE_NAMES, PICKER } from '../../../shared/picker/rules.js'
 
 // Favourite Film Picker's landing page: the three modes (Rank All, Rank
-// Top Movies with its minimum stars, Rank MCU), how to play, the double PP
-// bonus, Compare (open once Rank All or Rank MCU is finished), and a reset.
+// Top Movies with its minimum stars, Rank MCU), each a ranking of its own
+// with Rank Again to start it over, how to play, the double PP bonus,
+// Compare (open once Rank All or Rank MCU is finished), and a reset.
 
 const STAR_STEPS = Array.from({ length: 10 }, (_, i) => (i + 1) / 2)
 
@@ -28,12 +29,34 @@ function Progress({ placed, films }) {
   )
 }
 
-function ModeCard({ title, tag, children, progress, done, action }) {
+// Where a mode stands, for its card's corner: finished, being ranked
+// again, or finished before with new films to place.
+function Status({ progress, tag }) {
+  if (!progress) return tag ?? null
+  const chip = 'rounded-full px-2 py-0.5 text-xs font-semibold'
+  if (progress.again) return <span className={`${chip} bg-brand-orange/20 text-orange-200`}>Ranking again</span>
+  if (progress.done) return <span className={`${chip} bg-brand-gold/15 text-brand-gold`}>✓ Finished</span>
+  if (progress.finished && progress.placed) return <span className={`${chip} bg-brand-orange/20 text-orange-200`}>New films</span>
+  return tag ?? null
+}
+
+// The main button's words for a mode, by where it stands.
+function playLabel(p) {
+  if (!p.placed && !p.finished && !p.again) return 'Start'
+  if (p.again) return 'Carry on ranking again'
+  if (p.done) return 'View ranking'
+  const left = p.films - p.placed
+  return p.finished && left > 0 ? `Place ${left} new film${left === 1 ? '' : 's'}` : 'Carry on'
+}
+
+const AGAIN = 'rounded-full border border-white/20 px-4 py-2 text-center text-sm font-semibold text-white transition hover:border-brand-gold/60 hover:text-brand-gold'
+
+function ModeCard({ title, tag, children, progress, action }) {
   return (
-    <div className={`flex flex-col gap-3 rounded-2xl border bg-plum/40 p-5 ${done ? 'border-brand-gold/60' : 'border-white/10'}`}>
+    <div className={`flex flex-col gap-3 rounded-2xl border bg-plum/40 p-5 ${progress?.done && !progress.again ? 'border-brand-gold/60' : 'border-white/10'}`}>
       <div className="flex items-start justify-between gap-2">
         <h2 className="font-['Bebas_Neue'] text-3xl leading-none tracking-wide text-white">{title}</h2>
-        {done ? <span className="rounded-full bg-brand-gold/15 px-2 py-0.5 text-xs font-semibold text-brand-gold">✓ Finished</span> : tag}
+        <Status progress={progress} tag={tag} />
       </div>
       <div className="text-sm text-white/70">{children}</div>
       {progress && <Progress {...progress} />}
@@ -122,6 +145,9 @@ export default function FilmPicker() {
   const { data: summary, error, setData } = useApi(() => getPicker(), [])
   const [choosing, setChoosing] = useState(false)
   const [minStars, setMinStars] = useState(null)
+  // Rank Again: the mode it's asking about, and how that's going.
+  const [again, setAgain] = useState(null)
+  const [againState, setAgainState] = useState({ busy: false, error: null })
 
   if (error) return <p className="mx-auto max-w-5xl px-4 py-12 text-red-300">{error.message}</p>
   if (!summary) return <p className="mx-auto max-w-5xl px-4 py-12 text-white/60">Loading…</p>
@@ -130,6 +156,22 @@ export default function FilmPicker() {
   const { all, top, mcu } = summary.progress
   const { bonus } = summary
   const play = (mode, stars) => navigate(`/games/favourite-film-picker/play/${mode}${mode === 'top' ? `?min=${stars}` : ''}`)
+  const startAgain = async () => {
+    setAgainState({ busy: true, error: null })
+    try {
+      await rankAgain(again, summary.minStars)
+      play(again, summary.minStars)
+    } catch (e) {
+      setAgainState({ busy: false, error: e.message })
+    }
+  }
+  // Rank Again shows once a mode has anything to start over.
+  const againButton = (mode, p) =>
+    (p.placed > 0 || p.finished) && (
+      <button type="button" className={AGAIN} onClick={() => setAgain(mode)}>
+        ↻ Rank Again
+      </button>
+    )
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:py-12">
@@ -172,11 +214,13 @@ export default function FilmPicker() {
           title="Rank All"
           tag={<span className="rounded-full bg-brand-red/20 px-2 py-0.5 text-xs font-semibold text-red-200">Bonus</span>}
           progress={all}
-          done={all.done}
           action={
-            <button type="button" className={PLAY} disabled={all.films < 2} onClick={() => play('all')}>
-              {all.placed ? 'Carry on' : 'Start'}
-            </button>
+            <div className="flex flex-col gap-2">
+              <button type="button" className={PLAY} disabled={all.films < 2} onClick={() => play('all')}>
+                {playLabel(all)}
+              </button>
+              {againButton('all', all)}
+            </div>
           }
         >
           Every film you've rated or reviewed ({all.films}), ranked from #1 to last. The only mode that counts for the double PP bonus.
@@ -208,6 +252,16 @@ export default function FilmPicker() {
                   Rank {summary.stars[min]} films rated ★{min}+
                 </button>
               </div>
+            ) : top.placed > 0 || top.again ? (
+              <div className="flex flex-col gap-2">
+                <button type="button" className={PLAY} onClick={() => play('top', summary.minStars)}>
+                  {playLabel(top)} · ★{summary.minStars}+
+                </button>
+                {againButton('top', top)}
+                <button type="button" className="text-sm font-semibold text-white/60 hover:text-white" onClick={() => setChoosing(true)}>
+                  Change minimum stars
+                </button>
+              </div>
             ) : (
               <button type="button" className={PLAY} disabled={summary.stars[0.5] < 2} onClick={() => setChoosing(true)}>
                 Choose minimum stars
@@ -222,11 +276,13 @@ export default function FilmPicker() {
         <ModeCard
           title="Rank MCU"
           progress={mcu}
-          done={summary.mcuDone && mcu.done}
           action={
-            <button type="button" className={PLAY} disabled={mcu.films < 2} onClick={() => play('mcu')}>
-              {mcu.films < 2 ? 'Rate 2 MCU films first' : mcu.placed ? 'Carry on' : 'Start'}
-            </button>
+            <div className="flex flex-col gap-2">
+              <button type="button" className={PLAY} disabled={mcu.films < 2} onClick={() => play('mcu')}>
+                {mcu.films < 2 ? 'Rate 2 MCU films first' : playLabel(mcu)}
+              </button>
+              {againButton('mcu', mcu)}
+            </div>
           }
         >
           Just the Marvel Cinematic Universe films you've rated or reviewed ({mcu.films}). Finishing it opens Compare.
@@ -242,7 +298,7 @@ export default function FilmPicker() {
             ['Winners meet winners', 'until one film is left: your #1.'],
             ['Then #2, #3 and all the way to last place.', "Only films that lost to a film you've already placed come back, so each place after #1 takes just a few picks."],
             [`After your top ${PICKER.topN}`, 'you can put them on your profile as your favourite films. Stop whenever you like: your ranking is saved.'],
-            ['One ranking for every mode.', 'A mode only picks which films are in play. Films you rate later are slotted into your ranking with the same question.'],
+            ['Each mode is its own ranking.', 'Films you rate or review later (or new MCU films) are slotted in with the same question. Rank Again starts a mode over from the first pick whenever you like; your last finished ranking still counts until you finish the new one.'],
           ].map(([bold, rest], i) => (
             <li key={bold} className="grid grid-cols-[1.75rem_1fr] items-start gap-2 rounded-xl border border-white/10 bg-white/[0.03] p-3">
               <span className="grid size-7 place-items-center rounded-full bg-plum font-['Bebas_Neue'] text-lg text-brand-gold">{i + 1}</span>
@@ -273,6 +329,24 @@ export default function FilmPicker() {
       </div>
 
       <Reset summary={summary} onReset={setData} />
+
+      {again && (
+        <ConfirmDialog
+          title={`${MODE_NAMES[again]} again?`}
+          confirm="Rank Again"
+          busy={againState.busy}
+          error={againState.error}
+          onConfirm={startAgain}
+          onCancel={() => {
+            setAgain(null)
+            setAgainState({ busy: false, error: null })
+          }}
+        >
+          {again === 'top'
+            ? `Start your ★${summary.minStars}+ ranking over from the first pick.`
+            : 'Start this ranking over from the first pick. Your last finished one still counts for Compare, your friends and the bonus until you finish the new one.'}
+        </ConfirmDialog>
+      )}
     </div>
   )
 }

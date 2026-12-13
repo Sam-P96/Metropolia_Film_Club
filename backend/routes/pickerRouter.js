@@ -31,7 +31,11 @@ router.post("/pick", (req, res) => handle(res, () => picker.pick(req.user._id, r
 // Takes back the last pick, { mode, minStars, rev }.
 router.post("/undo", (req, res) => handle(res, () => picker.undo(req.user._id, req.body)));
 
-// Clears the whole ranking.
+// Rank Again, { mode, minStars }: starts that mode's ranking over. Answers
+// like /open.
+router.post("/again", (req, res) => handle(res, () => picker.rankAgain(req.user._id, req.body)));
+
+// Clears every ranking.
 router.delete("/", (req, res) => handle(res, () => picker.reset(req.user._id)));
 
 // The members whose rankings they can compare with theirs.
