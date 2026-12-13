@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   on between visits and devices. Films rated later are slotted in with the
   same question. Undo takes back the last 10 picks, the top 4 can go on
   your profile as your favourite films, and a reset takes three steps.
+  Your star ratings are hidden while you pick, so they don't sway you;
+  "Show my rating" brings them back after a warning, and is remembered on
+  that device.
 - Finishing Rank All with 100 or more films doubles your daily PP and your
   PP cap. Rank Top Movies and Rank MCU don't count, and a reset ends the
   bonus until Rank All is finished again.

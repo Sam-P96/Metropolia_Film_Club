@@ -14,6 +14,31 @@ import { MODE_NAMES, PICKER, isMode, minStarsOf } from '../../../shared/picker/r
 // placed, and the films still to place.
 
 const FLASH_MS = 260
+// "Show my rating" on this device: off until they turn it on.
+const RATING_KEY = 'picker.showRating'
+
+// Turning "Show my rating" on asks first, since seeing their stars can
+// sway a pick.
+function RatingDialog({ onCancel, onConfirm }) {
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/80 p-3 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="ratingTitle">
+      <div className="w-full max-w-sm rounded-2xl border border-white/10 bg-ink-light p-5">
+        <h3 id="ratingTitle" className="font-['Bebas_Neue'] text-3xl tracking-wide text-white">
+          Show my rating?
+        </h3>
+        <p className="mt-1 text-sm text-white/70">Your ratings might influence your decision, are you sure you want to turn it on?</p>
+        <div className="mt-5 flex justify-end gap-2">
+          <button type="button" autoFocus onClick={onCancel} className="rounded-full border border-white/20 px-4 py-2 font-semibold text-white">
+            Keep it off
+          </button>
+          <button type="button" onClick={onConfirm} className="rounded-full bg-brand-gold px-4 py-2 font-semibold text-[#1a1300]">
+            Turn it on
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 function useToast() {
   const [message, setMessage] = useState(null)
@@ -116,6 +141,17 @@ export default function FilmPickerPlay() {
   const [busy, setBusy] = useState(false)
   const [showAll, setShowAll] = useState(false)
   const [favOpen, setFavOpen] = useState(false)
+  const [showRating, setShowRating] = useState(() => localStorage.getItem(RATING_KEY) === 'on')
+  const [askRating, setAskRating] = useState(false)
+  const saveShowRating = (on) => {
+    setShowRating(on)
+    setAskRating(false)
+    try {
+      localStorage.setItem(RATING_KEY, on ? 'on' : 'off')
+    } catch {
+      // Private browsing: it just isn't remembered.
+    }
+  }
   const [toast, showToast] = useToast()
 
   const byId = new Map((view?.films ?? []).map((film) => [film.tmdbId, film]))
@@ -162,7 +198,7 @@ export default function FilmPickerPlay() {
 
   useEffect(() => {
     const onKey = (e) => {
-      if (favOpen || e.target.matches?.('input,select,textarea') || e.metaKey || e.ctrlKey || e.altKey) return
+      if (favOpen || askRating || e.target.matches?.('input,select,textarea') || e.metaKey || e.ctrlKey || e.altKey) return
       const k = e.key.toLowerCase()
       const pair = view?.question?.pair
       if (pair && (k === '1' || k === 'arrowleft')) {
@@ -178,7 +214,7 @@ export default function FilmPickerPlay() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [view, tap, undo, favOpen])
+  }, [view, tap, undo, favOpen, askRating])
 
   if (error && !view) {
     return (
@@ -211,6 +247,20 @@ export default function FilmPickerPlay() {
       <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10" aria-hidden="true">
         <div className="h-full rounded-full bg-gradient-to-r from-brand-red to-brand-gold transition-[width] duration-300" style={{ width: `${total ? (ranked / total) * 100 : 0}%` }} />
       </div>
+      <div className="mt-3 flex justify-end">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={showRating}
+          onClick={() => (showRating ? saveShowRating(false) : setAskRating(true))}
+          className="flex items-center gap-2 text-sm text-white/70 hover:text-white"
+        >
+          Show my rating
+          <span className={`relative h-5 w-9 rounded-full transition-colors ${showRating ? 'bg-brand-gold' : 'bg-white/15'}`}>
+            <span className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-[left] ${showRating ? 'left-[18px]' : 'left-0.5'}`} />
+          </span>
+        </button>
+      </div>
 
       {/* The stage */}
       <section className="mt-4 rounded-2xl border border-white/10 bg-ink-light p-3 sm:p-5" aria-live="polite">
@@ -235,7 +285,7 @@ export default function FilmPickerPlay() {
                 <span className="rounded-full bg-plum px-2 py-0.5 font-semibold text-white/80">vs your #{q.insert.vsPlace}</span>
               </p>
             )}
-            <div className="mx-auto mt-4 grid max-w-md grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-4">
+            <div className="mx-auto mt-4 grid max-w-md grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2 sm:gap-4">
               {q.pair.map((id, i) => {
                 const film = byId.get(id)
                 const badge = q.insert ? (id === q.insert.id ? 'NEW' : `#${q.insert.vsPlace}`) : null
@@ -246,8 +296,8 @@ export default function FilmPickerPlay() {
                     type="button"
                     disabled={busy}
                     onClick={() => tap(id)}
-                    aria-label={`${film?.title}${film?.year ? ` (${film.year})` : ''}, ${stars(film?.rating)}`}
-                    className={`group relative text-left transition duration-150 ${state}`}
+                    aria-label={`${film?.title}${film?.year ? ` (${film.year})` : ''}${showRating ? `, ${stars(film?.rating)}` : ''}`}
+                    className={`group relative min-w-0 text-left transition duration-150 ${state}`}
                   >
                     <span className={`block rounded-lg ring-2 ring-offset-2 ring-offset-ink-light transition ${chosen === id ? 'ring-brand-gold shadow-[0_0_28px_rgb(250_188_63/0.45)]' : 'ring-transparent group-hover:ring-white/30'}`}>
                       <Poster film={film} />
@@ -257,9 +307,15 @@ export default function FilmPickerPlay() {
                       <span className={`absolute right-1.5 top-1.5 rounded-full px-2 py-1 text-xs font-bold ${badge === 'NEW' ? 'bg-brand-orange text-white' : 'bg-black/70 text-brand-gold'}`}>{badge}</span>
                     )}
                     {chosen === id && <span className="absolute right-1.5 top-1.5 grid size-7 place-items-center rounded-full bg-brand-gold font-black text-[#1a1300]">✓</span>}
-                    <span className="mt-2 block truncate text-sm font-semibold text-white">{film?.title}</span>
-                    <span className="block text-xs text-white/50">
-                      {film?.year ?? ''} · <span className="text-brand-gold">{stars(film?.rating)}</span>
+                    <span className="mt-2 line-clamp-2 break-words text-sm font-semibold leading-tight text-white">{film?.title}</span>
+                    <span className="mt-0.5 block text-xs text-white/50">
+                      {film?.year ?? ''}
+                      {showRating && (
+                        <>
+                          {' · '}
+                          <span className="text-brand-gold">{stars(film?.rating)}</span>
+                        </>
+                      )}
                       {film?.reviewed ? ' · reviewed' : ''}
                     </span>
                   </button>
@@ -268,7 +324,7 @@ export default function FilmPickerPlay() {
                   button
                 ) : (
                   <span key="vs" className="contents">
-                    <span className="font-['Bebas_Neue'] text-xl text-white/40 sm:text-2xl" aria-hidden="true">
+                    <span className="self-center font-['Bebas_Neue'] text-xl text-white/40 sm:text-2xl" aria-hidden="true">
                       VS
                     </span>
                     {button}
@@ -355,7 +411,8 @@ export default function FilmPickerPlay() {
                       {film?.title}
                     </span>
                     <small className="block font-normal text-white/50">
-                      {film?.year ?? ''} · {stars(film?.rating)}
+                      {film?.year ?? ''}
+                      {showRating && ` · ${stars(film?.rating)}`}
                     </small>
                   </span>
                 </li>
@@ -381,6 +438,8 @@ export default function FilmPickerPlay() {
           </>
         )}
       </section>
+
+      {askRating && <RatingDialog onCancel={() => setAskRating(false)} onConfirm={() => saveShowRating(true)} />}
 
       {favOpen && (
         <FavouritesDialog
