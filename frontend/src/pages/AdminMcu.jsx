@@ -161,7 +161,9 @@ export default function AdminMcu() {
         </p>
       </header>
 
-      <div className={CARD}>
+      {/* Above the list card, so the search's suggestions drop down over
+          it: each card's blur makes it a layer of its own. */}
+      <div className={`${CARD} relative z-10`}>
         <h2 className="mb-3 font-['Bebas_Neue'] text-3xl leading-none tracking-wide">Add a film</h2>
         <AddFilm onList={setList} />
       </div>
