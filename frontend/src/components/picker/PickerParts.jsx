@@ -28,7 +28,7 @@ export function PickerLogo({ size = 48 }) {
 
 export const PickerTitle = ({ className = '' }) => (
   <span className={`font-['Bebas_Neue'] tracking-wide ${className}`}>
-    Favourite <span className="text-brand-gold">Film</span> Picker
+    Favourite Film <span className="text-brand-gold">Picker</span>
   </span>
 )
 
