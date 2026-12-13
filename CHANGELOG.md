@@ -12,8 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rank the films they've rated or reviewed two at a time: tap the one you
   like more, winners meet winners until your #1, then on down to last
   place. Rank All ranks every film, Rank Top Movies only the films rated at
-  or above a minimum star rating you pick, and Rank MCU just the Marvel
-  Cinematic Universe's (`shared/picker/rules.js`). There's one ranking for
+  or above a minimum star rating you pick, and Rank MCU just the films on
+  the MCU list. Every mode only has films you've rated or reviewed, so a
+  film you haven't seen never shows up. There's one ranking for
   every mode, kept on the server (`backend/utils/picker.js`), so it carries
   on between visits and devices. Films rated later are slotted in with the
   same question. Undo takes back the last 10 picks, the top 4 can go on
@@ -21,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Your star ratings are hidden while you pick, so they don't sway you;
   "Show my rating" brings them back after a warning, and is remembered on
   that device.
+- The admin panel's MCU films page (`/admin/mcu`): the MCU list Rank MCU
+  uses, kept in the database. It starts with the 37 films from Iron Man to
+  The Fantastic Four: First Steps; admins add films from a TMDB search, set
+  their phase, or take them off.
 - Finishing Rank All with 100 or more films doubles your daily PP and your
   PP cap. Rank Top Movies and Rank MCU don't count, and a reset ends the
   bonus until Rank All is finished again.

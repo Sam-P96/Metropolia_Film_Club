@@ -108,7 +108,8 @@ describe("the ranking", () => {
         assert.equal(filmsInMode(films, "all").length, 3);
         assert.deepEqual(filmsInMode(films, "top", 4).map((f) => f.tmdbId), [1726]);
         assert.deepEqual(filmsInMode(films, "top", 3).map((f) => f.tmdbId), [1726, 5]);
-        assert.deepEqual(filmsInMode(films, "mcu").map((f) => f.tmdbId), [1726]);
+        assert.deepEqual(filmsInMode(films, "mcu", null, new Set([1726, 99])).map((f) => f.tmdbId), [1726]);
+        assert.deepEqual(filmsInMode(films, "mcu").map((f) => f.tmdbId), []);
         assert.equal(minStarsOf("3.5"), 3.5);
         assert.equal(minStarsOf(3.3), PICKER.defaultMinStars);
         assert.equal(minStarsOf(9), PICKER.defaultMinStars);
@@ -133,6 +134,7 @@ describe("the server", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbNam
     let Follow;
     let PickerRanking;
     let picker;
+    let pickerMcu;
     let wallet;
 
     before(async () => {
@@ -144,6 +146,7 @@ describe("the server", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbNam
         Follow = require("../models/followModel");
         PickerRanking = require("../models/pickerRankingModel");
         picker = require("../utils/picker");
+        pickerMcu = require("../utils/pickerMcu");
         wallet = require("../utils/wallet");
         await PickerRanking.syncIndexes();
     });
@@ -287,5 +290,37 @@ describe("the server", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbNam
         ]);
         await User.updateOne({ _id: hidden._id }, { $set: { privacy: "friends" } });
         assert.ok((await picker.comparable(a._id)).some((row) => row.user.username === hidden.username), "friends can see it");
+    });
+
+    test("admins change the MCU list; Rank MCU only ever has films the member rated or reviewed", async () => {
+        const list = await pickerMcu.mcuFilms();
+        assert.equal(list.length, 37);
+        assert.equal(list[0].title, "Iron Man");
+
+        const user = await member();
+        await giveFilms(user, 2, { from: 8000, mcu: [1726, 24428] });
+        // On the MCU list but not seen: never in their Rank MCU.
+        let view = await picker.open(user._id, { mode: "mcu" });
+        assert.deepEqual(view.films.map((f) => f.tmdbId).sort((a, b) => a - b), [1726, 24428]);
+
+        const lookup = async (id) => ({ tmdbId: id, title: `Spin-off ${id}`, year: "2026", posterPath: "/p.jpg" });
+        const added = await pickerMcu.addMcuFilm({ tmdbId: 8000, phase: 6 }, user._id, lookup);
+        assert.ok(added.some((film) => film.tmdbId === 8000 && film.phase === 6 && film.title === "Spin-off 8000"));
+        await assert.rejects(pickerMcu.addMcuFilm({ tmdbId: 8000 }, null, lookup), { status: 409 });
+        await assert.rejects(pickerMcu.addMcuFilm({ tmdbId: 8001, phase: 42 }, null, lookup), { status: 400 });
+        await assert.rejects(pickerMcu.addMcuFilm({ tmdbId: 8002 }, null, async () => null), { status: 404 });
+        await pickerMcu.addMcuFilm({ tmdbId: 9999 }, null, lookup);
+
+        view = await picker.open(user._id, { mode: "mcu" });
+        assert.deepEqual(view.films.map((f) => f.tmdbId).sort((a, b) => a - b), [1726, 8000, 24428], "8000 is rated; 9999 isn't");
+        assert.equal(view.films.find((f) => f.tmdbId === 8000).phase, 6);
+
+        await pickerMcu.setMcuPhase(8000, null);
+        await pickerMcu.removeMcuFilm(24428);
+        await assert.rejects(pickerMcu.removeMcuFilm(24428), { status: 404 });
+        view = await picker.open(user._id, { mode: "mcu" });
+        assert.deepEqual(view.films.map((f) => f.tmdbId).sort((a, b) => a - b), [1726, 8000]);
+        assert.equal(view.films.find((f) => f.tmdbId === 8000).phase, null);
+        assert.equal((await pickerMcu.mcuFilms()).length, 38, "37, plus 2, less 1");
     });
 });

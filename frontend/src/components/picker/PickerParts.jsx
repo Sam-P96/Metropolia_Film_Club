@@ -6,14 +6,22 @@ import { posterUrl } from './pickerText'
 // (pages/FilmPicker*.jsx).
 
 
-// The game's mark: two posters, one picked.
+// The game's mark: a red card against a blue card.
 export function PickerLogo({ size = 48 }) {
   return (
     <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
-      <rect x="4" y="9" width="18" height="27" rx="3" fill="#2D1B47" stroke="#ffffff40" />
-      <rect x="26" y="6" width="18" height="27" rx="3" fill="#C7253E" stroke="#FABC3F" strokeWidth="2" />
-      <circle cx="35" cy="38" r="7" fill="#FABC3F" />
-      <path d="m31.5 38 2.5 2.5 4.5-5" fill="none" stroke="#1a1300" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+      <g transform="rotate(-10 13 22)">
+        <rect x="3" y="7" width="19" height="28" rx="3" fill="#C7253E" stroke="#ffffff66" strokeWidth="1.5" />
+        <rect x="6" y="10" width="13" height="22" rx="1.5" fill="none" stroke="#ffffff40" />
+      </g>
+      <g transform="rotate(10 35 22)">
+        <rect x="26" y="7" width="19" height="28" rx="3" fill="#2F6FDB" stroke="#ffffff66" strokeWidth="1.5" />
+        <rect x="29" y="10" width="13" height="22" rx="1.5" fill="none" stroke="#ffffff40" />
+      </g>
+      <circle cx="24" cy="37" r="8.5" fill="#FABC3F" stroke="#0B0710" strokeWidth="2" />
+      <text x="24" y="40.6" textAnchor="middle" fontFamily="'Bebas Neue', Impact, sans-serif" fontSize="11" fill="#1a1300">
+        VS
+      </text>
     </svg>
   )
 }

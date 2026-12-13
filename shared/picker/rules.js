@@ -30,26 +30,37 @@ export function minStarsOf(value) {
   return Number.isFinite(n) && n >= 0.5 && n <= 5 && Number.isInteger(n * 2) ? n : PICKER.defaultMinStars
 }
 
-// The Marvel Cinematic Universe's films by TMDB id, with their phase. The
-// club adds new ones here as they come out.
-export const MCU_FILMS = [
-  [1726, 1], [1724, 1], [10138, 1], [10195, 1], [1771, 1], [24428, 1],
-  [68721, 2], [76338, 2], [100402, 2], [118340, 2], [99861, 2], [102899, 2],
-  [271110, 3], [284052, 3], [283995, 3], [315635, 3], [284053, 3], [284054, 3],
-  [299536, 3], [363088, 3], [299537, 3], [299534, 3], [429617, 3],
-  [497698, 4], [566525, 4], [524434, 4], [634649, 4], [453395, 4], [616037, 4], [505642, 4],
-  [640146, 5], [447365, 5], [609681, 5], [533535, 5], [822119, 5], [986056, 5],
-  [617126, 6],
-]
-export const MCU_PHASE = new Map(MCU_FILMS)
-export const isMcu = (tmdbId) => MCU_PHASE.has(Number(tmdbId))
+// The Marvel Cinematic Universe's films the MCU list starts with, as
+// [TMDB id, phase, title, year]. The list itself is kept in the database
+// (backend/utils/pickerMcu.js), and admins add to it or take from it on
+// the admin panel's MCU films page (/admin/mcu).
+export const MCU_DEFAULTS = [
+  [1726, 1, 'Iron Man', 2008], [1724, 1, 'The Incredible Hulk', 2008], [10138, 1, 'Iron Man 2', 2010],
+  [10195, 1, 'Thor', 2011], [1771, 1, 'Captain America: The First Avenger', 2011], [24428, 1, 'The Avengers', 2012],
+  [68721, 2, 'Iron Man 3', 2013], [76338, 2, 'Thor: The Dark World', 2013], [100402, 2, 'Captain America: The Winter Soldier', 2014],
+  [118340, 2, 'Guardians of the Galaxy', 2014], [99861, 2, 'Avengers: Age of Ultron', 2015], [102899, 2, 'Ant-Man', 2015],
+  [271110, 3, 'Captain America: Civil War', 2016], [284052, 3, 'Doctor Strange', 2016], [283995, 3, 'Guardians of the Galaxy Vol. 2', 2017],
+  [315635, 3, 'Spider-Man: Homecoming', 2017], [284053, 3, 'Thor: Ragnarok', 2017], [284054, 3, 'Black Panther', 2018],
+  [299536, 3, 'Avengers: Infinity War', 2018], [363088, 3, 'Ant-Man and the Wasp', 2018], [299537, 3, 'Captain Marvel', 2019],
+  [299534, 3, 'Avengers: Endgame', 2019], [429617, 3, 'Spider-Man: Far From Home', 2019],
+  [497698, 4, 'Black Widow', 2021], [566525, 4, 'Shang-Chi and the Legend of the Ten Rings', 2021], [524434, 4, 'Eternals', 2021],
+  [634649, 4, 'Spider-Man: No Way Home', 2021], [453395, 4, 'Doctor Strange in the Multiverse of Madness', 2022],
+  [616037, 4, 'Thor: Love and Thunder', 2022], [505642, 4, 'Black Panther: Wakanda Forever', 2022],
+  [640146, 5, 'Ant-Man and the Wasp: Quantumania', 2023], [447365, 5, 'Guardians of the Galaxy Vol. 3', 2023], [609681, 5, 'The Marvels', 2023],
+  [533535, 5, 'Deadpool & Wolverine', 2024], [822119, 5, 'Captain America: Brave New World', 2025], [986056, 5, 'Thunderbolts*', 2025],
+  [617126, 6, 'The Fantastic Four: First Steps', 2025],
+].map(([tmdbId, phase, title, year]) => ({ tmdbId, phase, title, year, posterPath: null }))
 
-// The films a mode ranks, from a member's films ({ tmdbId, rating }):
-// Rank All every one, Rank Top Movies those rated `minStars` or more,
-// Rank MCU the MCU's.
-export function filmsInMode(films, mode, minStars = PICKER.defaultMinStars) {
+// The MCU's phases an admin can give a film (null: none given).
+export const MCU_PHASES = [1, 2, 3, 4, 5, 6, 7]
+
+// The films a mode ranks, from a member's films ({ tmdbId, rating }), which
+// are only ever films they've rated or reviewed: Rank All every one, Rank
+// Top Movies those rated `minStars` or more, Rank MCU those on the MCU list
+// (`mcu`: a Map or Set of its TMDB ids).
+export function filmsInMode(films, mode, minStars = PICKER.defaultMinStars, mcu = new Set()) {
   if (mode === 'top') return films.filter((film) => film.rating != null && film.rating >= minStars)
-  if (mode === 'mcu') return films.filter((film) => isMcu(film.tmdbId))
+  if (mode === 'mcu') return films.filter((film) => mcu.has(film.tmdbId))
   return films
 }
 

@@ -82,6 +82,7 @@ const ForrestPlay = lazy(() => import("./pages/ForrestPlay"));
 const WormholeSerpent = lazy(() => import("./pages/WormholeSerpent"));
 const WormholeSerpentPlay = lazy(() => import("./pages/WormholeSerpentPlay"));
 const FilmPicker = lazy(() => import("./pages/FilmPicker"));
+const AdminMcu = lazy(() => import("./pages/AdminMcu"));
 const FilmPickerPlay = lazy(() => import("./pages/FilmPickerPlay"));
 const FilmPickerCompare = lazy(() => import("./pages/FilmPickerCompare"));
 const Catflix = lazy(() => import("./pages/Catflix"));
@@ -174,6 +175,10 @@ function App() {
                 name on their own profile links here. Not in the nav. */}
             <Route path="/admin" element={
               isAuthenticated ? (<AdminPanel />) : (<Navigate to="/login" state={{ from: '/admin' }} />)
+            } />
+            {/* Favourite Film Picker's MCU list, for admins (the server checks). */}
+            <Route path="/admin/mcu" element={
+              isAuthenticated ? (<AdminMcu />) : (<Navigate to="/login" state={{ from: '/admin/mcu' }} />)
             } />
             {/* Pet Forge: the admin panel's pet maker. */}
             <Route path="/admin/pet-forge" element={

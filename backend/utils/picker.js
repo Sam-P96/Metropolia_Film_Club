@@ -4,7 +4,8 @@ const User = require("../models/userModel");
 const PickerRanking = require("../models/pickerRankingModel");
 const Follow = require("../models/followModel");
 const engine = require("../../shared/picker/engine.js");
-const { PICKER, MCU_PHASE, agreement, filmsInMode, isMcu, isMode, minStarsOf } = require("../../shared/picker/rules.js");
+const { PICKER, agreement, filmsInMode, isMode, minStarsOf } = require("../../shared/picker/rules.js");
+const { mcuMap } = require("./pickerMcu");
 const { MEMBER_FIELDS, userSummary } = require("./serialize");
 const { areFriends } = require("./follows");
 
@@ -52,7 +53,8 @@ async function filmsOf(userId) {
 }
 
 const idsOf = (films) => films.map((film) => film.tmdbId);
-const filmView = (film) => ({ ...film, phase: MCU_PHASE.get(film.tmdbId) ?? null });
+// `mcu`: the MCU list (utils/pickerMcu.js mcuMap), for its phase tags.
+const filmView = (film, mcu) => ({ ...film, phase: mcu.get(film.tmdbId) ?? null });
 
 // Their ranking as saved, or a fresh one (rev 0, not saved yet).
 async function rankingOf(userId) {
@@ -79,7 +81,7 @@ async function save(doc, set) {
 
 // What finishing this mode now changes: Rank All's time and size, Rank
 // MCU's time. Rank Top Movies never counts.
-function finished(doc, S, films, mode) {
+function finished(doc, S, films, mode, mcu) {
     const set = {};
     if (mode === "all") {
         const pool = idsOf(films);
@@ -88,7 +90,7 @@ function finished(doc, S, films, mode) {
             set.allDoneFilms = Math.max(doc.allDoneFilms ?? 0, pool.length);
         }
     }
-    if (mode === "mcu" && !doc.mcuDoneAt && engine.isDone(S, idsOf(filmsInMode(films, "mcu")))) set.mcuDoneAt = new Date();
+    if (mode === "mcu" && !doc.mcuDoneAt && engine.isDone(S, idsOf(filmsInMode(films, "mcu", null, mcu)))) set.mcuDoneAt = new Date();
     return set;
 }
 
@@ -110,7 +112,7 @@ function bonusView(doc, films) {
 // the bonus, and whether Compare is open. `stars`: how many films have each
 // rating or more, for Rank Top Movies' minimum.
 async function summaryOf(userId) {
-    const [doc, films] = await Promise.all([rankingOf(userId), filmsOf(userId)]);
+    const [doc, films, mcu] = await Promise.all([rankingOf(userId), filmsOf(userId), mcuMap()]);
     const S = doc.state ?? engine.fresh();
     const progress = (pool) => ({ films: pool.length, placed: engine.placedIn(S, pool).length, done: engine.isDone(S, pool) });
     const stars = {};
@@ -123,7 +125,7 @@ async function summaryOf(userId) {
         progress: {
             all: progress(idsOf(films)),
             top: progress(idsOf(filmsInMode(films, "top", doc.minStars))),
-            mcu: progress(idsOf(filmsInMode(films, "mcu"))),
+            mcu: progress(idsOf(filmsInMode(films, "mcu", null, mcu))),
         },
         mcuDone: Boolean(doc.mcuDoneAt),
         bonus: bonusView(doc, films),
@@ -134,9 +136,9 @@ async function summaryOf(userId) {
 // The play page: the films in play, their ranking so far, the films still
 // to place, the question, and the profile's favourites (for "Update
 // favourite films").
-async function playView(userId, doc, films, mode, minStars, extra = {}) {
+async function playView(userId, doc, films, mcu, mode, minStars, extra = {}) {
     const S = doc.state;
-    const inPlay = filmsInMode(films, mode, minStars);
+    const inPlay = filmsInMode(films, mode, minStars, mcu);
     const pool = idsOf(inPlay);
     const ranking = engine.placedIn(S, pool);
     const pair = engine.currentPair(S);
@@ -145,7 +147,7 @@ async function playView(userId, doc, films, mode, minStars, extra = {}) {
         mode,
         minStars,
         rev: doc.rev,
-        films: inPlay.map(filmView),
+        films: inPlay.map((film) => filmView(film, mcu)),
         ranking,
         unplaced: engine.unplacedIn(S, pool),
         question: pair.length
@@ -175,33 +177,33 @@ const sameScope = (doc, { mode, minStars }) => doc.mode === mode && (mode !== "t
 // Opens a mode: works out the question, and saves it.
 async function open(userId, body = {}) {
     const scope = scopeOf(body.mode, body.minStars);
-    const [doc, films] = await Promise.all([rankingOf(userId), filmsOf(userId)]);
+    const [doc, films, mcu] = await Promise.all([rankingOf(userId), filmsOf(userId), mcuMap()]);
     const S = doc.state ?? engine.fresh();
     if (!sameScope(doc, scope)) {
         // Other films are in play: drop the question, and the undo too.
         S.duel = S.ins = null;
         S.undo = [];
     }
-    const pool = idsOf(filmsInMode(films, scope.mode, scope.minStars));
+    const pool = idsOf(filmsInMode(films, scope.mode, scope.minStars, mcu));
     engine.settle(S, pool);
     engine.advance(S, pool);
-    await save(doc, { state: S, mode: scope.mode, ...(scope.mode === "top" && { minStars: scope.minStars }), ...finished(doc, S, films, scope.mode) });
+    await save(doc, { state: S, mode: scope.mode, ...(scope.mode === "top" && { minStars: scope.minStars }), ...finished(doc, S, films, scope.mode, mcu) });
     doc.state = S;
-    return playView(userId, doc, films, scope.mode, scope.minStars);
+    return playView(userId, doc, films, mcu, scope.mode, scope.minStars);
 }
 
 // Loads their ranking for a pick or an undo in `scope`. The page must be
 // on the mode the ranking is (else STALE).
 async function loadFor(userId, body) {
     const scope = scopeOf(body.mode, body.minStars);
-    const [doc, films] = await Promise.all([rankingOf(userId), filmsOf(userId)]);
+    const [doc, films, mcu] = await Promise.all([rankingOf(userId), filmsOf(userId), mcuMap()]);
     if (!doc.state || !sameScope(doc, scope) || (body.rev != null && Number(body.rev) !== doc.rev)) throw STALE();
-    return { scope, doc, films, S: doc.state, pool: idsOf(filmsInMode(films, scope.mode, scope.minStars)) };
+    return { scope, doc, films, mcu, S: doc.state, pool: idsOf(filmsInMode(films, scope.mode, scope.minStars, mcu)) };
 }
 
 // They picked `winner` from `pair` (the two films they were shown).
 async function pick(userId, body = {}) {
-    const { scope, doc, films, S, pool } = await loadFor(userId, body);
+    const { scope, doc, films, mcu, S, pool } = await loadFor(userId, body);
     const shown = engine.currentPair(S);
     engine.settle(S, pool);
     const now = engine.currentPair(S);
@@ -212,9 +214,9 @@ async function pick(userId, body = {}) {
 
     const hadBonus = hasBonus(doc);
     const result = engine.answer(S, pool, winner);
-    const done = finished(doc, S, films, scope.mode);
+    const done = finished(doc, S, films, scope.mode, mcu);
     await save(doc, { state: S, ...done });
-    return playView(userId, doc, films, scope.mode, scope.minStars, {
+    return playView(userId, doc, films, mcu, scope.mode, scope.minStars, {
         result: {
             ...result,
             finished: done.allDoneAt ? "all" : done.mcuDoneAt ? "mcu" : null,
@@ -225,12 +227,12 @@ async function pick(userId, body = {}) {
 
 // Takes back their last pick.
 async function undo(userId, body = {}) {
-    const { scope, doc, films, S, pool } = await loadFor(userId, body);
+    const { scope, doc, films, mcu, S, pool } = await loadFor(userId, body);
     if (!engine.undo(S)) throw new PickerError("There's nothing to undo.");
     engine.settle(S, pool);
     engine.advance(S, pool);
     await save(doc, { state: S });
-    return playView(userId, doc, films, scope.mode, scope.minStars);
+    return playView(userId, doc, films, mcu, scope.mode, scope.minStars);
 }
 
 // Clears their whole ranking. Rank All and Rank MCU are no longer
@@ -263,7 +265,8 @@ const rankedOf = (doc, films) => {
 async function comparable(userId) {
     const doc = await rankingOf(userId);
     if (!canCompare(doc)) throw new PickerError("Finish Rank All or Rank MCU to compare rankings.", 403);
-    const mine = new Set(rankedOf(doc, await filmsOf(userId)));
+    const [myFilms, mcu] = await Promise.all([filmsOf(userId), mcuMap()]);
+    const mine = new Set(rankedOf(doc, myFilms));
     const others = await PickerRanking.find({ user: { $ne: userId }, $or: [{ allDoneAt: { $ne: null } }, { mcuDoneAt: { $ne: null } }] })
         .select("user state.placed allDoneAt mcuDoneAt")
         .populate("user", MEMBER_FIELDS)
@@ -285,7 +288,7 @@ async function comparable(userId) {
         rows.push({
             user: userSummary(owner),
             shared: placed.filter((id) => mine.has(id)).length,
-            sharedMcu: placed.filter((id) => mine.has(id) && isMcu(id)).length,
+            sharedMcu: placed.filter((id) => mine.has(id) && mcu.has(id)).length,
             allDone: Boolean(other.allDoneAt),
             mcuDone: Boolean(other.mcuDoneAt),
         });
@@ -303,12 +306,12 @@ async function compare(userId, otherId, scope = "all") {
     ]);
     if (!canCompare(doc)) throw new PickerError("Finish Rank All or Rank MCU to compare rankings.", 403);
     if (!owner || !canCompare(otherDoc) || !(await canSee(owner, userId))) throw new PickerError("That member has no ranking to compare.", 404);
-    const [myFilms, theirFilms, me] = await Promise.all([filmsOf(userId), filmsOf(otherId), User.findById(userId).select(MEMBER_FIELDS).lean()]);
+    const [myFilms, theirFilms, me, mcu] = await Promise.all([filmsOf(userId), filmsOf(otherId), User.findById(userId).select(MEMBER_FIELDS).lean(), mcuMap()]);
 
     const mcuOnly = scope === "mcu";
     const theirRanked = rankedOf(otherDoc, theirFilms);
     const theirSet = new Set(theirRanked);
-    const keep = (id) => theirSet.has(id) && (!mcuOnly || isMcu(id));
+    const keep = (id) => theirSet.has(id) && (!mcuOnly || mcu.has(id));
     const mine = rankedOf(doc, myFilms).filter(keep);
     const sharedSet = new Set(mine);
     const theirs = theirRanked.filter((id) => sharedSet.has(id));
@@ -320,7 +323,7 @@ async function compare(userId, otherId, scope = "all") {
         them: userSummary(owner),
         films: mine.map((id) => {
             const film = byId.get(id);
-            return { tmdbId: id, title: film.title, year: film.year, posterPath: film.posterPath, phase: MCU_PHASE.get(id) ?? null };
+            return { tmdbId: id, title: film.title, year: film.year, posterPath: film.posterPath, phase: mcu.get(id) ?? null };
         }),
         mine,
         theirs,
