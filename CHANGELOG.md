@@ -30,10 +30,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   PP cap. Rank Top Movies and Rank MCU don't count, and a reset ends the
   bonus until Rank All is finished again.
 - Compare your ranking, open once you've finished Rank All or Rank MCU:
-  your ranking next to another member's, over only the films you've both
-  ranked (all of them, or the MCU's), with how alike they are (the share
-  of pairs you both put in the same order). Members with private
-  profiles, and friends-only ones you aren't friends with, aren't listed.
+  your ranking next to another member's who finished the same one, over
+  only the films you've both ranked, with how alike they are (the share of
+  pairs you both put in the same order). Members with private profiles,
+  and friends-only ones you aren't friends with, aren't listed.
+- Finishing Rank All or Rank MCU for the first time tells your friends in
+  their Notifications. A friend who has finished the same ranking sees your
+  top 5 and a Compare button; one who hasn't sees it locked, with "Complete
+  yours and compare!". Private profiles tell nobody.
 - Catflix No Chill's Ruin Run has sound effects: a blip for every jump and
   lane change, chimes for hearts, a crunch for pet food, a thud for
   bumping into a pet, thunder for the storm and its strikes, a jingle for

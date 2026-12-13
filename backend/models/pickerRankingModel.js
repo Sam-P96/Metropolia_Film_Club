@@ -23,6 +23,11 @@ const pickerRankingSchema = new Schema(
         // When they first finished Rank MCU. Rank All or Rank MCU opens
         // Compare.
         mcuDoneAt: { type: Date, default: null },
+        // When their friends were told they'd finished Rank All and Rank
+        // MCU (utils/notify.js notePickerDone). Only ever once each: a
+        // reset doesn't clear them.
+        allAnnouncedAt: { type: Date, default: null },
+        mcuAnnouncedAt: { type: Date, default: null },
     },
     { timestamps: true, minimize: false }
 );

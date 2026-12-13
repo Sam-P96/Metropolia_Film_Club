@@ -8,8 +8,14 @@ import { PLACE_COLOURS } from '../components/picker/pickerText'
 // Favourite Film Picker's Compare: your ranking next to another member's,
 // over the films you've both ranked only (all of them, or the MCU's), with
 // how alike they are: the share of pairs of films you both put in the same
-// order. Open once you've finished Rank All or Rank MCU; the members listed
-// have too, and let you see their profile.
+// order. Open once you've finished Rank All or Rank MCU. A ranking only
+// compares with a member who finished the same one (each row's `scopes`),
+// and who lets you see their profile.
+
+const SCOPES = [
+  ['all', 'Rank All'],
+  ['mcu', 'Rank MCU'],
+]
 
 function verdict(score) {
   if (score == null) return 'Not enough films in common yet.'
@@ -51,9 +57,13 @@ function Column({ who, order, byId, otherAt }) {
 export default function FilmPickerCompare() {
   const [params, setParams] = useSearchParams()
   const withId = params.get('with')
-  const scope = params.get('scope') === 'mcu' ? 'mcu' : 'all'
+  const asked = params.get('scope') === 'mcu' ? 'mcu' : 'all'
   const members = useApi(() => getComparable(), [])
-  const comparison = useApi(() => getComparison(withId, scope), [withId, scope], { enabled: Boolean(withId) })
+  const chosen = members.data?.find((row) => row.user._id === withId)
+  // A ranking you've both finished: the one asked for if so, else the other.
+  const scopes = chosen?.scopes ?? []
+  const scope = scopes.includes(asked) ? asked : (scopes[0] ?? asked)
+  const comparison = useApi(() => getComparison(withId, scope), [withId, scope], { enabled: Boolean(chosen) })
   const choose = (next) => setParams({ ...(next.with && { with: next.with }), ...(next.scope === 'mcu' && { scope: 'mcu' }) })
 
   const cmp = comparison.data
@@ -64,7 +74,10 @@ export default function FilmPickerCompare() {
     <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:py-12">
       <BackLink />
       <h1 className="mt-3 font-['Bebas_Neue'] text-4xl tracking-wide text-white sm:text-5xl">Compare your ranking</h1>
-      <p className="mt-1 max-w-2xl text-white/60">Only films you&apos;ve both ranked count. Each list is that member&apos;s order for just those films.</p>
+      <p className="mt-1 max-w-2xl text-white/60">
+        Compare a ranking you&apos;ve both finished: Rank All or Rank MCU. Only films you&apos;ve both ranked count, and each list is that member&apos;s
+        order for just those films.
+      </p>
 
       {members.error ? (
         <p className="mt-6 text-red-300">{members.error.message}</p>
@@ -72,7 +85,7 @@ export default function FilmPickerCompare() {
         <p className="mt-6 text-white/60">Loading…</p>
       ) : !members.data.length ? (
         <p className="mt-6 rounded-xl border border-white/10 bg-list p-4 text-white/70">
-          Nobody else has finished Rank All or Rank MCU yet. Check back once someone has.
+          Nobody else has finished the same ranking as you yet. Check back once someone has.
         </p>
       ) : (
         <>
@@ -91,29 +104,32 @@ export default function FilmPickerCompare() {
               </option>
               {members.data.map((row) => (
                 <option key={row.user._id} value={row.user._id}>
-                  {row.user.username} · {row.shared} films in common
+                  {row.user.username} · {row.scopes.map((key) => SCOPES.find(([k]) => k === key)[1]).join(' & ')} · {row.shared} films in common
                 </option>
               ))}
             </select>
-            <div className="inline-flex rounded-full border border-white/10 bg-list p-1" role="group" aria-label="Which films">
-              {[
-                ['all', 'All films'],
-                ['mcu', 'MCU only'],
-              ].map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  aria-pressed={scope === key}
-                  onClick={() => choose({ with: withId, scope: key })}
-                  className={`rounded-full px-4 py-1.5 text-sm font-semibold ${scope === key ? 'bg-brand-red text-white' : 'text-white/60'}`}
-                >
-                  {label}
-                </button>
-              ))}
+            <div className="inline-flex rounded-full border border-white/10 bg-list p-1" role="group" aria-label="Which ranking">
+              {SCOPES.map(([key, label]) => {
+                const open = !chosen || scopes.includes(key)
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    disabled={!open}
+                    aria-pressed={scope === key}
+                    title={open ? undefined : `You both need to finish ${label} to compare it.`}
+                    onClick={() => choose({ with: withId, scope: key })}
+                    className={`rounded-full px-4 py-1.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-35 ${scope === key ? 'bg-brand-red text-white' : 'text-white/60'}`}
+                  >
+                    {label}
+                  </button>
+                )
+              })}
             </div>
           </div>
 
-          {withId &&
+          {withId && !chosen && <p className="mt-6 text-white/60">That member has no ranking you can compare with yet.</p>}
+          {chosen &&
             (comparison.error ? (
               <p className="mt-6 text-red-300">{comparison.error.message}</p>
             ) : !cmp ? (

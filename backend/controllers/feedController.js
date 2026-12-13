@@ -49,7 +49,7 @@ const FEED_FILTERS = {
     events: ["event", ...Object.values(Notification.EVENT_RSVP_TYPES)],
     reviews: ["like", "dislike", "review", "trending", "reply", "pvp"],
     cuts: ["cut", "cutReply"],
-    games: ["payout", "gift", "adminGrant", "scratchWin", "scratchJackpot", "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...Notification.FARKLE_TYPES, ...Notification.GOMOKU_TYPES, ...Notification.POOL_TYPES, ...Notification.STEAL_TYPES, ...Notification.LOAN_TYPES, ...Notification.QUIZ_TYPES, ...Notification.SITE_EVENT_TYPES, ...Notification.CRASH_TYPES, ...Notification.FORREST_TYPES, ...Notification.SERPENT_TYPES, ...Notification.RUIN_TYPES, ...Notification.TRADE_TYPES, ...Notification.CATFLIX_TYPES, ...Notification.PACK_AWARD_TYPES, ...Notification.KITTY_RACE_TYPES, ...Notification.SCRATCH_RUSH_TYPES],
+    games: ["payout", "gift", "adminGrant", "scratchWin", "scratchJackpot", "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...Notification.FARKLE_TYPES, ...Notification.GOMOKU_TYPES, ...Notification.POOL_TYPES, ...Notification.STEAL_TYPES, ...Notification.LOAN_TYPES, ...Notification.QUIZ_TYPES, ...Notification.SITE_EVENT_TYPES, ...Notification.CRASH_TYPES, ...Notification.FORREST_TYPES, ...Notification.SERPENT_TYPES, ...Notification.RUIN_TYPES, ...Notification.PICKER_TYPES, ...Notification.TRADE_TYPES, ...Notification.CATFLIX_TYPES, ...Notification.PACK_AWARD_TYPES, ...Notification.KITTY_RACE_TYPES, ...Notification.SCRATCH_RUSH_TYPES],
 };
 // What Reviews, Cuts and Games show whatever else they leave out: club
 // events, and big news (a trending review, a jackpot, a Double or Nothing
@@ -212,6 +212,10 @@ async function hydrate(rows, viewer) {
         const found = await CatflixRace.find({ _id: { $in: raceRows.map((row) => row.race) }, status: "open" }).select("entries.user entries.username entries.name entries.skinId createdAt").lean();
         for (const race of found) raceBy.set(String(race._id), race);
     }
+
+    // Favourite Film Picker: each finished ranking, as this viewer may see it.
+    const pickerRows = rows.filter((row) => Notification.PICKER_TYPES.includes(row.type));
+    const pickerBy = pickerRows.length ? await require("../utils/picker").noticeViews(pickerRows, viewer._id) : new Map();
 
     return rows.flatMap((row) => {
         const review = reviewById.get(String(row.review));
@@ -381,6 +385,14 @@ async function hydrate(rows, viewer) {
         }
 
         // Catflix No Chill's Ruin Run: a cash-out, or a new best speed.
+        // Favourite Film Picker: a friend finished a ranking. `picker`: {
+        // scope, films, shown: "ranking" (with `top`, their first 5),
+        // "locked" (the viewer hasn't finished the same one) or "gone" }.
+        if (Notification.PICKER_TYPES.includes(row.type)) {
+            const picker = pickerBy.get(String(row._id));
+            return members.length && picker ? [{ _id: row._id, type: row.type, at: row.at, actors: members, picker }] : [];
+        }
+
         if (Notification.RUIN_TYPES.includes(row.type)) {
             const ruin = {
                 bet: row.ruin?.bet ?? 0,

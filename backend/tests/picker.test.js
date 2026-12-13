@@ -132,6 +132,7 @@ describe("the server", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbNam
     let FilmLog;
     let Review;
     let Follow;
+    let Notification;
     let PickerRanking;
     let picker;
     let pickerMcu;
@@ -144,6 +145,7 @@ describe("the server", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbNam
         FilmLog = require("../models/filmLogModel");
         Review = require("../models/reviewModel");
         Follow = require("../models/followModel");
+        Notification = require("../models/notificationModel");
         PickerRanking = require("../models/pickerRankingModel");
         picker = require("../utils/picker");
         pickerMcu = require("../utils/pickerMcu");
@@ -282,6 +284,8 @@ describe("the server", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbNam
         assert.equal(cmp.mine.length, 4);
         assert.deepEqual([...cmp.mine].sort(), [...cmp.theirs].sort());
         assert.equal(cmp.agreement, 100, "same taste, same order");
+        assert.deepEqual(cmp.scopes, ["mcu"]);
+        await assert.rejects(picker.compare(a._id, b._id, "all"), { status: 403 }, "neither finished Rank All");
         await assert.rejects(picker.compare(a._id, hidden._id), { status: 404 });
 
         await Follow.create([
@@ -322,5 +326,55 @@ describe("the server", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbNam
         assert.deepEqual(view.films.map((f) => f.tmdbId).sort((a, b) => a - b), [1726, 8000]);
         assert.equal(view.films.find((f) => f.tmdbId === 8000).phase, null);
         assert.equal((await pickerMcu.mcuFilms()).length, 38, "37, plus 2, less 1");
+    });
+
+    test("finishing a ranking tells friends once; it only shows to a friend who finished the same one", async () => {
+        const friendship = (x, y) =>
+            Follow.create([
+                { follower: x._id, following: y._id },
+                { follower: y._id, following: x._id },
+            ]);
+        const star = await member();
+        const done = await member();
+        const notYet = await member();
+        const fan = await member();
+        await friendship(star, done);
+        await friendship(star, notYet);
+        await Follow.create({ follower: fan._id, following: star._id });
+        await giveFilms(star, 6, { from: 10000 });
+        await giveFilms(done, 4, { from: 10002 });
+        await giveFilms(notYet, 4, { from: 10002 });
+        await playAll(done, "all");
+        assert.equal(await Notification.countDocuments({ type: "pickerDone", actors: done._id, recipient: star._id }), 1, "star heard about done's");
+
+        await playAll(star, "all");
+        const sent = await Notification.find({ type: "pickerDone", actors: star._id }).lean();
+        assert.deepEqual(sent.map((n) => String(n.recipient)).sort(), [String(done._id), String(notYet._id)].sort(), "friends only, not followers");
+        assert.deepEqual({ ...sent[0].picker }, { scope: "all", films: 6 });
+
+        const shown = async (viewer) => {
+            const rows = await Notification.find({ type: "pickerDone", recipient: viewer._id, actors: star._id }).lean();
+            return [...(await picker.noticeViews(rows, viewer._id)).values()][0];
+        };
+        const seen = await shown(done);
+        assert.equal(seen.shown, "ranking");
+        assert.equal(seen.top.length, 5);
+        assert.equal((await shown(notYet)).shown, "locked");
+        await assert.rejects(picker.compare(notYet._id, star._id, "all"), { status: 403 });
+        assert.equal((await picker.compare(done._id, star._id, "all")).mine.length, 4);
+
+        // Finishing again (more films, or after a reset) tells nobody again.
+        await giveFilms(star, 1, { from: 10100 });
+        await playAll(star, "all");
+        await picker.reset(star._id);
+        await playAll(star, "all");
+        assert.equal(await Notification.countDocuments({ type: "pickerDone", actors: star._id }), 2);
+
+        // A private profile tells nobody.
+        const quiet = await member({ privacy: "private" });
+        await friendship(quiet, done);
+        await giveFilms(quiet, 3, { from: 10200 });
+        await playAll(quiet, "all");
+        assert.equal(await Notification.countDocuments({ type: "pickerDone", actors: quiet._id }), 0);
     });
 });

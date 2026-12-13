@@ -19,7 +19,7 @@ const FROM_ONE_MEMBER = [
     "review", "trending", "reply", "follow", "pvp", ...Object.values(Notification.EVENT_RSVP_TYPES), "cut", "cutReply", "gift", "scratchWin", "scratchJackpot",
     "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...Notification.FARKLE_TYPES, ...Notification.GOMOKU_TYPES, ...Notification.POOL_TYPES, ...Notification.STEAL_TYPES,
     "loanJob", "loanRepay", "loanRepaid", "loanBorrowed", "quizWinner", ...Notification.CRASH_TYPES, ...Notification.FORREST_TYPES, ...Notification.SERPENT_TYPES, ...Notification.RUIN_TYPES,
-    ...Notification.TRADE_TYPES,
+    ...Notification.TRADE_TYPES, ...Notification.PICKER_TYPES,
 ];
 
 // The Farkle notifications that wait for the member to act, pinned to the
@@ -450,6 +450,23 @@ async function noteForrestBest(userId, { fruit, score, level, previous, site }) 
     await sendToEach(members, { type: site ? "forrestRecord" : "forrestBest", forrest: { fruit, score, level, previous }, actors: [userId] });
 }
 
+// Favourite Film Picker (utils/picker.js): `userId` finished their Rank All
+// or Rank MCU (`scope`) for the first time, with `films` films in it.
+// Their friends (members they follow who follow them back) hear it, unless
+// their profile is private. Whether a friend sees their ranking is decided
+// when the friend's Feed is drawn (utils/picker.js noticeViews).
+async function notePickerDone(userId, scope, films) {
+    const user = await User.findById(userId).select("privacy").lean();
+    if (!user || user.privacy === "private") return;
+    const [following, followers] = await Promise.all([
+        Follow.find({ follower: userId }).distinct("following"),
+        Follow.find({ following: userId }).distinct("follower"),
+    ]);
+    const back = new Set(followers.map(String));
+    const friends = following.filter((id) => back.has(String(id)));
+    await sendToEach(friends, { type: "pickerDone", picker: { scope, films }, actors: [userId] });
+}
+
 // Wormhole Serpent (utils/serpent.js), as Forrest Bounce's: a run cashed
 // out. 5 times the bet or more (SERPENT.bigWinTimes) is big news: every
 // member hears it, the player included. Anything less goes to the player's
@@ -856,6 +873,7 @@ function forgetKittyRaceInvites(raceId) {
 }
 
 module.exports = {
+    notePickerDone,
     noteCatflixGift,
     noteKittyRaceInvite,
     forgetKittyRaceInvites,

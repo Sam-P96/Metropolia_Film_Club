@@ -94,6 +94,27 @@ function finished(doc, S, films, mode, mcu) {
     return set;
 }
 
+// Finishing Rank All or Rank MCU for the first time tells their friends
+// (utils/notify.js notePickerDone), once ever for each. What to save for it.
+function announcements(doc, done) {
+    const set = {};
+    if (done.allDoneAt && !doc.allAnnouncedAt) set.allAnnouncedAt = done.allDoneAt;
+    if (done.mcuDoneAt && !doc.mcuAnnouncedAt) set.mcuAnnouncedAt = done.mcuDoneAt;
+    return set;
+}
+
+// Tells their friends, after the save that won (a second tab's can't).
+// A notification that fails mustn't undo the pick.
+async function announce(userId, said, films, mcu) {
+    const { notePickerDone } = require("./notify");
+    const sends = [];
+    if (said.allAnnouncedAt) sends.push(notePickerDone(userId, "all", films.length));
+    if (said.mcuAnnouncedAt) sends.push(notePickerDone(userId, "mcu", filmsInMode(films, "mcu", null, mcu).length));
+    for (const result of await Promise.allSettled(sends)) {
+        if (result.status === "rejected") console.error("Favourite Film Picker notification failed:", result.reason?.message);
+    }
+}
+
 const hasBonus = (doc) => (doc?.allDoneFilms ?? 0) >= PICKER.bonusMinFilms;
 const canCompare = (doc) => Boolean(doc?.allDoneAt || doc?.mcuDoneAt);
 
@@ -187,7 +208,10 @@ async function open(userId, body = {}) {
     const pool = idsOf(filmsInMode(films, scope.mode, scope.minStars, mcu));
     engine.settle(S, pool);
     engine.advance(S, pool);
-    await save(doc, { state: S, mode: scope.mode, ...(scope.mode === "top" && { minStars: scope.minStars }), ...finished(doc, S, films, scope.mode, mcu) });
+    const done = finished(doc, S, films, scope.mode, mcu);
+    const said = announcements(doc, done);
+    await save(doc, { state: S, mode: scope.mode, ...(scope.mode === "top" && { minStars: scope.minStars }), ...done, ...said });
+    await announce(userId, said, films, mcu);
     doc.state = S;
     return playView(userId, doc, films, mcu, scope.mode, scope.minStars);
 }
@@ -215,7 +239,9 @@ async function pick(userId, body = {}) {
     const hadBonus = hasBonus(doc);
     const result = engine.answer(S, pool, winner);
     const done = finished(doc, S, films, scope.mode, mcu);
-    await save(doc, { state: S, ...done });
+    const said = announcements(doc, done);
+    await save(doc, { state: S, ...done, ...said });
+    await announce(userId, said, films, mcu);
     return playView(userId, doc, films, mcu, scope.mode, scope.minStars, {
         result: {
             ...result,
@@ -260,8 +286,14 @@ const rankedOf = (doc, films) => {
     return (doc.state?.placed ?? []).filter((id) => have.has(id));
 };
 
-// The members they can compare with: everyone else who finished Rank All
-// or Rank MCU and lets them see it, most films in common first.
+// Which rankings two members can compare: the ones both have finished
+// ("all" for Rank All, "mcu" for Rank MCU). A ranking stays hidden from a
+// member who hasn't finished the same one.
+const sharedScopes = (a, b) => [...(a?.allDoneAt && b?.allDoneAt ? ["all"] : []), ...(a?.mcuDoneAt && b?.mcuDoneAt ? ["mcu"] : [])];
+
+// The members they can compare with: everyone else who finished the same
+// ranking as them (Rank All or Rank MCU) and lets them see it, most films
+// in common first. `scopes`: the rankings both have finished.
 async function comparable(userId) {
     const doc = await rankingOf(userId);
     if (!canCompare(doc)) throw new PickerError("Finish Rank All or Rank MCU to compare rankings.", 403);
@@ -284,20 +316,22 @@ async function comparable(userId) {
         const privacy = owner.privacy ?? "public";
         const friend = friends.has(String(owner._id)) && followers.has(String(owner._id));
         if (privacy === "private" || (privacy === "friends" && !friend)) continue;
+        const scopes = sharedScopes(doc, other);
+        if (!scopes.length) continue;
         const placed = other.state?.placed ?? [];
         rows.push({
             user: userSummary(owner),
             shared: placed.filter((id) => mine.has(id)).length,
             sharedMcu: placed.filter((id) => mine.has(id) && mcu.has(id)).length,
-            allDone: Boolean(other.allDoneAt),
-            mcuDone: Boolean(other.mcuDoneAt),
+            scopes,
         });
     }
     return rows.sort((a, b) => b.shared - a.shared || a.user.username.localeCompare(b.user.username));
 }
 
 // Their ranking next to another member's, over the films both have
-// ranked (`scope` "mcu": the MCU's only), with how alike they are.
+// ranked (`scope` "mcu": the MCU's only), with how alike they are. Both
+// must have finished that ranking.
 async function compare(userId, otherId, scope = "all") {
     const [doc, otherDoc, owner] = await Promise.all([
         rankingOf(userId),
@@ -306,6 +340,10 @@ async function compare(userId, otherId, scope = "all") {
     ]);
     if (!canCompare(doc)) throw new PickerError("Finish Rank All or Rank MCU to compare rankings.", 403);
     if (!owner || !canCompare(otherDoc) || !(await canSee(owner, userId))) throw new PickerError("That member has no ranking to compare.", 404);
+    const scopes = sharedScopes(doc, otherDoc);
+    if (!scopes.includes(scope === "mcu" ? "mcu" : "all")) {
+        throw new PickerError(scope === "mcu" ? "You both need to finish Rank MCU to compare it." : "You both need to finish Rank All to compare it.", 403);
+    }
     const [myFilms, theirFilms, me, mcu] = await Promise.all([filmsOf(userId), filmsOf(otherId), User.findById(userId).select(MEMBER_FIELDS).lean(), mcuMap()]);
 
     const mcuOnly = scope === "mcu";
@@ -319,6 +357,7 @@ async function compare(userId, otherId, scope = "all") {
 
     return {
         scope: mcuOnly ? "mcu" : "all",
+        scopes,
         me: userSummary(me),
         them: userSummary(owner),
         films: mine.map((id) => {
@@ -329,6 +368,51 @@ async function compare(userId, otherId, scope = "all") {
         theirs,
         agreement: agreement(mine, theirs),
     };
+}
+
+// ---------- Notifications ----------
+
+// How `viewerId` sees each "pickerDone" notification (`rows`): a Map of
+// the row's id to { scope, films, shown, top }. shown is "ranking" when
+// the viewer has finished the same ranking (with `top`, the friend's first
+// 5 for it), "locked" when they haven't (finish yours and compare!), or
+// "gone" when the friend's ranking no longer is finished or can't be seen.
+async function noticeViews(rows, viewerId) {
+    const actorIds = [...new Set(rows.map((row) => String(row.actors[0])))];
+    const [mine, docs, owners, mcu] = await Promise.all([
+        PickerRanking.findOne({ user: viewerId }).select("allDoneAt mcuDoneAt").lean(),
+        PickerRanking.find({ user: { $in: actorIds } }).select("user state.placed allDoneAt mcuDoneAt").lean(),
+        User.find({ _id: { $in: actorIds } }).select("privacy").lean(),
+        mcuMap(),
+    ]);
+    const docBy = new Map(docs.map((doc) => [String(doc.user), doc]));
+    const ownerBy = new Map(owners.map((owner) => [String(owner._id), owner]));
+    const visible = new Map();
+    for (const id of actorIds) visible.set(id, Boolean(ownerBy.get(id)) && (await canSee(ownerBy.get(id), viewerId)));
+
+    const filmsBy = new Map();
+    const views = new Map();
+    for (const row of rows) {
+        const actor = String(row.actors[0]);
+        const scope = row.picker?.scope === "mcu" ? "mcu" : "all";
+        const theirs = docBy.get(actor);
+        const done = (doc) => Boolean(scope === "mcu" ? doc?.mcuDoneAt : doc?.allDoneAt);
+        const view = { scope, films: row.picker?.films ?? 0, shown: "gone", top: [] };
+        if (done(theirs) && visible.get(actor)) {
+            view.shown = done(mine) ? "ranking" : "locked";
+            if (view.shown === "ranking") {
+                if (!filmsBy.has(actor)) filmsBy.set(actor, await filmsOf(actor));
+                const films = filmsBy.get(actor);
+                const byId = new Map(films.map((film) => [film.tmdbId, film]));
+                view.top = rankedOf(theirs, films)
+                    .filter((id) => scope === "all" || mcu.has(id))
+                    .slice(0, 5)
+                    .map((id) => ({ tmdbId: id, title: byId.get(id).title, year: byId.get(id).year, posterPath: byId.get(id).posterPath }));
+            }
+        }
+        views.set(String(row._id), view);
+    }
+    return views;
 }
 
 // ---------- The bonus ----------
@@ -357,6 +441,7 @@ module.exports = {
     reset,
     comparable,
     compare,
+    noticeViews,
     boostedMembers,
     ppBoostOf,
 };

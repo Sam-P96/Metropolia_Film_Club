@@ -267,7 +267,7 @@ export default function FilmPicker() {
         )}
         <p className="text-sm text-white/50">
           {summary.canCompare
-            ? 'See how alike your ranking is to another member’s, over the films you’ve both ranked.'
+            ? 'See how alike your ranking is to a member who finished the same one, over the films you’ve both ranked.'
             : 'Finish Rank All or Rank MCU to compare your ranking with other members.'}
         </p>
       </div>
