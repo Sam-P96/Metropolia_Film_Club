@@ -248,6 +248,15 @@ describe("Catflix No Chill", { skip: !uri ? "set MONGO_TEST_URI to run these" : 
         assert.deepEqual(praiseHappiness, [63, 64, 65, 66, 67, 68, 69, 70, 71, 71, 72, 72, 73], "+1 each up to the 10th, then every 2nd");
         await CatflixPet.updateOne({ _id: pet._id }, { $set: { "praises.day": "2000-01-01" } });
         assert.equal((await call(owner, "POST", "/care", { petId: pet._id, kind: "praise" })).body.pet.meters.happiness, 74, "a new day (from 00:00): +1 again on the first");
+        // Counted under an older curve today (or before curves were kept):
+        // the new curve starts the count over.
+        for (const old of [CATFLIX.care.praiseCurve - 1, null]) {
+            await CatflixPet.updateOne({ _id: pet._id }, { $set: { "praises.count": 40, "praises.curve": old } });
+            const before = (await CatflixPet.findById(pet._id).lean()).meters.happiness;
+            const after = (await call(owner, "POST", "/care", { petId: pet._id, kind: "praise" })).body.pet;
+            assert.equal(after.meters.happiness, before + 1, "a new curve: +1 again on the first");
+            assert.deepEqual([(await CatflixPet.findById(pet._id).lean()).praises.count, (await CatflixPet.findById(pet._id).lean()).praises.curve], [1, CATFLIX.care.praiseCurve]);
+        }
         for (let i = 0; i < 4; i++) assert.equal((await call(owner, "POST", "/care", { petId: pet._id, kind: "brush" })).status, 200, "your own pet: no limit");
     });
 

@@ -271,12 +271,15 @@ async function care(actorId, petId, kind, now = new Date()) {
                 const combo = current.lastScold?.by && String(current.lastScold.by) === String(actorId) && now - new Date(current.lastScold.at) <= rules.comboMinutes * 60000;
                 // Plain praise wears off through the (Helsinki) day: +1 for
                 // each of the first 10, then 1 for every 2, doubling every 10
-                // praises (praiseCounts).
+                // praises (praiseCounts). A new day or a new curve
+                // (care.praiseCurve) starts the count over.
                 if (!combo) {
                     const day = helsinkiDay(now);
-                    const count = (current.praises?.day === day ? current.praises.count : 0) + 1;
+                    const curve = rules.praiseCurve;
+                    const today = current.praises?.day === day && current.praises?.curve === curve;
+                    const count = (today ? current.praises.count : 0) + 1;
                     if (praiseCounts(count)) meters.happiness = clamp(meters.happiness + rules.praise.happiness);
-                    return { meters, praises: { day, count } };
+                    return { meters, praises: { day, count, curve } };
                 }
                 const both = rules.scoldThenPraise;
                 const loved = withLove(current, actorId, both.love);

@@ -39,10 +39,13 @@ const catflixPetSchema = new Schema(
             at: { type: Date, default: null },
         },
         // Plain praises today (the Helsinki date, from 00:00), for their
-        // shrinking returns (shared/catflix/rules.js care.praise).
+        // shrinking returns (shared/catflix/rules.js care.praise), counted
+        // under the curve `curve` (care.praiseCurve): a new curve starts the
+        // count over.
         praises: {
             day: { type: String, default: null },
             count: { type: Number, default: 0 },
+            curve: { type: Number, default: null },
         },
         roomStyle: { type: String, default: "cozy" },
         aura: { type: String, default: null },

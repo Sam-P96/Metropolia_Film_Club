@@ -110,13 +110,15 @@ export const CATFLIX = {
   // off through the day: each of a pet's first 10 praises (by anyone) is +1
   // happiness, then it takes 2 praises for each +1, and twice as many again
   // every 10 praises after that (`praiseDoubleEvery`). It starts over at
-  // 00:00 Helsinki (praiseCounts).
+  // 00:00 Helsinki (praiseCounts), and for every pet at once when
+  // `praiseCurve` goes up: raise it whenever the curve changes.
   care: {
     feed: { hunger: 34, love: 1 },
     brush: { happiness: 1, love: 1 },
     scoop: { love: 1 },
     praise: { happiness: 1 },
     praiseDoubleEvery: 10,
+    praiseCurve: 2,
     scoldThenPraise: { love: 2, happiness: 2, confidence: -1 },
     scold: { confidence: 2, happiness: -1 },
     comboMinutes: 10,
