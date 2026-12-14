@@ -53,6 +53,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   next time).
 
 ### Changed
+- Catflix No Chill: praise wears off more gently. Each of a pet's first 10
+  praises of the day is +1 happiness again, then it takes 2 praises for
+  each +1, and twice as many again every 10 praises after that (+1 on the
+  12th, 14th... 20th, then the 24th, 28th, 34th, 44th). Praise can add up
+  to 19 happiness a day this way. It still starts over at 00:00 Helsinki,
+  and every pet's count also starts over once when this goes live, so
+  praises made under the old curve that day don't count against the new
+  one. Scold-then-praise is unchanged.
 - Box Office Crash has no betting cap: a bet can be anything you have, PP
   first, then P-PP, alone or in any room (it was a quarter of your daily
   PP). With it goes Remove Betting Cap (No Bet Protection): every player in

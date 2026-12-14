@@ -107,15 +107,18 @@ export const CATFLIX = {
 
   // Care, by the owner or on a Play Date. A praise within `comboMinutes` of
   // a scold by the same player is a scold-then-praise. Plain praise wears
-  // off through the day: the 1st praise of the day is +1 happiness, then it
-  // takes 2 more for the next +1, then 3 more, and so on (+1 on the 1st, 3rd,
-  // 6th, 10th... praise of a pet, by anyone). It starts over at 00:00
-  // Helsinki (praiseCounts).
+  // off through the day: each of a pet's first 10 praises (by anyone) is +1
+  // happiness, then it takes 2 praises for each +1, and twice as many again
+  // every 10 praises after that (`praiseDoubleEvery`). It starts over at
+  // 00:00 Helsinki (praiseCounts), and for every pet at once when
+  // `praiseCurve` goes up: raise it whenever the curve changes.
   care: {
     feed: { hunger: 34, love: 1 },
     brush: { happiness: 1, love: 1 },
     scoop: { love: 1 },
     praise: { happiness: 1 },
+    praiseDoubleEvery: 10,
+    praiseCurve: 2,
     scoldThenPraise: { love: 2, happiness: 2, confidence: -1 },
     scold: { confidence: 2, happiness: -1 },
     comboMinutes: 10,
@@ -260,12 +263,22 @@ export const CATFLIX = {
 }
 
 // Whether the `n`th plain praise of a pet today (1 the first) makes it
-// happier: the 1st, 3rd, 6th, 10th... (each takes one more praise than the
-// last).
+// happier. The 1st to 10th each do; from the 11th it takes 2 praises for
+// each +1, from the 21st 4, from the 31st 8, and so on, doubling every
+// `praiseDoubleEvery` praises. What's left over carries on, so the 12th,
+// 14th... 20th count, then the 24th, 28th, 34th, 44th...
 export function praiseCounts(n) {
-  let at = 0
-  for (let step = 1; at < n; step++) at += step
-  return at === n
+  return n >= 1 && Math.floor(praiseWorth(n)) > Math.floor(praiseWorth(n - 1))
+}
+
+// How much happiness the first `n` plain praises of the day add up to,
+// halves and quarters included: each praise is worth 1, halving every
+// `praiseDoubleEvery` praises. Exact, since every part is a power of 2.
+function praiseWorth(n) {
+  const every = CATFLIX.care.praiseDoubleEvery
+  let total = 0
+  for (let i = 1; i <= n; i++) total += 1 / 2 ** Math.floor((i - 1) / every)
+  return total
 }
 
 // What a Kitty Race win pays, times the bet, with `members` members racing.
