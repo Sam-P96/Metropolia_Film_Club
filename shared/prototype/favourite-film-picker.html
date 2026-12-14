@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0B0710">
+<title>Favourite Film Picker — Prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&display=swap" rel="stylesheet">
+<!--
+  KINO KAVERIT — FAVOURITE FILM PICKER (HTML prototype, v4: 1 out of 2)
+  --------------------------------------------------------------------
+  How it plays: you're always shown 2 films and pick the one you like more.
+  Winners meet winners until one is left: your #1. Then it carries on for #2,
+  #3 and all the way to last place. Only films that lost to a film you've
+  already placed come back, so places after #1 take just a few picks.
+  New films rated later are placed into the saved ranking with the same
+  2-film question (binary search).
+
+  Placeholder data: MCU films with made-up star ratings. Posters are CSS
+  placeholders; the final version uses TMDB posters
+  (https://image.tmdb.org/t/p/w342{posterPath}), the same as FilmCard.jsx.
+  Saved to localStorage here; see "Notes for the final version" at the bottom.
+-->
+<style>
+:root{
+  color-scheme:dark;
+  --ink:#0B0710;--ink2:#1A1024;--plum:#2D1B47;--list:#171320;--line:#2e2540;
+  --red:#C7253E;--gold:#FABC3F;--maroon:#821131;--orange:#E85C0D;--silver:#C9D1DB;--bronze:#CD7F32;--rose:#e7a6b4;
+  --text:#F3EEFC;--mute:#A89FBF;--good:#4ade80;--bad:#f87171;
+  --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --poster:"Oswald","Arial Narrow",Impact,sans-serif;
+}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:radial-gradient(1200px 600px at 50% -200px,#2D1B4766,transparent),var(--ink);color:var(--text);font:15px/1.5 var(--sans);overflow-x:clip}
+button{font:inherit;color:inherit}
+.wrap{max-width:1040px;margin:0 auto;padding:0 16px}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* ---------- header ---------- */
+.top{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:flex-end;justify-content:space-between;padding-top:22px;padding-bottom:14px}
+.brand{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);font-weight:700;margin:0 0 2px}
+h1{margin:0;font:700 clamp(28px,5.5vw,42px)/1.05 var(--poster);letter-spacing:.01em;text-transform:uppercase}
+.tag{margin:4px 0 0;color:var(--mute);font-size:14px}
+.proto{display:inline-block;margin-left:6px;padding:1px 8px;border-radius:999px;background:var(--plum);color:var(--mute);font-size:11px;font-weight:600;letter-spacing:.04em;vertical-align:middle}
+.profile{display:flex;align-items:center;gap:10px;background:var(--list);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.profile small{color:var(--mute);font-size:11px;line-height:1.2;max-width:8.5em}
+.row4{display:flex;gap:5px}
+.profile .row4 .mini{width:30px}
+
+/* ---------- controls ---------- */
+.controls{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:10px 0 14px}
+.seg{display:inline-flex;background:var(--list);border:1px solid var(--line);border-radius:999px;padding:3px}
+.seg button{border:0;background:none;padding:7px 14px;border-radius:999px;cursor:pointer;color:var(--mute);font-weight:600;font-size:14px;white-space:nowrap;min-height:36px}
+.seg button[aria-pressed="true"]{background:var(--red);color:#fff}
+.seg button .new{font-size:9px;background:var(--gold);color:#1a1300;border-radius:4px;padding:0 4px;margin-left:4px;vertical-align:2px}
+.minstars{display:flex;align-items:center;gap:10px;background:var(--list);border:1px solid var(--line);border-radius:12px;padding:6px 12px;color:var(--mute);font-size:14px}
+.minstars[hidden]{display:none}
+.minstars input{accent-color:var(--gold);width:140px}
+.minstars output{font-weight:700;color:var(--gold);min-width:3.2em}
+.poolnote{color:var(--mute);font-size:13px;width:100%;margin:-4px 0 0}
+
+/* ---------- stage ---------- */
+.stage{background:var(--ink2);border:1px solid var(--line);border-radius:16px;padding:14px 14px 6px;position:relative}
+.stagehead{display:flex;justify-content:space-between;align-items:baseline;gap:4px 10px;flex-wrap:wrap}
+.stagehead h2{margin:0;font:700 22px/1.1 var(--poster);text-transform:uppercase;letter-spacing:.02em}
+.stagehead .info{color:var(--mute);font-size:13px}
+.subhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0 10px;font-size:13px;color:var(--mute)}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;background:var(--plum);color:#e6dcff;font-weight:600;font-size:12.5px}
+.chip.gold{background:#FABC3F22;color:var(--gold)}
+.chip.full{background:#C7253E33;color:#ffb3bf}
+.linkish{background:none;border:0;color:var(--mute);text-decoration:underline;text-underline-offset:3px;cursor:pointer;font-size:12.5px;padding:4px 0;margin-left:auto}
+.linkish:hover{color:var(--text)}
+.bar{height:4px;border-radius:4px;background:#ffffff12;overflow:hidden;margin-top:8px}
+.bar span{display:block;height:100%;background:linear-gradient(90deg,var(--red),var(--gold));transition:width .35s}
+.notice{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#E85C0D1f;border:1px solid #E85C0D66;border-radius:10px;padding:8px 12px;font-size:13px;margin:10px 0 0}
+.notice[hidden]{display:none}
+.notice .btn{min-height:34px;padding:6px 12px;font-size:13px}
+
+.grid{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;--cols:6}
+.card{--w:calc((100% - 12px * (var(--cols) - 1)) / var(--cols));flex:0 0 min(200px,var(--w));position:relative;border:0;background:none;padding:0;cursor:pointer;text-align:left;border-radius:10px;transition:transform .15s,opacity .2s,filter .2s;-webkit-tap-highlight-color:transparent}
+.card .poster{border-radius:8px;box-shadow:0 10px 24px #0008;outline:3px solid transparent;outline-offset:2px;transition:outline-color .15s}
+.card:hover .poster{outline-color:#ffffff33}
+.card[aria-pressed="true"]{transform:translateY(-4px)}
+.card[aria-pressed="true"] .poster{outline-color:var(--gold);box-shadow:0 0 0 1px var(--gold),0 0 28px #FABC3F55,0 10px 24px #0008}
+.card.blocked{opacity:.45;filter:saturate(.5);cursor:not-allowed}
+.card.static{cursor:default}
+.card .key{position:absolute;top:6px;left:6px;width:22px;height:22px;border-radius:6px;background:#0009;color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center}
+.card .tick{position:absolute;top:6px;right:6px;width:28px;height:28px;border-radius:50%;background:var(--gold);color:#1a1300;font-weight:900;display:grid;place-items:center;transform:scale(0);transition:transform .15s}
+.card[aria-pressed="true"] .tick{transform:scale(1)}
+.card .ord{position:absolute;top:5px;right:5px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font:700 19px/1 var(--poster);color:#1a1300;box-shadow:0 2px 10px #0009;animation:popin .2s ease-out}
+.ord.o1{background:var(--gold)}.ord.o2{background:var(--silver)}.ord.o3{background:var(--bronze)}.ord.o4{background:var(--rose)}
+.card[data-ord] .poster{outline-color:var(--gold)}
+@keyframes popin{from{transform:scale(.3)}to{transform:scale(1)}}
+.wildtag{position:absolute;left:6px;top:34px;z-index:2;font:700 10px/1 var(--sans);letter-spacing:.08em;background:var(--orange);color:#fff;padding:3px 6px;border-radius:4px}
+.cap{padding:7px 2px 8px}
+.cap .t{display:block;font-weight:600;font-size:13px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cap .s{display:block;font-size:12px;color:var(--mute)}
+.cap .s b{color:var(--gold);font-weight:600}
+.grid.enter .card{animation:cardin .3s ease-out both}
+.grid.enter .card:nth-child(2){animation-delay:.03s}.grid.enter .card:nth-child(3){animation-delay:.06s}
+.grid.enter .card:nth-child(4){animation-delay:.09s}.grid.enter .card:nth-child(5){animation-delay:.12s}.grid.enter .card:nth-child(6){animation-delay:.15s}
+@keyframes cardin{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:none}}
+.card.out{opacity:.25;transform:scale(.96);filter:grayscale(.8)}
+.card.kept .poster{outline-color:var(--good)}
+
+/* poster placeholder (final version: <img> from TMDB) */
+.poster{position:relative;aspect-ratio:2/3;width:100%;overflow:hidden;background:linear-gradient(165deg,var(--a),var(--b));container-type:inline-size;display:block}
+.poster img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.poster::before{content:"";position:absolute;inset:0;background:radial-gradient(120% 70% at 50% 0%,#ffffff22,transparent 60%),linear-gradient(to top,#000c,transparent 55%)}
+.poster::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(115deg,#ffffff07 0 2px,transparent 2px 7px)}
+.poster .ph{position:absolute;top:7cqw;left:0;right:0;text-align:center;font:500 6.5cqw/1 var(--poster);letter-spacing:.2em;color:#ffffffaa;z-index:1}
+.poster .pt{position:absolute;left:7cqw;right:7cqw;bottom:15cqw;font:700 13cqw/0.98 var(--poster);text-transform:uppercase;color:#fff;text-shadow:0 2px 8px #0009;z-index:1;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.poster .pt.long{font-size:10cqw}
+.poster .py{position:absolute;left:7cqw;bottom:6cqw;font:500 7cqw/1 var(--poster);color:#ffffffbb;letter-spacing:.08em;z-index:1}
+.mini{aspect-ratio:2/3;border-radius:3px;background:linear-gradient(165deg,var(--a),var(--b));display:block;position:relative;overflow:hidden;box-shadow:0 2px 6px #0007;flex:none}
+.mini img{width:100%;height:100%;object-fit:cover;display:block}
+.mini.blank{background:repeating-linear-gradient(45deg,#ffffff10 0 4px,transparent 4px 8px);border:1px dashed #ffffff30}
+.mini i{position:absolute;inset:auto 0 0;font:700 9px/1 var(--poster);text-align:center;padding:2px 0;background:#0008;font-style:normal;color:#fff}
+
+/* start + results views */
+.panelview{padding:18px 4px 14px;display:grid;gap:14px;justify-items:center;text-align:center}
+.panelview h3{margin:0;font:700 clamp(24px,4vw,32px)/1.1 var(--poster);text-transform:uppercase}
+.panelview p{margin:0;color:#ddd3ee;max-width:56ch}
+.how{list-style:none;margin:0;padding:0;display:grid;gap:8px;text-align:left;max-width:560px;width:100%}
+.how li{display:grid;grid-template-columns:30px 1fr;gap:10px;align-items:start;background:#ffffff06;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px;color:#ddd3ee}
+.how li b{color:var(--text)}
+.how li span:first-child{width:26px;height:26px;border-radius:50%;background:var(--plum);display:grid;place-items:center;font:700 14px var(--poster);color:var(--gold)}
+.bigstats{display:flex;gap:22px;flex-wrap:wrap;justify-content:center;color:var(--mute);font-size:13px}
+.bigstats b{display:block;color:var(--text);font:700 26px/1.1 var(--poster)}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.podium{display:flex;gap:12px;justify-content:center;width:100%}
+.podium .card{flex-basis:min(170px,calc((100% - 36px)/4))}
+.done-note{font-size:13px;color:var(--mute)}
+
+/* ---------- action bar ---------- */
+.actions{position:sticky;bottom:0;z-index:5;display:flex;gap:8px;align-items:center;padding:10px 0 12px;margin-top:4px;background:linear-gradient(to top,var(--ink2) 70%,transparent)}
+.actions:empty{display:none}
+.btn{border:1px solid var(--line);background:var(--list);border-radius:999px;padding:10px 16px;min-height:44px;font-weight:600;cursor:pointer;white-space:nowrap}
+.btn:hover:not(:disabled){border-color:#ffffff40}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn.primary{background:var(--gold);color:#1a1300;border-color:var(--gold)}
+.btn.red{background:var(--red);border-color:var(--red);color:#fff}
+.btn.ghost{background:none}
+.btn.big{padding:12px 26px;font-size:16px}
+.actions .go{margin-left:auto;min-width:9.5em}
+.sm{display:none}
+.slots{display:flex;gap:8px;align-items:flex-end;margin-right:4px}
+.slot{display:grid;justify-items:center;gap:2px;font:700 12px/1 var(--poster);color:var(--mute)}
+.slot .mini{width:40px}
+.slot.now b{color:var(--gold)}
+.slot.now .mini.blank{border-color:var(--gold);background:#FABC3F14}
+.kbd{color:var(--mute);font-size:12px;text-align:center;margin:-2px 0 10px}
+.kbd:empty{display:none}
+@media (hover:none){.kbd{display:none}.card .key{display:none}}
+
+/* ---------- lower panels ---------- */
+.lower{display:grid;grid-template-columns:1.25fr 1fr;gap:16px;margin-top:16px;align-items:start}
+.panel{background:var(--list);border:1px solid var(--line);border-radius:14px;padding:14px}
+.panel h2{margin:0 0 4px;font-size:16px}
+.panel .sub{margin:0 0 10px;font-size:12.5px;color:var(--mute)}
+.stats{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin-bottom:12px}
+.stats b{color:var(--text);font-size:15px}
+.favbox{border-top:1px solid var(--line);padding-top:12px;display:grid;gap:8px}
+.favbox p{margin:0;font-size:13px;color:var(--mute)}
+.favbox .row4 .mini{width:40px}
+
+.rank{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.rank li{display:grid;grid-template-columns:28px 26px 1fr auto;gap:8px;align-items:center;padding:5px 8px 5px 4px;border-radius:8px;background:#ffffff05}
+.rank li .n{font:700 16px var(--poster);text-align:center;color:var(--mute)}
+.rank li:nth-child(1) .n{color:var(--gold)}.rank li:nth-child(2) .n{color:var(--silver)}.rank li:nth-child(3) .n{color:var(--bronze)}.rank li:nth-child(4) .n{color:var(--rose)}
+.rank li.top4{background:#FABC3F12;box-shadow:inset 3px 0 0 var(--gold)}
+.rank .mini{width:26px}
+.rank .tt{font-size:13px;font-weight:600;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rank .tt small{display:block;font-weight:400;color:var(--mute);font-size:11px}
+.rank .el{font-size:12px;color:var(--mute);text-align:right;white-space:nowrap}
+.phase{font-size:10px;font-weight:700;padding:0 5px;border-radius:4px;background:var(--plum);color:#cbb8ff;margin-right:4px}
+.unseen{margin:12px 0 6px;font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.08em}
+.unseenrow{display:flex;flex-wrap:wrap;gap:4px}
+.unseenrow .mini{width:22px}
+.linkbtn{background:none;border:0;color:var(--gold);cursor:pointer;padding:8px 0 0;font-weight:600;font-size:13px}
+.linkbtn[hidden]{display:none}
+.danger{margin-top:12px;border-top:1px solid var(--line);padding-top:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.danger p{margin:0;font-size:12px;color:var(--mute);max-width:30ch}
+.btn.reset{border-color:#C7253E88;color:#ff9aa8;background:none}
+
+details.extra{margin-top:16px;background:var(--list);border:1px solid var(--line);border-radius:14px;padding:0 14px}
+details.extra summary{cursor:pointer;padding:12px 0;font-weight:700}
+details.extra[open] summary{border-bottom:1px solid var(--line);margin-bottom:10px}
+details.extra .inner{padding-bottom:14px;font-size:14px;color:#ddd3ee}
+details.extra h3{font-size:14px;margin:14px 0 4px;color:var(--gold)}
+details.extra ul{margin:4px 0;padding-left:20px}
+details.extra code{background:#ffffff10;border-radius:4px;padding:0 4px;font-size:12.5px}
+details.extra pre{background:#0008;border-radius:8px;padding:10px;overflow:auto;font-size:11.5px;max-height:320px}
+.devrow{display:flex;gap:8px;flex-wrap:wrap}
+footer{color:var(--mute);font-size:12px;text-align:center;padding:24px 0 40px}
+
+/* ---------- dialogs ---------- */
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--ink2);color:var(--text);padding:20px;max-width:min(480px,calc(100vw - 24px));width:100%}
+dialog::backdrop{background:#05030ad9;backdrop-filter:blur(3px)}
+dialog h3{margin:0 0 6px;font:700 22px/1.1 var(--poster);text-transform:uppercase}
+dialog p{margin:0 0 14px;color:#ddd3ee;font-size:14px}
+dialog .btns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.steps{display:flex;gap:5px;margin-bottom:12px}
+.steps span{height:4px;flex:1;border-radius:4px;background:#ffffff1a}
+.steps span.on{background:var(--red)}
+.compare{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;margin:6px 0 16px}
+.compare h4{margin:0 0 6px;font-size:12px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.06em}
+.compare ol{list-style:none;margin:0;padding:0;display:grid;gap:5px}
+.compare li{display:grid;grid-template-columns:14px 24px 1fr;gap:6px;align-items:center;font-size:12.5px;line-height:1.2}
+.compare li b{color:var(--mute);font-size:11px}
+.compare li .mini{width:24px}
+.compare .arrow{font-size:20px;color:var(--gold)}
+.compare li.chg span:last-child{color:var(--gold)}
+.hold{position:relative;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:none}
+.hold .fill{position:absolute;inset:0;background:#ffffff40;transform-origin:left;transform:scaleX(0)}
+.hold.go .fill{transform:scaleX(1);transition:transform 1.5s linear}
+.hold span{position:relative}
+
+.toast{position:fixed;left:50%;bottom:86px;transform:translate(-50%,20px);background:#fff;color:#120c1c;font-weight:600;font-size:14px;padding:10px 16px;border-radius:999px;box-shadow:0 10px 30px #000a;opacity:0;pointer-events:none;transition:.25s;z-index:50;max-width:calc(100vw - 32px);text-align:center}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+
+/* ---------- phones ---------- */
+@media (max-width:760px){.lower{grid-template-columns:1fr}}
+@media (max-width:640px){
+  .wrap{padding:0 10px}
+  .top{padding-top:12px;padding-bottom:8px;gap:8px}
+  .brand{font-size:10px}
+  h1{font-size:26px}
+  .tag{display:none}
+  .profile{width:100%;padding:5px 8px}
+  .profile .row4 .mini{width:20px}
+  .controls{gap:8px;padding:4px 0 10px}
+  .poolnote{font-size:12px;margin:0}
+  .stage{padding:10px 10px 4px;border-radius:14px}
+  .stagehead h2{font-size:19px}
+  .subhead{margin:6px 0 8px}
+  .grid{gap:8px}
+  .card{--w:calc((100% - 8px * (var(--cols) - 1)) / var(--cols))}
+  .grid[data-n="4"]{--cols:2!important}
+  .grid[data-n="4"] .card{flex-basis:min(124px,var(--w))}
+  .grid[data-n="5"],.grid[data-n="6"]{--cols:3!important}
+  .podium{gap:8px}
+  .podium .card{flex-basis:calc((100% - 24px)/4)}
+  .cap{padding:5px 1px 6px}
+  .cap .t{font-size:12px}
+  .cap .s{font-size:11px}
+  .actions .btn{padding:10px 12px}
+  .lg{display:none}.sm{display:inline}
+  .seg button{padding:7px 11px;font-size:13px}
+  .compare li{font-size:11.5px}
+  .card .ord{width:28px;height:28px;font-size:16px}
+  .slot .mini{width:32px}
+}
+</style>
+</head>
+<body>
+
+<style>
+.rankbadge{position:absolute;top:5px;right:5px;min-width:34px;height:28px;padding:0 8px;border-radius:999px;display:grid;place-items:center;font:700 15px/1 var(--poster);background:#000b;color:var(--gold);box-shadow:0 2px 10px #0009}
+.newbadge{position:absolute;top:5px;right:5px;padding:4px 8px;border-radius:999px;font:700 11px/1 var(--sans);letter-spacing:.06em;background:var(--orange);color:#fff}
+.vs{align-self:center;font:700 22px var(--poster);color:var(--mute)}
+.favbar{margin:0 0 12px;display:grid;gap:8px}
+.favbar p{margin:0;font-size:13px;color:var(--mute)}
+.bigbar{height:10px;border-radius:99px;background:#ffffff14;overflow:hidden;margin:4px 0 12px}
+.bigbar span{display:block;height:100%;background:linear-gradient(90deg,var(--red),var(--gold));border-radius:inherit;transition:width .4s}
+.panel .muted{font-size:13px;color:var(--mute);margin:0 0 4px}
+.tapnote{margin-left:auto;color:var(--mute);font-size:13px}
+.card.chosen{transform:translateY(-4px) scale(1.03)}
+.card.chosen .poster{outline-color:var(--gold);box-shadow:0 0 0 1px var(--gold),0 0 32px #FABC3F77,0 10px 24px #0008}
+.card.chosen .tick{transform:scale(1)}
+.grid.duel{display:grid;grid-template-columns:1fr auto 1fr;gap:14px;max-width:440px;margin:0 auto;align-items:center}
+.grid.duel .card{width:100%;flex:none}
+@media (max-width:640px){.grid.duel{gap:6px}.grid.duel .vs{font-size:15px}}
+</style>
+
+<header class="wrap top">
+  <div>
+    <p class="brand">Kino Kaverit · Games</p>
+    <h1>Favourite Film Picker</h1>
+    <p class="tag">Two films at a time. Pick the one you like more, from your #1 all the way to last place. <span class="proto">PROTOTYPE · placeholder MCU posters</span></p>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Mode">
+      <button type="button" data-mode="all">Rank All</button>
+      <button type="button" data-mode="top">Rank Top Rated</button>
+      <button type="button" data-mode="mcu">MCU<span class="new">IDEA</span></button>
+    </div>
+    <div class="minstars" id="minStarsBox" hidden>
+      <label for="minStars">Min stars</label>
+      <input id="minStars" type="range" min="0.5" max="5" step="0.5">
+      <output id="minStarsOut"></output>
+    </div>
+    <p class="poolnote" id="poolNote"></p>
+  </div>
+
+  <section class="stage" aria-live="polite">
+    <div class="stagehead"><h2 id="stageTitle"></h2><span class="info" id="stageInfo"></span></div>
+    <div class="subhead" id="sub"></div>
+    <div id="view"></div>
+    <div class="actions" id="actions"></div>
+    <p class="kbd" id="kbd"></p>
+  </section>
+
+  <div class="lower">
+    <section class="panel" aria-labelledby="rankTitle">
+      <h2 id="rankTitle">Your full ranking</h2>
+      <p class="sub">Every place here is one you picked. It's saved, so you can stop and carry on any time.</p>
+      <div class="favbar" id="favBar"></div>
+      <ol class="rank" id="rankList"></ol>
+      <button class="linkbtn" type="button" id="showAll"></button>
+      <div id="unseenBox"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="statsTitle">
+      <h2 id="statsTitle">Progress</h2>
+      <div class="stats" id="stats"></div>
+      <div class="bigbar" aria-hidden="true"><span id="bigFill"></span></div>
+      <p class="muted" id="progNote"></p>
+      <div class="danger">
+        <p>Resetting clears your whole ranking. Your profile favourites stay as they are.</p>
+        <button class="btn reset" type="button" id="resetBtn">Reset rankings</button>
+      </div>
+    </section>
+  </div>
+
+  <details class="extra">
+    <summary>Notes for the final version</summary>
+    <div class="inner">
+      <h3>Which films are ranked</h3>
+      <ul>
+        <li>All of the member's <code>FilmLog</code> entries with <code>status: "completed"</code> and a rating, plus every film they've written a <code>Review</code> for (a review can have no rating). Joined by <code>tmdbId</code>. Plan-to-watch films never show.</li>
+        <li><b>Rank All</b>: everything above, ranked from #1 to last. <b>Rank Top Rated</b>: only films rated at or above the minimum stars (0.5–5, half steps); films without stars are left out. <b>MCU</b> (idea): only MCU films, from a list of MCU <code>tmdbId</code>s in a config file the club can edit. In this prototype every film is MCU, so it matches Rank All, with phase tags in the ranking.</li>
+        <li>There is <b>one ranking</b>. A mode only filters which films are in play and which are shown in the ranking list. Films that come into play later (a new rating, a lower minimum, switching to Rank All) are placed into the existing ranking with the "Placing a new film" step below.</li>
+      </ul>
+      <h3>How each place is decided</h3>
+      <ul>
+        <li>Every question is <b>2 posters: tapping one is the pick</b> (no confirm step). The chosen poster flashes gold for ~0.25 s, then the next pair comes in. Undo (last 10) covers misclicks. Each answer is saved as "A beat B".</li>
+        <li><b>In the running</b> for the next place = unplaced films that no other unplaced film has beaten. At the start that's every film.</li>
+        <li>Each pick knocks one film out of the running, so deciding a place takes exactly (films in the running − 1) picks. The screen shows that count.</li>
+        <li>Pairing: the two films in the running that have beaten the fewest unplaced films, like the early rounds of a bracket. That keeps it balanced: #1 takes (films − 1) picks, and each place after that only a handful (roughly log₂ of the films), because only films that lost to the newly placed film come back.</li>
+        <li><b>Exactly 1 in the running:</b> it's placed automatically. Earlier picks already put it above every other unplaced film.</li>
+        <li>A newer result replaces an older opposite one (if A beat B, and later B beats A, only "B beat A" is kept). If contradictory picks ever leave nobody in the running, the films with the fewest losses are put back in.</li>
+        <li>After #4 is placed, the top 4 counts as <b>confirmed</b>: an "Update favourite films" button appears in the full ranking box, and ranking carries on.</li>
+      </ul>
+      <h3>Placing a new film</h3>
+      <ul>
+        <li>First "Which do you like more?" against the member's current last place. If the new film loses, it joins the films still to place (1 question). If it wins, a binary search over the ranking finds its spot (about log₂(ranked films) questions, e.g. ~9 for 400 films).</li>
+      </ul>
+      <h3>Saving</h3>
+      <ul>
+        <li>Favourites: the existing <code>PATCH /api/users/me</code> with <code>favouriteFilms: [{tmdbId, title, posterPath}]</code> in order (max 4, <code>MAX_FAVOURITES</code>).</li>
+        <li>New: <code>pickerRankingModel</code>, one per member: <code>placed</code> (tmdbIds in order), <code>beats</code> (winner → losers), <code>members</code> (films that have entered the ranking), the current question (the pair shown, or the insertion search), and the last 10 states for undo. The full ranking survives closing the tab.</li>
+        <li>Posters: <code>https://image.tmdb.org/t/p/w342{posterPath}</code> from the FilmLog/Review record, the same as <code>FilmCard.jsx</code>. The poster code in this file already uses an <code>&lt;img&gt;</code> when a film has a <code>posterPath</code>.</li>
+        <li>Reset: three confirmations (the last is hold-to-confirm). Can't be undone.</li>
+      </ul>
+    </div>
+  </details>
+
+  <details class="extra" id="devTools">
+    <summary>Prototype tools (not in the final version)</summary>
+    <div class="inner">
+      <p>Auto-pick plays for you with a made-up taste (your star rating plus some noise). "Rate 3 new films" adds Thunderbolts*, The Fantastic Four: First Steps and Captain America: Brave New World as if you'd just rated them, so you can see new films being placed.</p>
+      <div class="devrow">
+        <button class="btn" type="button" id="autoOne">Auto-pick this screen</button>
+        <button class="btn" type="button" id="autoTop4">Auto-pick to top 4</button>
+        <button class="btn" type="button" id="autoAll">Auto-pick everything</button>
+        <button class="btn" type="button" id="addLater">Rate 3 new films</button>
+        <button class="btn" type="button" id="showData">Show saved data</button>
+        <button class="btn reset" type="button" id="wipe">Wipe everything (no confirm)</button>
+      </div>
+      <pre id="dataOut" hidden></pre>
+    </div>
+  </details>
+</main>
+
+<footer class="wrap">Prototype · placeholder data · saved in this browser only</footer>
+
+<dialog id="favDialog" aria-labelledby="favDlgTitle">
+  <h3 id="favDlgTitle">Update favourite films?</h3>
+  <p>Your profile will show your top 4 in this order. Your ranking carries on either way.</p>
+  <div class="compare">
+    <div><h4>Now</h4><ol id="cmpOld"></ol></div>
+    <div class="arrow" aria-hidden="true">→</div>
+    <div><h4>New</h4><ol id="cmpNew"></ol></div>
+  </div>
+  <div class="btns">
+    <button class="btn ghost" type="button" id="favCancel">Cancel</button>
+    <button class="btn primary" type="button" id="favConfirm">Update favourites</button>
+  </div>
+</dialog>
+
+<dialog id="resetDialog" aria-labelledby="resetTitle">
+  <div class="steps" aria-hidden="true"><span></span><span></span><span></span></div>
+  <h3 id="resetTitle"></h3>
+  <p id="resetText"></p>
+  <div class="btns" id="resetBtns"></div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* ================= placeholder data =================
+   Shape mirrors a FilmLog entry joined with "has a review":
+   {tmdbId, title, year, posterPath, rating (0.5–5 or null), reviewed}
+   phase, colours and `later` are prototype-only. */
+const F = (tmdbId, title, year, phase, rating, reviewed, a, b, later = false) =>
+  ({ tmdbId, title, year, phase, rating, reviewed, posterPath: null, mcu: true, a, b, later });
+const FILMS = [
+  F(1726,  "Iron Man", 2008, 1, 4.5, true,  "#7a0f12", "#d4a017"),
+  F(1724,  "The Incredible Hulk", 2008, 1, 2.5, false, "#1f3d1a", "#6fa832"),
+  F(10138, "Iron Man 2", 2010, 1, 3, false, "#5c0b0b", "#c0392b"),
+  F(10195, "Thor", 2011, 1, 3, false, "#1b2a4a", "#8fa3c7"),
+  F(1771,  "Captain America: The First Avenger", 2011, 1, 3.5, false, "#2b3a55", "#a83232"),
+  F(24428, "The Avengers", 2012, 1, 4.5, true, "#1c1f3a", "#4a6fa5"),
+  F(68721, "Iron Man 3", 2013, 2, 3.5, false, "#3a0a0a", "#e5a23a"),
+  F(76338, "Thor: The Dark World", 2013, 2, 2, true, "#1a1410", "#7a5a2e"),
+  F(100402,"Captain America: The Winter Soldier", 2014, 2, 5, true, "#13222f", "#5b7c99"),
+  F(118340,"Guardians of the Galaxy", 2014, 2, 4.5, true, "#2a1446", "#e0663a"),
+  F(99861, "Avengers: Age of Ultron", 2015, 2, 3.5, false, "#1c1c24", "#9aa3ad"),
+  F(102899,"Ant-Man", 2015, 2, 3.5, false, "#2b0d0d", "#c63c3c"),
+  F(271110,"Captain America: Civil War", 2016, 3, 4.5, true, "#10243e", "#b03a2e"),
+  F(284052,"Doctor Strange", 2016, 3, 3.5, false, "#1e0f3d", "#e08a2b"),
+  F(283995,"Guardians of the Galaxy Vol. 2", 2017, 3, 4, false, "#3a0f4a", "#ff8fcf"),
+  F(315635,"Spider-Man: Homecoming", 2017, 3, 4, false, "#0f2a5c", "#d7263d"),
+  F(284053,"Thor: Ragnarok", 2017, 3, 4.5, true, "#2b0f45", "#3fd0d4"),
+  F(284054,"Black Panther", 2018, 3, 4, false, "#120d1e", "#8a4fff"),
+  F(299536,"Avengers: Infinity War", 2018, 3, 5, true, "#1c0d2e", "#c98a1a"),
+  F(363088,"Ant-Man and the Wasp", 2018, 3, 3, false, "#33090f", "#f2c14e"),
+  F(299537,"Captain Marvel", 2019, 3, 3, false, "#0e2350", "#e9b44c"),
+  F(299534,"Avengers: Endgame", 2019, 3, 5, true, "#120a24", "#6f3fb0"),
+  F(429617,"Spider-Man: Far From Home", 2019, 3, 3.5, false, "#12204a", "#e23b3b"),
+  F(497698,"Black Widow", 2021, 4, 3, false, "#0d0d12", "#b5121b"),
+  F(566525,"Shang-Chi and the Legend of the Ten Rings", 2021, 4, 4, true, "#3b0a0a", "#e5b13a"),
+  F(524434,"Eternals", 2021, 4, null, true, "#2a1e0a", "#f1c27d"),
+  F(634649,"Spider-Man: No Way Home", 2021, 4, 4.5, true, "#0b1630", "#c22d3c"),
+  F(453395,"Doctor Strange in the Multiverse of Madness", 2022, 4, 3.5, false, "#1a0b2e", "#d9415b"),
+  F(616037,"Thor: Love and Thunder", 2022, 4, 2, true, "#2c0f4a", "#ff5fa2"),
+  F(505642,"Black Panther: Wakanda Forever", 2022, 4, 3.5, false, "#0b0f1e", "#6c63ff"),
+  F(640146,"Ant-Man and the Wasp: Quantumania", 2023, 5, 2, false, "#200a30", "#3fa9f5"),
+  F(447365,"Guardians of the Galaxy Vol. 3", 2023, 5, 5, true, "#1a2a12", "#f39c32"),
+  F(609681,"The Marvels", 2023, 5, null, true, "#1d1048", "#f2a541"),
+  F(533535,"Deadpool & Wolverine", 2024, 5, 4, true, "#3d0a0a", "#f2c230"),
+  F(822119,"Captain America: Brave New World", 2025, 5, 2.5, false, "#0e1a33", "#9b1c2c", true),
+  F(986056,"Thunderbolts*", 2025, 5, 4.5, true, "#121212", "#7a7a7a", true),
+  F(617126,"The Fantastic Four: First Steps", 2025, 6, 4, false, "#0f2a40", "#7fd3e6", true),
+];
+const BY_ID = new Map(FILMS.map(f => [f.tmdbId, f]));
+const DEFAULT_PROFILE_FAVS = [1726, 24428, 118340, 634649]; // what the profile shows before using the picker
+
+/* ================= settings ================= */
+const STORE_KEY = "kk-favpicker-proto-v4";
+const TOP_N = 4;          // MAX_FAVOURITES on the backend
+const MAX_UNDO = 10;
+const TMDB_POSTER = p => `https://image.tmdb.org/t/p/w342${p}`;
+
+/* ================= state =================
+   placed:  tmdbIds in ranked order (#1 first)
+   members: films that have entered the ranking (any others are "new" and get placed by binary search)
+   beat:    beat[a][b] = 1 when a was picked over b
+   duel:    the two films being shown, or ins: placing a new film (also two films) */
+function fresh() {
+  return { v: 4, mode: "all", minStars: 4, addedLater: false, started: false,
+    placed: [], members: [], beat: {}, duel: null, ins: null,
+    answered: 0, top4Key: "", undo: [], profileFavs: DEFAULT_PROFILE_FAVS.slice() };
+}
+function load() {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return null;
+    const o = JSON.parse(raw);
+    return o && o.v === 4 ? Object.assign(fresh(), o) : null;
+  } catch (e) { return null; }
+}
+function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch (e) {} }
+
+let S = load() || fresh();
+let sel = null;           // the film just tapped
+let showAll = false;
+const $ = id => document.getElementById(id);
+
+function pool(mode = S.mode, minStars = S.minStars) {
+  return FILMS.filter(f => {
+    if (f.later && !S.addedLater) return false;
+    if (mode === "top") return f.rating != null && f.rating >= minStars;
+    if (mode === "mcu") return f.mcu;
+    return true;
+  });
+}
+const poolIds = () => pool().map(f => f.tmdbId);
+function placedInPool() { const P = new Set(poolIds()); return S.placed.filter(id => P.has(id)); }
+function unplaced() { const pl = new Set(S.placed); return poolIds().filter(id => !pl.has(id)); }
+const beats = (a, b) => !!(S.beat[a] && S.beat[a][b]);
+function addBeat(a, b) {                       // a picked over b; a newer result replaces an older opposite one
+  if (S.beat[b]) delete S.beat[b][a];
+  (S.beat[a] = S.beat[a] || {})[b] = 1;
+}
+const nextPlace = () => placedInPool().length + 1;
+
+// In the running for the next place: unplaced films that no other unplaced film has beaten.
+function inTheRunning() {
+  const M = new Set(S.members);
+  const un = unplaced().filter(id => M.has(id));
+  let c = un.filter(x => !un.some(y => y !== x && beats(y, x)));
+  if (!c.length && un.length) {                // contradictory picks made a loop: let the least-beaten back in
+    const losses = x => un.filter(y => y !== x && beats(y, x)).length;
+    const m = Math.min(...un.map(losses));
+    c = un.filter(x => losses(x) === m);
+  }
+  return c;
+}
+
+/* ================= the flow ================= */
+function place(id) {
+  const pl = placedInPool();
+  const at = pl.length ? S.placed.indexOf(pl[pl.length - 1]) + 1 : 0;
+  S.placed.splice(at, 0, id);
+  if (!S.members.includes(id)) S.members.push(id);
+}
+// Pair the two films in the running that have beaten the fewest still-unplaced films,
+// like the early rounds of a bracket. Keeps it balanced, so later places need few picks.
+function choosePair(c) {
+  const un = new Set(unplaced());
+  const w = id => Object.keys(S.beat[id] || {}).filter(x => un.has(+x)).length;
+  const order = c.map(id => ({ id, w: w(id), r: Math.random() })).sort((a, b) => a.w - b.w || a.r - b.r);
+  const pair = [order[0].id, order[1].id];
+  return Math.random() < 0.5 ? pair : pair.reverse();
+}
+let autoPlacedNow = [];
+// Works out what to ask next whenever nothing is being asked.
+function advance() {
+  if (!S.started) return;
+  if (!placedInPool().length) poolIds().forEach(id => { if (!S.members.includes(id)) S.members.push(id); });
+  let guard = 0;
+  while (!S.duel && !S.ins && guard++ < 5000) {
+    const M = new Set(S.members);
+    const newcomers = unplaced().filter(id => !M.has(id));
+    if (newcomers.length) {
+      if (placedInPool().length) { startInsert(newcomers[0]); break; }
+      newcomers.forEach(id => S.members.push(id)); continue;
+    }
+    const c = inTheRunning();
+    if (!c.length) break;                                     // everything is ranked
+    if (c.length === 1) { place(c[0]); autoPlacedNow.push(c[0]); continue; }
+    S.duel = choosePair(c);
+  }
+}
+function startInsert(id) {
+  const pl = placedInPool();
+  S.ins = { id, gallop: true, lo: 0, hi: pl.length - 1, vs: pl[pl.length - 1] };
+}
+function after(msg) {
+  const placed = autoPlacedNow; autoPlacedNow = [];
+  const pl = placedInPool(), need = Math.min(TOP_N, pool().length);
+  let topMsg = "";
+  if (pl.length >= need && need > 0) {
+    const key = pl.slice(0, need).join();
+    if (key !== S.top4Key) { S.top4Key = key; topMsg = `Top ${need} confirmed! Update your favourites from the ranking box, or keep going.`; }
+  }
+  let placedMsg = "";
+  if (placed.length === 1) placedMsg = `${BY_ID.get(placed[0]).title} is your #${pl.indexOf(placed[0]) + 1}`;
+  else if (placed.length > 1) placedMsg = `#${pl.indexOf(placed[0]) + 1}–#${pl.indexOf(placed[placed.length - 1]) + 1} placed`;
+  sel = null;
+  save(); render(true);
+  const m = topMsg || msg || placedMsg;
+  if (m) toast(m);
+}
+function answerDuel(winner) {
+  const d = S.duel; if (!d || !d.includes(winner)) return;
+  pushUndo(winner);
+  addBeat(winner, d[0] === winner ? d[1] : d[0]);
+  S.duel = null; S.answered++;
+  advance();
+  after("");
+}
+function answerInsert(winner) {
+  const s = S.ins; if (!s) return;
+  pushUndo(winner);
+  const pl = placedInPool();
+  const newWins = winner === s.id;
+  addBeat(winner, newWins ? s.vs : s.id);
+  S.answered++;
+  let msg = "";
+  if (s.gallop) {
+    if (!newWins) {                                   // below your current last place: joins the films still to place
+      S.members.push(s.id); S.ins = null;
+      msg = `${BY_ID.get(s.id).title} joins the films still to place`;
+    } else { s.gallop = false; s.lo = 0; s.hi = pl.length - 1; }
+  } else {
+    const mid = pl.indexOf(s.vs);
+    if (newWins) s.hi = mid; else s.lo = mid + 1;
+  }
+  if (S.ins && !s.gallop) {
+    if (s.lo >= s.hi) {                               // found its spot: just above pl[lo]
+      S.placed.splice(S.placed.indexOf(pl[s.lo]), 0, s.id);
+      S.members.push(s.id);
+      msg = `${BY_ID.get(s.id).title} goes in at #${s.lo + 1}`;
+      S.ins = null;
+    } else s.vs = pl[Math.floor((s.lo + s.hi) / 2)];
+  }
+  if (!S.ins) advance();
+  after(msg);
+}
+const currentPair = () => S.ins ? [S.ins.id, S.ins.vs] : S.duel || [];
+function submitPick() {
+  if (sel == null) return;
+  if (S.ins) answerInsert(sel); else if (S.duel) answerDuel(sel);
+}
+
+/* ================= undo ================= */
+function snapshot() {
+  const { placed, members, beat, duel, ins, answered, top4Key, started } = S;
+  return { placed, members, beat, duel, ins, answered, top4Key, started };
+}
+function pushUndo(selNow = null) {
+  S.undo.push(JSON.stringify({ s: snapshot(), sel: selNow }));
+  if (S.undo.length > MAX_UNDO) S.undo.shift();
+}
+function undo() {
+  if (!S.undo.length) return;
+  const u = JSON.parse(S.undo.pop());
+  Object.assign(S, u.s);
+  save(); sel = null; render(true);
+  toast("Undone");
+}
+
+/* ================= markup helpers ================= */
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function poster(f) {
+  if (f.posterPath) return `<span class="poster"><img src="${TMDB_POSTER(f.posterPath)}" alt="" loading="lazy"></span>`;
+  const longestWord = Math.max(...f.title.split(/\s+/).map(w => w.length));
+  const long = f.title.length > 22 || longestWord > 9 ? " long" : "";
+  return `<span class="poster" style="--a:${f.a};--b:${f.b}"><span class="ph">MCU · PHASE ${f.phase}</span>` +
+    `<span class="pt${long}">${esc(f.title)}</span><span class="py">${f.year}</span></span>`;
+}
+function mini(f, label) {
+  if (!f) return `<span class="mini blank"></span>`;
+  const inner = f.posterPath ? `<img src="${TMDB_POSTER(f.posterPath)}" alt="">` : "";
+  return `<span class="mini" style="--a:${f.a};--b:${f.b}" title="${esc(f.title)}">${inner}${label ? `<i>${label}</i>` : ""}</span>`;
+}
+const starText = f => f.rating == null ? "Reviewed · no stars" : `<b>★ ${f.rating}</b>${f.reviewed ? " · reviewed" : ""}`;
+function card(f, i, o = {}) {
+  const label = `${f.title} (${f.year})${f.rating != null ? ", rated " + f.rating + " stars" : ""}`;
+  return `<button type="button" class="card" data-id="${f.tmdbId}" aria-pressed="${!!o.pressed}" aria-label="${esc(label)}">
+    ${poster(f)}<span class="key" aria-hidden="true">${i + 1}</span>
+    ${o.badge || `<span class="tick" aria-hidden="true">✓</span>`}
+    <span class="cap"><span class="t">${esc(f.title)}</span><span class="s">${starText(f)}</span></span></button>`;
+}
+function slots() {
+  const pl = placedInPool(), n = pl.length + 1;
+  const from = n <= TOP_N ? 1 : n - 3, to = n <= TOP_N ? TOP_N : n;
+  let h = "";
+  for (let k = from; k <= to; k++) {
+    const id = pl[k - 1];
+    h += `<span class="slot${k === n ? " now" : ""}">${id ? mini(BY_ID.get(id)) : `<span class="mini blank"></span>`}<b>#${k}</b></span>`;
+  }
+  return `<div class="slots" aria-label="Your ranking so far">${h}</div>`;
+}
+
+/* ================= render ================= */
+function render(enter) {
+  const p = pool();
+  document.querySelectorAll(".seg button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mode === S.mode)));
+  $("minStarsBox").hidden = S.mode !== "top";
+  $("minStars").value = S.minStars;
+  $("minStarsOut").textContent = `★ ${S.minStars}+`;
+  const all = pool("all").length;
+  $("poolNote").textContent = {
+    all: `${p.length} films you've rated or reviewed.`,
+    top: `${p.length} of ${all} films are rated ★ ${S.minStars} or higher. Films reviewed without stars are left out.`,
+    mcu: `${p.length} MCU films you've rated or reviewed. (Every placeholder film is MCU, so this matches Rank All here.)`,
+  }[S.mode];
+  renderStage(p, enter);
+  renderRanking(p);
+  renderProgress(p);
+}
+
+function renderStage(p, enter) {
+  const view = $("view"), sub = $("sub"), actions = $("actions"), kbd = $("kbd");
+  const undoBtn = `<button class="btn" type="button" data-act="undo" ${S.undo.length ? "" : "disabled"} title="Undo (up to 10)">↶ Undo${S.undo.length ? ` (${S.undo.length})` : ""}</button>`;
+  const n = nextPlace();
+
+  if (!S.started) {
+    $("stageTitle").textContent = "Rank your films";
+    $("stageInfo").textContent = "";
+    sub.innerHTML = "";
+    view.innerHTML = `<div class="panelview">
+      <div class="bigstats"><span><b>${p.length}</b>films</span><span><b>${Math.max(0, p.length - 1)}</b>picks to your #1</span></div>
+      <ol class="how">
+        <li><span>1</span><span><b>You're shown 2 films. Tap the one you like more.</b> That's it, the next pair comes straight in. Misclicked? Undo.</span></li>
+        <li><span>2</span><span><b>Winners meet winners</b> until one film is left: your #1.</span></li>
+        <li><span>3</span><span><b>Then #2, #3 and all the way to last place.</b> Only films that lost to a film you've already placed come back, so each place after #1 takes just a few picks.</span></li>
+        <li><span>4</span><span><b>After your top 4</b>, you can put them on your profile. Stop whenever you like; your ranking is saved.</span></li>
+      </ol>
+      <div class="btnrow"><button class="btn primary big" type="button" data-act="start" ${p.length < 2 ? "disabled" : ""}>Start ranking</button></div>
+      ${p.length < 2 ? `<p>${S.mode === "top" ? "Not enough films. Lower the minimum stars." : "Rate or review at least 2 films first."}</p>` : ""}
+    </div>`;
+    actions.innerHTML = S.undo.length ? undoBtn : "";
+    kbd.textContent = "";
+    return;
+  }
+
+  const pair = currentPair();
+  if (pair.length) {
+    let badges = [null, null];
+    if (S.ins) {
+      const rank = placedInPool().indexOf(S.ins.vs) + 1;
+      $("stageTitle").textContent = "Which do you like more?";
+      $("stageInfo").textContent = "Placing a new film";
+      sub.innerHTML = `<span class="chip gold">New: ${esc(BY_ID.get(S.ins.id).title)}</span><span class="chip">vs your #${rank}</span>`;
+      badges = [`<span class="newbadge">NEW</span>`, `<span class="rankbadge">#${rank}</span>`];
+    } else {
+      const c = inTheRunning().length;
+      $("stageTitle").textContent = "Which do you like more?";
+      $("stageInfo").textContent = `Deciding your #${n} · ${c - 1} pick${c - 1 === 1 ? "" : "s"} to go`;
+      sub.innerHTML = "";
+    }
+    view.innerHTML = `<div class="grid duel" data-n="2" style="--cols:2">${
+      pair.map((id, i) => card(BY_ID.get(id), i, { pressed: sel === id, badge: badges[i] })).join(`<span class="vs" aria-hidden="true">VS</span>`)}</div>`;
+    actions.innerHTML = `${undoBtn}<span class="tapnote">Tap the one you like more</span>`;
+    kbd.innerHTML = "Keys: <b>1</b>/<b>←</b> left · <b>2</b>/<b>→</b> right · <b>Z</b> undo";
+  } else {
+    const pl = placedInPool();
+    $("stageTitle").textContent = "Everything's ranked! 🎬";
+    $("stageInfo").textContent = `${pl.length} films`;
+    sub.innerHTML = "";
+    view.innerHTML = `<div class="panelview">
+      <div class="bigstats"><span><b>${pl.length}</b>films ranked</span><span><b>${S.answered}</b>picks made</span></div>
+      <p>Your full ranking is below. When you rate or review new films, they'll show up here to be placed in it.</p>
+    </div>`;
+    actions.innerHTML = S.undo.length ? undoBtn : "";
+    kbd.textContent = "";
+  }
+  const grid = view.querySelector(".grid");
+  if (enter && grid) grid.classList.add("enter");
+}
+
+function renderRanking(p) {
+  const pl = placedInPool(), need = Math.min(TOP_N, p.length);
+  const top = pl.slice(0, need);
+  const onProfile = top.join() === S.profileFavs.slice(0, need).join();
+  $("favBar").innerHTML = pl.length >= need && need > 0
+    ? (onProfile ? `<span class="chip gold">✓ Your top ${need} is on your profile</span>`
+                 : `<button class="btn primary" type="button" data-act="fav">Update favourite films</button>`)
+    : `<p>Place your top ${need} to put them on your profile (${pl.length}/${need} placed).</p>`;
+  const list = showAll ? pl : pl.slice(0, 10);
+  $("rankList").innerHTML = list.length ? list.map((id, i) => {
+    const f = BY_ID.get(id);
+    const ph = S.mode === "mcu" ? `<span class="phase">P${f.phase}</span>` : "";
+    return `<li class="${i < need ? "top4" : ""}"><span class="n">${i + 1}</span>${mini(f)}
+      <span class="tt">${ph}${esc(f.title)}<small>${f.year} · ${f.rating == null ? "no stars" : "★ " + f.rating}</small></span><span class="el"></span></li>`;
+  }).join("") : `<li style="display:block;color:var(--mute);font-size:13px;padding:10px">Your #1 shows up here once it's decided.</li>`;
+  $("showAll").hidden = pl.length <= 10;
+  $("showAll").textContent = showAll ? "Show top 10 only" : `Show all ${pl.length}`;
+  const un = unplaced();
+  $("unseenBox").innerHTML = un.length
+    ? `<p class="unseen">Still to place · ${un.length}</p><div class="unseenrow">${un.map(id => mini(BY_ID.get(id))).join("")}</div>` : "";
+}
+
+function renderProgress(p) {
+  const pl = placedInPool();
+  $("stats").innerHTML = `<span><b>${pl.length}/${p.length}</b> ranked</span><span><b>${S.answered}</b> picks made</span>`;
+  $("bigFill").style.width = (p.length ? pl.length / p.length * 100 : 0) + "%";
+  const c = S.duel ? inTheRunning().length : 0;
+  $("progNote").textContent = !S.started ? "Not started yet."
+    : S.ins ? "Placing a new film into your ranking."
+    : c ? `${c} films in the running for #${nextPlace()}: ${c - 1} more pick${c - 1 === 1 ? "" : "s"} decides it.`
+    : "All done. Nice.";
+}
+
+/* ================= interactions ================= */
+// One tap = the pick. A short flash shows which one you chose, then the next pair comes in.
+let busy = false;
+function tapFilm(id, instant) {
+  if (busy || !currentPair().includes(id)) return;
+  sel = id;
+  if (instant) return submitPick();
+  busy = true;
+  document.querySelectorAll("#view .card[data-id]").forEach(c => c.classList.add(+c.dataset.id === id ? "chosen" : "out"));
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  setTimeout(() => { busy = false; submitPick(); }, reduce ? 60 : 260);
+}
+function act(a) {
+  if (a === "undo") undo();
+  else if (a === "start") { pushUndo(); S.started = true; advance(); after(""); }
+  else if (a === "fav") openFavDialog();
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-act]");
+  if (b && !b.disabled) { act(b.dataset.act); return; }
+  const c = e.target.closest("#view .card[data-id]");
+  if (c) tapFilm(+c.dataset.id);
+});
+function settingsChanged() {
+  // A different set of films is in play: drop the current question and work out the next one.
+  S.duel = S.ins = null; sel = null;
+  advance(); after("");
+}
+document.querySelectorAll(".seg button").forEach(b => b.onclick = () => {
+  if (S.mode === b.dataset.mode) return;
+  S.mode = b.dataset.mode; settingsChanged();
+});
+$("minStars").addEventListener("input", e => { $("minStarsOut").textContent = `★ ${e.target.value}+`; });
+$("minStars").addEventListener("change", e => { S.minStars = +e.target.value; settingsChanged(); });
+$("showAll").onclick = () => { showAll = !showAll; render(false); };
+document.addEventListener("keydown", e => {
+  if (document.querySelector("dialog[open]") || e.target.matches("input,select,textarea") || e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase(), pair = currentPair();
+  if (pair.length && (k === "1" || k === "arrowleft")) { e.preventDefault(); tapFilm(pair[0]); }
+  else if (pair.length && (k === "2" || k === "arrowright")) { e.preventDefault(); tapFilm(pair[1]); }
+  else if (k === "z" || k === "backspace") { e.preventDefault(); undo(); }
+});
+
+/* ================= favourites dialog ================= */
+const topFour = () => placedInPool().slice(0, Math.min(TOP_N, pool().length));
+function openFavDialog() {
+  const res = topFour(); if (!res.length) return;
+  const row = (id, i, chg) => { const f = BY_ID.get(id); return `<li class="${chg ? "chg" : ""}"><b>${i + 1}</b>${mini(f)}<span>${f ? esc(f.title) : "—"}</span></li>`; };
+  $("cmpOld").innerHTML = [0, 1, 2, 3].map(i => row(S.profileFavs[i], i, false)).join("");
+  $("cmpNew").innerHTML = res.map((id, i) => row(id, i, S.profileFavs[i] !== id)).join("");
+  $("favDialog").showModal();
+}
+$("favConfirm").onclick = () => {
+  // Final version: PATCH /api/users/me { favouriteFilms: [{tmdbId, title, posterPath}] }
+  S.profileFavs = topFour();
+  save(); $("favDialog").close(); render(false);
+  toast("Favourite films updated on your profile ✓");
+};
+$("favCancel").onclick = () => $("favDialog").close();
+
+/* ================= reset: 3 confirmations ================= */
+let holdTimer = null;
+function resetStep(step) {
+  const d = $("resetDialog");
+  d.querySelectorAll(".steps span").forEach((s, i) => s.classList.toggle("on", i < step));
+  const title = $("resetTitle"), text = $("resetText"), btns = $("resetBtns");
+  if (step === 1) {
+    title.textContent = "Reset your rankings?";
+    text.textContent = `This clears your whole ranking (${S.placed.length} films placed, ${S.answered} picks made). Your profile favourites stay as they are.`;
+    btns.innerHTML = `<button class="btn ghost" type="button" data-r="cancel">Cancel</button><button class="btn red" type="button" data-r="2">Reset</button>`;
+  } else if (step === 2) {
+    title.textContent = "Are you sure?";
+    text.textContent = "A reset can't be undone. The undo button won't bring your rankings back.";
+    // buttons swap sides so a double-tap doesn't sail through
+    btns.innerHTML = `<button class="btn red" type="button" data-r="3">Yes, reset</button><button class="btn primary" type="button" data-r="cancel">Keep my rankings</button>`;
+  } else {
+    title.textContent = "Last chance";
+    text.textContent = "Hold the button to wipe your rankings and start over.";
+    btns.innerHTML = `<button class="btn ghost" type="button" data-r="cancel">Cancel</button><button class="btn red hold" type="button" id="holdBtn"><span class="fill"></span><span>Hold to reset</span></button>`;
+    const hb = $("holdBtn");
+    const start = e => {
+      if (e.type === "keydown" && (e.repeat || (e.key !== "Enter" && e.key !== " "))) return;
+      e.preventDefault();
+      hb.classList.add("go");
+      clearTimeout(holdTimer);
+      holdTimer = setTimeout(doReset, 1500);
+    };
+    const stop = () => { hb.classList.remove("go"); clearTimeout(holdTimer); };
+    hb.addEventListener("pointerdown", start);
+    hb.addEventListener("keydown", start);
+    ["pointerup", "pointerleave", "pointercancel", "keyup", "blur"].forEach(ev => hb.addEventListener(ev, stop));
+    hb.addEventListener("contextmenu", e => e.preventDefault());
+  }
+  btns.querySelectorAll("[data-r]").forEach(b => b.onclick = () => {
+    if (b.dataset.r === "cancel") { d.close(); return; }
+    resetStep(+b.dataset.r);
+  });
+  if (!d.open) d.showModal();
+}
+function doReset() {
+  const keep = { mode: S.mode, minStars: S.minStars, profileFavs: S.profileFavs, addedLater: S.addedLater };
+  S = Object.assign(fresh(), keep);
+  sel = null;
+  save();
+  $("resetDialog").close();
+  render(true);
+  toast("Rankings reset. Fresh start!");
+}
+$("resetBtn").onclick = () => resetStep(1);
+$("resetDialog").addEventListener("close", () => clearTimeout(holdTimer));
+
+/* ================= prototype tools ================= */
+const TASTE = {};
+FILMS.forEach(f => { TASTE[f.tmdbId] = (f.rating ?? 2.5) + ((f.tmdbId * 9301 + 49297) % 233280 / 233280 - 0.5) * 0.9; });
+const noisy = id => TASTE[id] + (Math.random() - 0.5) * 0.7;
+function autoStep() {
+  if (!S.started) { act("start"); return true; }
+  const pair = currentPair();
+  if (!pair.length) return false;
+  tapFilm(noisy(pair[0]) > noisy(pair[1]) ? pair[0] : pair[1], true);
+  return true;
+}
+$("autoOne").onclick = () => autoStep();
+$("autoTop4").onclick = () => {
+  let n = 0; const need = Math.min(TOP_N, pool().length);
+  while (placedInPool().length < need && n < 5000 && autoStep()) n++;
+  toast(`Auto-picked ${n} times`);
+};
+$("autoAll").onclick = () => {
+  let n = 0; while (n < 20000 && autoStep()) n++;
+  toast(`Auto-picked ${n} times`);
+};
+$("addLater").onclick = () => {
+  if (S.addedLater) { toast("Already added"); return; }
+  S.addedLater = true;
+  if (!S.duel && !S.ins) advance();
+  after("Rated 3 new films. They'll be placed after this pick.");
+};
+$("showData").onclick = () => {
+  const out = $("dataOut");
+  out.hidden = !out.hidden;
+  if (!out.hidden) out.textContent = JSON.stringify({ ...S, undo: `[${S.undo.length} snapshots]` }, null, 2);
+};
+$("wipe").onclick = () => {
+  try { localStorage.removeItem(STORE_KEY); } catch (e) {}
+  S = fresh(); sel = null; save(); render(true); toast("Wiped");
+};
+
+let toastT;
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.classList.add("on");
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("on"), 2600);
+}
+
+if (S.started && !S.duel && !S.ins) advance();
+render(true);
+</script>
+</body>
+</html>

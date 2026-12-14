@@ -20,6 +20,12 @@ export function pickFilm(view, pair, winner) {
   return api('/picker/pick', { method: 'POST', body: { mode: view.mode, minStars: view.minStars, rev: view.rev, pair, winner } })
 }
 
+// Moves film `id` by hand to place `to` (0 is #1). Answers like pickFilm,
+// with `result.moved`: { id, at }.
+export function moveFilm(view, id, to) {
+  return api('/picker/move', { method: 'POST', body: { mode: view.mode, minStars: view.minStars, rev: view.rev, id, to } })
+}
+
 export function undoPick(view) {
   return api('/picker/undo', { method: 'POST', body: { mode: view.mode, minStars: view.minStars, rev: view.rev } })
 }

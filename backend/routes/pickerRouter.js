@@ -28,7 +28,11 @@ router.post("/open", (req, res) => handle(res, () => picker.open(req.user._id, r
 // second tab picked first) gets a 409 with code STALE, and opens again.
 router.post("/pick", (req, res) => handle(res, () => picker.pick(req.user._id, req.body)));
 
-// Takes back the last pick, { mode, minStars, rev }.
+// Moves a film by hand, { mode, minStars, rev, id, to }: `to` is its new
+// place, 0 for #1. Answers like /pick, with `result.moved`.
+router.post("/move", (req, res) => handle(res, () => picker.moveFilm(req.user._id, req.body)));
+
+// Takes back the last pick or move, { mode, minStars, rev }.
 router.post("/undo", (req, res) => handle(res, () => picker.undo(req.user._id, req.body)));
 
 // Rank Again, { mode, minStars }: starts that mode's ranking over. Answers

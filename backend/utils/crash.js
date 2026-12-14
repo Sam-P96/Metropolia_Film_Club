@@ -103,8 +103,8 @@ async function giveBack(userId, paid, roundId) {
     }
 }
 
-// Pays a cash-out at `multiplier` for a bet paid as `paid`: the stake back
-// in its own coins, profit in P-PP, whole points rounded down
+// Pays a cash-out at `multiplier` for a bet paid as `paid`: all of it in
+// P-PP, the stake included, whole points rounded down
 // (games/crash/engine.js payoutFor). In a protected round, `protectShare`
 // of a loss comes back too; a multiplier of 0 is a crash, and only that
 // comes back ("crashProtect"). Resolves to { pp, ppp, total }.
