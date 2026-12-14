@@ -16,7 +16,7 @@
 //   duel     [a, b], the two films being shown, or null
 //   ins      placing a new film: { id, gallop, lo, hi, vs }, or null
 //   answered how many picks they've made
-//   undo     the last few picks, to take back
+//   undo     the last few picks (and moves by hand), to take back
 // Every function changes the state it's given.
 
 import { PICKER } from './rules.js'
@@ -183,6 +183,27 @@ export function answer(S, pool, winner, rng = Math.random) {
   }
   if (!S.duel && !S.ins) result.placed = advance(S, pool, rng)
   return result
+}
+
+// The member moved `id` by hand to place `to` (0 is #1) among the pool's
+// placed films, to fix a slip. Only the pool's films swap places in
+// `placed`, so films of other pools keep theirs. A new film being placed
+// by binary search starts over, since the places it was searching moved.
+// Undo takes it back like a pick. false if nothing moved.
+export function move(S, pool, id, to) {
+  const pl = placedIn(S, pool)
+  const from = pl.indexOf(id)
+  if (from < 0) throw new Error('That film is not in the ranking.')
+  const at = Math.max(0, Math.min(pl.length - 1, Math.trunc(Number(to))))
+  if (!Number.isFinite(at) || at === from) return false
+  pushUndo(S)
+  const order = pl.filter((x) => x !== id)
+  order.splice(at, 0, id)
+  const P = new Set(pool)
+  let next = 0
+  S.placed = S.placed.map((x) => (P.has(x) ? order[next++] : x))
+  if (S.ins) S.ins = null
+  return true
 }
 
 // Takes back the last pick. false if there's none.

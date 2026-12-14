@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { isStale, openPicker, pickFilm, rankAgain, undoPick } from '../services/picker'
+import { isStale, moveFilm, openPicker, pickFilm, rankAgain, undoPick } from '../services/picker'
 import { updateMe } from '../services/users'
 import useApi from '../hooks/useApi'
 import { BackLink, ConfirmDialog, Mini, Poster } from '../components/picker/PickerParts'
-import { PLACE_COLOURS, stars } from '../components/picker/pickerText'
+import RankingList from '../components/picker/RankingList'
+import { stars } from '../components/picker/pickerText'
 import { MODE_NAMES, PICKER, isMode, minStarsOf } from '../../../shared/picker/rules.js'
 
 // Favourite Film Picker's game: 2 films at a time, tap the one you like
@@ -198,6 +199,14 @@ export default function FilmPickerPlay() {
     if (await send(() => rankAgain(mode, view.minStars))) showToast('Starting over from the first pick')
   }
 
+  // A film dragged to a new place in the ranking. Resolves to whether it
+  // was saved.
+  const move = async (id, to) => {
+    const next = await send(() => moveFilm(view, id, to))
+    if (next?.result?.moved) showToast(`${byId.get(id)?.title} moved to #${next.result.moved.at}`)
+    return Boolean(next)
+  }
+
   const undo = useCallback(async () => {
     if (busy || !view?.undo) return
     if (await send(() => undoPick(view))) showToast('Undone')
@@ -239,7 +248,6 @@ export default function FilmPickerPlay() {
   const need = Math.min(PICKER.topN, total)
   const top = view.ranking.slice(0, need)
   const onProfile = top.length === need && top.every((id, i) => view.favourites[i]?.tmdbId === id)
-  const list = showAll ? view.ranking : view.ranking.slice(0, 10)
   const modeName = mode === 'top' ? `${MODE_NAMES.top} · ★${view.minStars}+` : MODE_NAMES[mode]
 
   return (
@@ -410,7 +418,9 @@ export default function FilmPickerPlay() {
         <h2 id="rankTitle" className="font-semibold text-white">
           Your ranking
         </h2>
-        <p className="mb-3 text-xs text-white/50">Every place is one you picked. It&apos;s saved, so you can stop and carry on any time.</p>
+        <p className="mb-3 text-xs text-white/50">
+          Every place is one you picked, and it&apos;s saved. Made a slip? Hold the grip on the right of a film and drag it up or down.
+        </p>
         <div className="mb-3">
           {need > 0 && ranked >= need ? (
             onProfile ? (
@@ -426,28 +436,17 @@ export default function FilmPickerPlay() {
             </p>
           )}
         </div>
-        {list.length ? (
-          <ol className="grid gap-1">
-            {list.map((id, i) => {
-              const film = byId.get(id)
-              return (
-                <li key={id} className={`grid grid-cols-[1.75rem_1.75rem_1fr] items-center gap-2 rounded-lg px-1 py-1 ${i < need ? 'bg-brand-gold/[0.07] shadow-[inset_3px_0_0_var(--color-brand-gold)]' : 'bg-white/[0.02]'}`}>
-                  <span className={`text-center font-['Bebas_Neue'] text-lg ${PLACE_COLOURS[i] ?? 'text-white/50'}`}>{i + 1}</span>
-                  <Mini film={film} />
-                  <span className="min-w-0 text-sm font-semibold leading-tight text-white">
-                    <span className="block truncate">
-                      {mode === 'mcu' && film?.phase && <span className="mr-1 rounded bg-plum px-1 text-[10px] font-bold text-violet-200">P{film.phase}</span>}
-                      {film?.title}
-                    </span>
-                    <small className="block font-normal text-white/50">
-                      {film?.year ?? ''}
-                      {showRating && ` · ${stars(film?.rating)}`}
-                    </small>
-                  </span>
-                </li>
-              )
-            })}
-          </ol>
+        {ranked ? (
+          <RankingList
+            ranking={view.ranking}
+            limit={showAll ? ranked : 10}
+            byId={byId}
+            need={need}
+            mode={mode}
+            showRating={showRating}
+            disabled={busy}
+            onMove={move}
+          />
         ) : (
           <p className="rounded-lg bg-white/[0.02] p-3 text-sm text-white/50">Your #1 shows up here once it&apos;s decided.</p>
         )}

@@ -27,7 +27,8 @@ const crashPlayerSchema = new Schema(
         cashedAt: { type: Number, default: null },
         cashedTick: { type: Number, default: null },
         auto: { type: Boolean, default: false },
-        // What came back: the stake in its own coins, profit in P-PP.
+        // What came back: all of it in P-PP, the stake included (rounds from
+        // before then gave the stake back in its own coins, so some have PP).
         payout: {
             pp: { type: Number, default: 0 },
             ppp: { type: Number, default: 0 },

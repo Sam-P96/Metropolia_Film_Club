@@ -96,7 +96,7 @@ function HowItWorks() {
         </p>
         <p>
           Set an auto cash-out and the server cashes you out the moment it reaches your target, even if your page has closed. Bets take PP first, then
-          P-PP; your stake comes back in the same coins, and anything above it is P-PP.
+          P-PP; everything you get back is paid in P-PP, your stake included.
         </p>
         <p>
           You can bet as much as you have. How many rounds you can play a day (from 12:00) goes by how many players a round starts with:{' '}

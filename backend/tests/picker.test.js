@@ -84,6 +84,50 @@ describe("the ranking", () => {
         assert.equal(S.undo.length, PICKER.maxUndo);
     });
 
+    test("a film moved by hand takes its new place; undo puts it back", () => {
+        const S = engine.fresh();
+        rankAll(S, ids, taste);
+        const before = engine.placedIn(S, ids);
+        assert.equal(engine.move(S, ids, before[5], 0), true);
+        const after = engine.placedIn(S, ids);
+        assert.equal(after[0], before[5]);
+        assert.deepEqual(after.slice(1), before.filter((id) => id !== before[5]));
+        assert.equal(engine.move(S, ids, after[0], 0), false, "already there");
+        assert.equal(engine.move(S, ids, after[0], 999), true, "past the end goes last");
+        assert.equal(engine.placedIn(S, ids).at(-1), before[5]);
+        engine.undo(S);
+        engine.undo(S);
+        assert.deepEqual(engine.placedIn(S, ids), before);
+        assert.throws(() => engine.move(S, ids, 1, 0));
+    });
+
+    test("moving one pool's film leaves other films where they were", () => {
+        const S = engine.fresh();
+        rankAll(S, ids, taste);
+        const all = [...S.placed];
+        const some = ids.filter((id) => id % 2 === 0);
+        const pl = engine.placedIn(S, some);
+        engine.move(S, some, pl.at(-1), 0);
+        S.placed.forEach((id, i) => {
+            if (!some.includes(id)) assert.equal(id, all[i]);
+        });
+        assert.equal(engine.placedIn(S, some)[0], pl.at(-1));
+    });
+
+    test("a move while a new film is being placed starts its placing over", () => {
+        const S = engine.fresh();
+        rankAll(S, ids.slice(0, 20), taste);
+        engine.advance(S, ids);
+        assert.ok(S.ins);
+        const pl = engine.placedIn(S, ids);
+        engine.move(S, ids, pl[3], 10);
+        assert.equal(S.ins, null);
+        engine.advance(S, ids);
+        assert.ok(S.ins && S.ins.gallop, "asked again from the start");
+        rankAll(S, ids, taste);
+        assert.ok(engine.isDone(S, ids));
+    });
+
     test("turns away a film that isn't being shown", () => {
         const S = engine.fresh();
         engine.advance(S, ids, rng());
@@ -429,6 +473,26 @@ describe("the server", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbNam
         await playAll(me, "all");
         assert.equal((await notices()).length, 1);
         assert.equal((await notices())[0].at.getTime(), at.getTime());
+    });
+
+    test("moving a film by hand saves it, and a finished ranking's order follows for Compare", async () => {
+        const me = await member();
+        const pal = await member();
+        await giveFilms(me, 6, { from: 13000 });
+        await giveFilms(pal, 6, { from: 13000 });
+        await playAll(pal, "all");
+        const done = await playAll(me, "all");
+        const last = done.ranking.at(-1);
+        const moved = await picker.moveFilm(me._id, { mode: "all", rev: done.rev, id: last, to: 0 });
+        assert.equal(moved.ranking[0], last);
+        assert.deepEqual(moved.result.moved, { id: last, at: 1 });
+        assert.equal(moved.done, true);
+        assert.ok(moved.undo > 0, "undo can take it back");
+        assert.equal((await picker.compare(pal._id, me._id, "all")).theirs[0], last, "Compare goes by the new order");
+        await assert.rejects(picker.moveFilm(me._id, { mode: "all", rev: done.rev, id: last, to: 2 }), { code: "STALE" });
+        await assert.rejects(picker.moveFilm(me._id, { mode: "all", rev: moved.rev, id: 99999, to: 0 }), { status: 400 });
+        const undone = await picker.undo(me._id, { mode: "all", rev: moved.rev });
+        assert.deepEqual(undone.ranking, done.ranking);
     });
 
     test("opening a mode twice at once doesn't trip over itself", async () => {

@@ -288,6 +288,24 @@ async function pick(userId, body = {}) {
     });
 }
 
+// They dragged film `id` to place `to` (0 is #1) in the ranking, to fix
+// a slip. A finished Rank All or Rank MCU keeps its new order (Compare goes
+// by it), without telling their friends again.
+async function moveFilm(userId, body = {}) {
+    const { scope, doc, films, mcu, S, pool } = await loadFor(userId, body);
+    const id = Number(body.id);
+    const to = Number(body.to);
+    if (!Number.isInteger(to) || !engine.placedIn(S, pool).includes(id)) throw new PickerError("That film isn't in your ranking.");
+    const moved = engine.move(S, pool, id, to);
+    if (moved) {
+        engine.settle(S, pool);
+        engine.advance(S, pool);
+        await commit(userId, doc, films, mcu, scope, S);
+    }
+    const view = await playView(userId, doc, films, mcu, scope.mode, scope.minStars);
+    return { ...view, result: { moved: { id, at: view.ranking.indexOf(id) + 1 } } };
+}
+
 // Takes back their last pick.
 async function undo(userId, body = {}) {
     const { scope, doc, films, mcu, S, pool } = await loadFor(userId, body);
@@ -495,6 +513,7 @@ module.exports = {
     comparable,
     compare,
     rankAgain,
+    moveFilm,
     noticeViews,
     boostedMembers,
     ppBoostOf,

@@ -128,11 +128,9 @@ function cashOutsAt(players, { multiplier, ended }) {
 
 // What a cash-out at `multiplier` pays for a bet that was paid as `paid`
 // ({ pp, ppp }, whole points). The wallet only holds whole points, so the
-// payout is the bet times the multiplier, rounded down. Up to the stake,
-// it comes back in the coins the bet was paid in; anything above the stake
-// is profit, in P-PP. Below the stake (a cash-out under 1x), what's left is
-// split between PP and P-PP in the same shares as the bet, any odd point
-// going to P-PP. Returns { pp, ppp, total }.
+// payout is the bet times the multiplier, rounded down. All of it is paid
+// in P-PP, the stake included: PP that goes into a bet comes back as P-PP,
+// win or lose. Returns { pp (always 0), ppp, total }.
 function payoutFor(paid, multiplier, protectShare = 0) {
     const bet = paid.pp + paid.ppp;
     // A hair added so 10 x 1.1 (11.000000000000002 or 10.999999999999998)
@@ -141,9 +139,7 @@ function payoutFor(paid, multiplier, protectShare = 0) {
     // A protected round (5 or more players): `protectShare` of what was lost
     // comes back too, rounded down.
     if (total < bet && protectShare > 0) total += Math.floor((bet - total) * protectShare + 1e-9);
-    if (total >= bet) return { pp: paid.pp, ppp: paid.ppp + (total - bet), total };
-    const pp = bet > 0 ? Math.floor((total * paid.pp) / bet) : 0;
-    return { pp, ppp: total - pp, total };
+    return { pp: 0, ppp: total, total };
 }
 
 module.exports = { CRASH, ENDINGS, secureRandom, CrashRound, cashOutsAt, payoutFor };

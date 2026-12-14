@@ -28,6 +28,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   uses, kept in the database. It starts with the 37 films from Iron Man to
   The Fantastic Four: First Steps; admins add films from a TMDB search, set
   their phase, or take them off.
+- Favourite Film Picker rankings can be fixed by hand: hold the grip on the
+  right of a film and drag it up or down, with the other films sliding out
+  of its way (the arrow keys move a focused grip one place). Only the grip
+  drags, and on a touch screen it has to be held a moment first, so
+  scrolling the list on a phone never moves a film. Undo takes a move back,
+  and a finished ranking's new order is what Compare shows.
 - Finishing Rank All with 100 or more films doubles your daily PP and your
   PP cap. Rank Top Movies and Rank MCU don't count, and a reset ends the
   bonus until Rank All is finished again.
@@ -61,6 +67,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and every pet's count also starts over once when this goes live, so
   praises made under the old curve that day don't count against the new
   one. Scold-then-praise is unchanged.
+- Box Office Crash pays everything in P-PP: a cash-out's whole payout, the
+  stake included, and a protected round's half of a loss back. PP put into
+  a bet never comes back as PP (it used to come back in the coins it was
+  paid in, with only the profit in P-PP). A round stopped by a restart
+  still hands bets back as they were paid.
 - Box Office Crash has no betting cap: a bet can be anything you have, PP
   first, then P-PP, alone or in any room (it was a quarter of your daily
   PP). With it goes Remove Betting Cap (No Bet Protection): every player in

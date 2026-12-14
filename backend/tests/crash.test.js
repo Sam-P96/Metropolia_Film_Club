@@ -83,24 +83,24 @@ describe("the engine", () => {
         assert.deepEqual(cashOutsAt(players, { multiplier: 0, ended: ENDINGS.crash }), []);
     });
 
-    test("payouts: whole points, rounded down; the stake back in its own coins, profit in P-PP; under 1x split like the bet", () => {
-        assert.deepEqual(payoutFor({ pp: 10, ppp: 0 }, 2.5), { pp: 10, ppp: 15, total: 25 });
-        assert.deepEqual(payoutFor({ pp: 6, ppp: 4 }, 1.87), { pp: 6, ppp: 12, total: 18 });
-        assert.deepEqual(payoutFor({ pp: 10, ppp: 0 }, 1.1), { pp: 10, ppp: 1, total: 11 }, "no point lost to 10 x 1.1");
-        assert.deepEqual(payoutFor({ pp: 10, ppp: 0 }, 0.7), { pp: 7, ppp: 0, total: 7 });
-        assert.deepEqual(payoutFor({ pp: 6, ppp: 4 }, 0.55), { pp: 3, ppp: 2, total: 5 });
-        assert.deepEqual(payoutFor({ pp: 1, ppp: 0 }, 1.99), { pp: 1, ppp: 0, total: 1 }, "a 1 point bet can't win below 2x");
+    test("payouts: whole points, rounded down, all in P-PP, the stake included, whatever the bet was paid in", () => {
+        assert.deepEqual(payoutFor({ pp: 10, ppp: 0 }, 2.5), { pp: 0, ppp: 25, total: 25 }, "a PP bet comes back as P-PP");
+        assert.deepEqual(payoutFor({ pp: 6, ppp: 4 }, 1.87), { pp: 0, ppp: 18, total: 18 });
+        assert.deepEqual(payoutFor({ pp: 10, ppp: 0 }, 1.1), { pp: 0, ppp: 11, total: 11 }, "no point lost to 10 x 1.1");
+        assert.deepEqual(payoutFor({ pp: 10, ppp: 0 }, 0.7), { pp: 0, ppp: 7, total: 7 }, "under 1x too");
+        assert.deepEqual(payoutFor({ pp: 6, ppp: 4 }, 0.55), { pp: 0, ppp: 5, total: 5 });
+        assert.deepEqual(payoutFor({ pp: 1, ppp: 0 }, 1.99), { pp: 0, ppp: 1, total: 1 }, "a 1 point bet can't win below 2x");
         assert.deepEqual(payoutFor({ pp: 3, ppp: 0 }, 0.2), { pp: 0, ppp: 0, total: 0 });
         assert.deepEqual(payoutFor({ pp: 0, ppp: 8 }, 0), { pp: 0, ppp: 0, total: 0 });
     });
 
-    test("a protected round (5 or more players): half of a loss back, rounded down, in the coins it was paid in; wins untouched", () => {
-        assert.deepEqual(payoutFor({ pp: 10, ppp: 0 }, 0, 0.5), { pp: 5, ppp: 0, total: 5 }, "crashed: half the bet");
-        assert.deepEqual(payoutFor({ pp: 6, ppp: 4 }, 0, 0.5), { pp: 3, ppp: 2, total: 5 });
-        assert.deepEqual(payoutFor({ pp: 7, ppp: 0 }, 0, 0.5), { pp: 3, ppp: 0, total: 3 }, "3.5 rounds down");
-        assert.deepEqual(payoutFor({ pp: 10, ppp: 0 }, 0.7, 0.5), { pp: 8, ppp: 0, total: 8 }, "7 back, and 1 of the 3 lost");
+    test("a protected round (5 or more players): half of a loss back, rounded down, in P-PP too; wins untouched", () => {
+        assert.deepEqual(payoutFor({ pp: 10, ppp: 0 }, 0, 0.5), { pp: 0, ppp: 5, total: 5 }, "crashed: half the bet, as P-PP");
+        assert.deepEqual(payoutFor({ pp: 6, ppp: 4 }, 0, 0.5), { pp: 0, ppp: 5, total: 5 });
+        assert.deepEqual(payoutFor({ pp: 7, ppp: 0 }, 0, 0.5), { pp: 0, ppp: 3, total: 3 }, "3.5 rounds down");
+        assert.deepEqual(payoutFor({ pp: 10, ppp: 0 }, 0.7, 0.5), { pp: 0, ppp: 8, total: 8 }, "7 back, and 1 of the 3 lost");
         assert.deepEqual(payoutFor({ pp: 1, ppp: 0 }, 0, 0.5), { pp: 0, ppp: 0, total: 0 }, "half of 1 rounds down to nothing");
-        assert.deepEqual(payoutFor({ pp: 10, ppp: 0 }, 2.5, 0.5), { pp: 10, ppp: 15, total: 25 });
+        assert.deepEqual(payoutFor({ pp: 10, ppp: 0 }, 2.5, 0.5), { pp: 0, ppp: 25, total: 25 });
     });
 
     test("a fair walk: cashing out at 2x returns about 0.99 over many rounds", () => {
@@ -265,7 +265,7 @@ describe("the rooms", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbName
     };
     const lastFor = (user, event) => io.heard.filter((entry) => entry.channel === `crash:user:${idOf(user)}` && entry.event === event).at(-1)?.data;
 
-    test("alone: a solo round with an auto-cash-out; the stake back in PP, profit in P-PP; the round kept", async () => {
+    test("alone: a solo round with an auto-cash-out; the PP bet comes back as P-PP, profit and all; the round kept", async () => {
         const rider = await member({ reviews: 8, pp: 5, ppp: 5 });
         await rooms.hello(socketOf(rider));
         await assert.rejects(rooms.solo(idOf(rider), { bet: 11 }), /Not enough points/, "no cap, but only what they have");
@@ -280,7 +280,7 @@ describe("the rooms", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbName
         assert.ok(me.cashedAt >= 1.5 && me.cashedAt < 1.6, `cashed at ${me.cashedAt}`);
         assert.equal(me.auto, true);
         assert.equal(me.payout, 3, "2 x 1.55, rounded down");
-        assert.deepEqual(await walletOf(rider), { pp: 5, ppp: 6 }, "2 PP back, 1 P-PP profit");
+        assert.deepEqual(await walletOf(rider), { pp: 3, ppp: 8 }, "2 PP bet, all 3 back as P-PP");
         assert.deepEqual(await CrashDay.findOne({ user: rider._id, day: playDay() }).select("total -_id").lean(), { total: 1 });
 
         const saved = await CrashRound.findById(room.last.roundId).lean();
@@ -400,10 +400,10 @@ describe("the rooms", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbName
             room.last.players.map((player) => [player.payout, player.net]),
             players.map(() => [5, -5])
         );
-        assert.deepEqual(await walletOf(fresh), { pp: 95, ppp: 100 }, "10 PP bet, 5 PP back");
+        assert.deepEqual(await walletOf(fresh), { pp: 90, ppp: 105 }, "10 PP bet, 5 back as P-PP");
         assert.deepEqual((await WalletTx.find({ user: fresh._id, reason: /^crash/ }).distinct("reason")).sort(), ["crashBet", "crashProtect"]);
         const saved = await CrashRound.findById(room.last.roundId).lean();
-        assert.deepEqual([saved.kind, saved.players[2].payout.pp], ["protected", 5]);
+        assert.deepEqual([saved.kind, saved.players[2].payout], ["protected", { pp: 0, ppp: 5 }]);
 
         const totals = await Promise.all([tired, busy, last].map((player) => CrashDay.findOne({ user: player._id, day: playDay() }).lean()));
         assert.deepEqual(totals.map((day) => day.total), [10, 37, 75]);
@@ -430,7 +430,7 @@ describe("the rooms", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbName
             room.last.players.map((player) => [player.payout, player.net]),
             [[500, -500], ...rest.map(() => [5, -5])]
         );
-        assert.deepEqual(await walletOf(bold), { pp: 1500, ppp: 0 });
+        assert.deepEqual(await walletOf(bold), { pp: 1000, ppp: 500 }, "the half back as P-PP");
 
         // Cashing out: the whole multiplier, for everyone.
         queue = [...ups(40)];
@@ -441,7 +441,8 @@ describe("the rooms", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbName
         await until(() => room.round?.status === "over" && room.last);
         assert.equal(out.payout, Math.floor(500 * out.multiplier + 1e-9));
         assert.ok(out.payout >= 500, `cashed out ahead (${out.payout})`);
-        assert.deepEqual(await walletOf(bold), { pp: 1500, ppp: out.payout - 500 });
+        // 500 PP bet (PP first): all of it back as P-PP.
+        assert.deepEqual(await walletOf(bold), { pp: 500, ppp: 500 + out.payout });
     });
 
     test("no betting cap in a smaller room either: a round of 2 takes a bet of everything", async () => {
@@ -688,7 +689,7 @@ describe("the rooms", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbName
         await until(() => room.round?.status === "over" && room.last);
         assert.equal(room.last.endedBy, "cap");
         assert.equal(room.last.players[0].cashedAt, 25);
-        assert.deepEqual(await walletOf(rider), { pp: 20, ppp: 96 }, "4 PP back, 96 P-PP profit");
+        assert.deepEqual(await walletOf(rider), { pp: 16, ppp: 100 }, "4 PP bet, all 100 back as P-PP");
     });
 
     test("a games ban, and members without reviews, can't play", async () => {
