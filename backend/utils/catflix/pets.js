@@ -269,8 +269,9 @@ async function care(actorId, petId, kind, now = new Date()) {
                 // Praise: after a scold by the same player, within comboMinutes,
                 // it's a scold-then-praise.
                 const combo = current.lastScold?.by && String(current.lastScold.by) === String(actorId) && now - new Date(current.lastScold.at) <= rules.comboMinutes * 60000;
-                // Plain praise wears off through the (Helsinki) day: +1 on
-                // the 1st, 3rd, 6th, 10th... (praiseCounts).
+                // Plain praise wears off through the (Helsinki) day: +1 for
+                // each of the first 10, then 1 for every 2, doubling every 10
+                // praises (praiseCounts).
                 if (!combo) {
                     const day = helsinkiDay(now);
                     const count = (current.praises?.day === day ? current.praises.count : 0) + 1;

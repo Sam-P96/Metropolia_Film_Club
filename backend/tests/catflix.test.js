@@ -12,7 +12,7 @@ const assert = require("node:assert/strict");
 
 process.env.SECRET ??= "catflix-test-secret";
 const { caughtUp, HOUR } = require("../utils/catflix/pets");
-const { CATFLIX, weatherFor, weatherSlot, rollRarity, exploreStartMap, coinMapsFor, coinSpotFor } = require("../../shared/catflix/rules.js");
+const { CATFLIX, weatherFor, weatherSlot, rollRarity, exploreStartMap, coinMapsFor, coinSpotFor, praiseCounts } = require("../../shared/catflix/rules.js");
 
 // A pet as the database has it, at `t0`, never hungry and never pooping
 // unless a test says otherwise.
@@ -107,6 +107,15 @@ describe("time and weather (no database)", () => {
 
 const uri = process.env.MONGO_TEST_URI;
 const dbName = uri ? new URL(uri).pathname.slice(1) : "";
+
+describe("praise wearing off (no database)", () => {
+    test("1 praise for each +1 up to the 10th, then twice as many every 10 praises", () => {
+        const counted = [];
+        for (let n = 1; n <= 100; n++) if (praiseCounts(n)) counted.push(n);
+        assert.deepEqual(counted, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 24, 28, 34, 44]);
+        assert.equal(praiseCounts(0), false);
+    });
+});
 
 describe("Catflix No Chill", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbName.endsWith("_test") ? "MONGO_TEST_URI's database must end in _test" : false }, () => {
     const mongoose = require("mongoose");
@@ -232,12 +241,13 @@ describe("Catflix No Chill", { skip: !uri ? "set MONGO_TEST_URI to run these" : 
         assert.deepEqual([praised.meters.happiness, praised.meters.confidence, praised.love], [61, 51, loveBefore + 2], "then praise: +2 love and happiness, -1 confidence");
         const praisedAgain = (await call(owner, "POST", "/care", { petId: pet._id, kind: "praise" })).body.pet;
         assert.equal(praisedAgain.meters.happiness, 62, "praise alone: +1 happiness");
-        // Then it wears off: +1 on the 3rd and 6th praise of the day, not between.
+        // Then it wears off: +1 for each of the first 10 praises of the day,
+        // then 1 for every 2 (the 12th and 14th).
         const praiseHappiness = [];
-        for (let i = 2; i <= 6; i++) praiseHappiness.push((await call(owner, "POST", "/care", { petId: pet._id, kind: "praise" })).body.pet.meters.happiness);
-        assert.deepEqual(praiseHappiness, [62, 63, 63, 63, 64], "+1 on the 1st, 3rd and 6th praise");
+        for (let i = 2; i <= 14; i++) praiseHappiness.push((await call(owner, "POST", "/care", { petId: pet._id, kind: "praise" })).body.pet.meters.happiness);
+        assert.deepEqual(praiseHappiness, [63, 64, 65, 66, 67, 68, 69, 70, 71, 71, 72, 72, 73], "+1 each up to the 10th, then every 2nd");
         await CatflixPet.updateOne({ _id: pet._id }, { $set: { "praises.day": "2000-01-01" } });
-        assert.equal((await call(owner, "POST", "/care", { petId: pet._id, kind: "praise" })).body.pet.meters.happiness, 65, "a new day (from 00:00): +1 again on the first");
+        assert.equal((await call(owner, "POST", "/care", { petId: pet._id, kind: "praise" })).body.pet.meters.happiness, 74, "a new day (from 00:00): +1 again on the first");
         for (let i = 0; i < 4; i++) assert.equal((await call(owner, "POST", "/care", { petId: pet._id, kind: "brush" })).status, 200, "your own pet: no limit");
     });
 
