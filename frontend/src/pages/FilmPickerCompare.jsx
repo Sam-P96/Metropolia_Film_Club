@@ -1,20 +1,20 @@
 import { useSearchParams } from 'react-router-dom'
 import useApi from '../hooks/useApi'
-import { getComparable, getComparison } from '../services/picker'
+import { getComparable, getComparePairs, getComparison } from '../services/picker'
 import { BackLink } from '../components/picker/PickerParts'
 import Comparison from '../components/picker/Comparison'
 import PairList from '../components/picker/PairList'
 import { getCurrentUser } from '../utils/currentUser'
-import { byAgreement } from '../../../shared/picker/rules.js'
 
 // Favourite Film Picker's Compare: your ranking next to another member's,
 // over the films you've both ranked only (all of them, or the MCU's), with
 // how alike they are: the share of pairs of films you both put in the same
 // order. Open once you've finished Rank All or Rank MCU. A ranking only
 // compares with a member who finished the same one (each row's `scopes`),
-// and who lets you see their profile. Most alike first: you paired with
-// each of them, 10 at a time, for the ranking picked (Rank All or Rank
-// MCU); tapping a pair compares the two.
+// and who lets you see their profile. Most alike first: every two of you
+// (yours and other members' pairs), 10 at a time, for the ranking picked
+// (Rank All or Rank MCU); tapping a pair compares the two right under it.
+// ?with=<id>: you and that member; ?with=<id>&and=<id>: two others.
 
 const SCOPES = [
   ['all', 'Rank All'],
@@ -24,23 +24,39 @@ const SCOPES = [
 export default function FilmPickerCompare() {
   const [params, setParams] = useSearchParams()
   const withId = params.get('with')
+  const andId = params.get('and')
   const asked = params.get('scope') === 'mcu' ? 'mcu' : 'all'
   const members = useApi(() => getComparable(), [])
-  const chosen = members.data?.find((row) => row.user._id === withId)
-  // A ranking you've both finished: the one asked for if so, else the other.
+  // You and one member (?with=): a ranking you've both finished, the one
+  // asked for if so, else the other.
+  const chosen = andId ? null : members.data?.find((row) => row.user._id === withId)
   const scopes = chosen?.scopes ?? []
   const scope = scopes.includes(asked) ? asked : (scopes[0] ?? asked)
-  const comparison = useApi(() => getComparison(withId, scope), [withId, scope], { enabled: Boolean(chosen) })
-  const choose = (next) => setParams({ ...(next.with && { with: next.with }), ...(next.scope === 'mcu' && { scope: 'mcu' }) })
+  const choose = (next) =>
+    setParams({ ...(next.with && { with: next.with }), ...(next.and && { and: next.and }), ...(next.scope === 'mcu' && { scope: 'mcu' }) })
+
+  // Every two of you who finished this ranking, most alike first. Yours
+  // have "You" first, keyed by the other member; two others' by both.
+  const me = getCurrentUser()
+  const list = useApi(() => getComparePairs(scope), [scope], { enabled: Boolean(members.data?.length) })
+  const userBy = new Map((list.data?.users ?? []).map((user) => [user._id, user]))
+  const pairs = (list.data?.pairs ?? [])
+    .filter((pair) => userBy.has(pair.a) && userBy.has(pair.b))
+    .map((pair) => (pair.b === me?._id ? { ...pair, a: pair.b, b: pair.a } : pair))
+    .map((pair) => ({ ...pair, key: pair.a === me?._id ? pair.b : `${pair.a}:${pair.b}`, ids: [pair.a, pair.b], a: userBy.get(pair.a), b: userBy.get(pair.b) }))
+  const open = withId ? pairs.find((pair) => (andId ? pair.key === `${withId}:${andId}` || pair.key === `${andId}:${withId}` : pair.key === withId)) : null
+  const others = Boolean(open && open.ids[0] !== me?._id)
+  const comparison = useApi(() => (others ? getComparison(open.ids[0], scope, open.ids[1]) : getComparison(open.key, scope)), [open?.key, scope], {
+    enabled: Boolean(open),
+  })
+  const tap = (pair) => {
+    if (pair.key === open?.key) choose({ scope })
+    else if (pair.ids[0] === me?._id) choose({ with: pair.key, scope })
+    else choose({ with: pair.ids[0], and: pair.ids[1], scope })
+  }
 
   const cmp = comparison.data
   const byId = new Map((cmp?.films ?? []).map((film) => [film.tmdbId, film]))
-  const me = getCurrentUser()
-  // You and each member who finished this ranking with you, most alike first.
-  const pairs = (members.data ?? [])
-    .filter((row) => row.scopes.includes(scope))
-    .map((row) => ({ key: row.user._id, a: cmp?.me ?? me, b: row.user, agreement: row.agreement?.[scope] ?? null, shared: scope === 'mcu' ? row.sharedMcu : row.shared }))
-    .sort(byAgreement)
   const scopeName = scope === 'mcu' ? 'Rank MCU' : 'Rank All'
 
   return (
@@ -68,7 +84,7 @@ export default function FilmPickerCompare() {
             </label>
             <select
               id="cmpWith"
-              value={withId ?? ''}
+              value={(!andId && withId) || ''}
               onChange={(e) => choose({ with: e.target.value, scope })}
               className="rounded-lg border border-white/15 bg-list px-3 py-2 text-white"
             >
@@ -102,34 +118,43 @@ export default function FilmPickerCompare() {
           </div>
 
           <div className="mt-6">
-            <PairList
-              key={scope}
-              pairs={pairs}
-              selected={chosen ? withId : null}
-              youId={me?._id}
-              title={`Most alike · ${scopeName}`}
-              empty={`Nobody else has finished ${scopeName} with you yet.`}
-              onSelect={(pair) => choose({ with: pair.key, scope })}
-            />
+            {list.error ? (
+              <p className="text-red-300">{list.error.message}</p>
+            ) : !list.data ? (
+              <p className="text-white/60">Loading…</p>
+            ) : (
+              <PairList
+                key={scope}
+                pairs={pairs}
+                selected={open?.key ?? null}
+                youId={me?._id}
+                title={`Most alike · ${scopeName}`}
+                empty={`Nobody else has finished ${scopeName} with you yet.`}
+                onSelect={tap}
+              >
+                {comparison.error ? (
+                  <p className="text-red-300">{comparison.error.message}</p>
+                ) : !cmp ? (
+                  <p className="py-2 text-white/60">Loading…</p>
+                ) : (
+                  <Comparison
+                    a={cmp.me}
+                    b={cmp.them}
+                    orderA={cmp.mine}
+                    orderB={cmp.theirs}
+                    byId={byId}
+                    agreement={cmp.agreement}
+                    what={`shared ${scope === 'mcu' ? 'MCU ' : ''}films`}
+                    className=""
+                  />
+                )}
+              </PairList>
+            )}
           </div>
 
-          {withId && !chosen && <p className="mt-6 text-white/60">That member has no ranking you can compare with yet.</p>}
-          {chosen &&
-            (comparison.error ? (
-              <p className="mt-6 text-red-300">{comparison.error.message}</p>
-            ) : !cmp ? (
-              <p className="mt-6 text-white/60">Loading…</p>
-            ) : (
-              <Comparison
-                a={cmp.me}
-                b={cmp.them}
-                orderA={cmp.mine}
-                orderB={cmp.theirs}
-                byId={byId}
-                agreement={cmp.agreement}
-                what={`shared ${scope === 'mcu' ? 'MCU ' : ''}films`}
-              />
-            ))}
+          {withId && list.data && !open && (
+            <p className="mt-6 text-white/60">{andId ? "Those two members' rankings aren't here to compare." : 'That member has no ranking you can compare with yet.'}</p>
+          )}
         </>
       )}
     </div>

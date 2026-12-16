@@ -1,7 +1,7 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import useApi from '../hooks/useApi'
-import { answerFriendRanking, getFriendRanking, rankFriendRankingAgain } from '../services/picker'
+import { answerFriendRanking, deleteFriendRanking, getFriendRanking, rankFriendRankingAgain } from '../services/picker'
 import MemberAvatar from '../components/profile/MemberAvatar'
 import { BackLink, ConfirmDialog, Mini } from '../components/picker/PickerParts'
 import Comparison from '../components/picker/Comparison'
@@ -15,7 +15,8 @@ import { FRIENDS, agreement, sharedOrders } from '../../../shared/picker/rules.j
 // "Have not seen" (each with Review Movie, which comes back here), then
 // Start Ranking, over the films they've seen. Finished: Rank Again, and
 // every two finished players, most alike first; tapping a pair shows
-// their rankings side by side.
+// their rankings side by side, right under it. Delete: for everyone if they
+// made it, else off their own lists.
 
 const CARD = 'rounded-2xl border border-white/10 bg-list p-4 sm:p-5'
 const GOLD = 'rounded-full bg-brand-gold px-5 py-2.5 font-semibold text-[#1a1300] transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-40'
@@ -121,7 +122,6 @@ function Invitation({ view, onAnswer, busy, error }) {
 // Every two finished players, most alike first, and the pair tapped side by side.
 function Pairs({ view, youId }) {
   const [selected, setSelected] = useState(null)
-  const shown = useRef(null)
   const userBy = new Map(view.players.map((player) => [player.user._id, player.user]))
   const byId = new Map(view.films.map((film) => [film.tmdbId, film]))
   const pairs = view.pairs
@@ -138,10 +138,7 @@ function Pairs({ view, youId }) {
   const pair = pairs.find((row) => row.key === selected)
   const [orderA, orderB] = pair ? sharedOrders(view.rankings[pair.ids[0]] ?? [], view.rankings[pair.ids[1]] ?? []) : [[], []]
 
-  const choose = (row) => {
-    setSelected(row.key === selected ? null : row.key)
-    if (row.key !== selected) requestAnimationFrame(() => shown.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }))
-  }
+  const choose = (row) => setSelected(row.key === selected ? null : row.key)
 
   return (
     <div className="mt-6">
@@ -152,10 +149,9 @@ function Pairs({ view, youId }) {
         youId={youId}
         title="Most alike"
         empty="Nobody else has finished yet. Once another player does, you'll see how alike your rankings are."
-      />
-      <div ref={shown}>
-        {pair && <Comparison a={pair.a} b={pair.b} orderA={orderA} orderB={orderB} byId={byId} agreement={agreement(orderA, orderB)} what="films both ranked" />}
-      </div>
+      >
+        {pair && <Comparison a={pair.a} b={pair.b} orderA={orderA} orderB={orderB} byId={byId} agreement={agreement(orderA, orderB)} what="films both ranked" className="" />}
+      </PairList>
     </div>
   )
 }
@@ -193,6 +189,23 @@ export default function FilmPickerFriends() {
       setError(e.message)
       setBusy(false)
     }
+  }
+
+  // Deleting it (they made it) or leaving it; either way, back to the modes.
+  const remove = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      await deleteFriendRanking(groupId)
+      navigate('/games/favourite-film-picker', { replace: true })
+    } catch (e) {
+      setError(e.message)
+      setBusy(false)
+    }
+  }
+  const askFirst = (what) => {
+    setError(null)
+    setAsk(what)
   }
 
   if (loadError) {
@@ -248,7 +261,7 @@ export default function FilmPickerFriends() {
                 See your ranking
               </Link>
             )}
-            <button type="button" onClick={() => setAsk('again')} disabled={busy} className={carryOn ? QUIET : GOLD}>
+            <button type="button" onClick={() => askFirst('again')} disabled={busy} className={carryOn ? QUIET : GOLD}>
               ↻ Rank Again
             </button>
           </div>
@@ -330,12 +343,37 @@ export default function FilmPickerFriends() {
         <Players view={view} youId={youId} />
       </div>
 
+      <div className="mt-4 flex justify-end">
+        <button
+          type="button"
+          onClick={() => askFirst('delete')}
+          disabled={busy}
+          className="rounded-full border border-brand-red/50 px-4 py-2 text-sm font-semibold text-red-200 transition hover:bg-brand-red hover:text-white disabled:opacity-40"
+        >
+          🗑 {me.owner ? 'Delete ranking' : 'Delete from my rankings'}
+        </button>
+      </div>
+
       {ask === 'start' && (
         <ConfirmDialog title="Start ranking?" confirm="Continue" onConfirm={() => navigate(play)} onCancel={() => setAsk(null)}>
           You will only see movies you have seen, would you like to continue?
           <span className="mt-1 block text-white/50">
             You&apos;ve seen {seen.length} of the {view.films.length}. Films you review later get slotted in.
           </span>
+        </ConfirmDialog>
+      )}
+      {ask === 'delete' && (
+        <ConfirmDialog
+          title={me.owner ? 'Delete this ranking?' : 'Delete it from your rankings?'}
+          confirm="Delete"
+          busy={busy}
+          error={error}
+          onConfirm={remove}
+          onCancel={() => setAsk(null)}
+        >
+          {me.owner
+            ? `${view.title} is deleted for everyone: all ${view.players.length} players lose it, and everyone's rankings of it go too. This can't be undone.`
+            : `${view.title} comes off your Current and Past Rankings and your ranking of it is deleted, so you're out of everyone's pairs. The others keep theirs.`}
         </ConfirmDialog>
       )}
       {ask === 'again' && (

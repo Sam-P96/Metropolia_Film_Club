@@ -64,21 +64,41 @@ export function filmsInMode(films, mode, minStars = PICKER.defaultMinStars, mcu 
   return films
 }
 
+// How many pairs of `values` are in rising order (i before j, values[i] <
+// values[j]), counted while merge sorting them: fast enough to compare
+// every two members' long rankings.
+function risingPairs(values) {
+  let count = 0
+  const sort = (list) => {
+    if (list.length < 2) return list
+    const mid = list.length >> 1
+    const left = sort(list.slice(0, mid))
+    const right = sort(list.slice(mid))
+    const out = []
+    let i = 0
+    for (const value of right) {
+      while (i < left.length && left[i] < value) out.push(left[i++])
+      // Every left value placed so far is below this one.
+      count += i
+      out.push(value)
+    }
+    while (i < left.length) out.push(left[i++])
+    return out
+  }
+  sort(values)
+  return count
+}
+
 // How alike two rankings of the same films are, as a whole percent: the
 // share of pairs of films both put in the same order (0 to 100). null with
-// fewer than 2 films.
+// fewer than 2 films. (A film of `mine` that `theirs` hasn't got counts in
+// no pair's favour.)
 export function agreement(mine, theirs) {
   const at = new Map(theirs.map((id, i) => [id, i]))
-  const order = mine.map((id) => at.get(id))
-  let same = 0
-  let pairs = 0
-  for (let i = 0; i < order.length; i++) {
-    for (let j = i + 1; j < order.length; j++) {
-      pairs++
-      if (order[i] < order[j]) same++
-    }
-  }
-  return pairs ? Math.round((same / pairs) * 100) : null
+  const pairs = (mine.length * (mine.length - 1)) / 2
+  if (!pairs) return null
+  const places = mine.map((id) => at.get(id)).filter((place) => place !== undefined)
+  return Math.round((risingPairs(places) / pairs) * 100)
 }
 
 // Two orders cut down to the films both have, each keeping its own order:

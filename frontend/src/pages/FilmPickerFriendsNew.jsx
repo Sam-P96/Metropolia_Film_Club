@@ -75,7 +75,7 @@ function FilmsStep({ title, setTitle, films, setFilms, onNext }) {
           value={title}
           maxLength={FRIENDS.maxTitle}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="Pokemon Movie Rankings"
+          placeholder="New Ranking Title"
           className={`${INPUT} mt-1.5`}
         />
         <p className="mt-1 text-right text-xs text-white/40">

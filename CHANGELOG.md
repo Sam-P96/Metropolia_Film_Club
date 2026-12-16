@@ -68,8 +68,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   only the films you've both ranked, with how alike they are (the share of
   pairs you both put in the same order). Members with private profiles,
   and friends-only ones you aren't friends with, aren't listed. A list of
-  pairs, you with each of them, runs from most alike to least, 10 at a
-  time with Show more; tapping one shows the two rankings side by side.
+  pairs runs from most alike to least, 10 at a time with Show more: you
+  with each of them, and every two of the other members too. Tapping one
+  shows the two rankings side by side, right under it (tapping it again
+  closes it).
 - Finishing Rank All or Rank MCU (the first time, or again after Rank
   Again) tells your friends in their Notifications. A friend who has
   finished the same ranking sees your top 5 and a Compare button; one who
@@ -95,7 +97,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     review later get slotted in.
   - Finished, the ranking moves to Past Rankings, where View shows Rank
     Again and every two finished players, from most alike to least, 10 at
-    a time; tapping a pair shows their rankings side by side.
+    a time; tapping a pair shows their rankings side by side, right under
+    it.
+  - Delete ranking: the member who made it deletes it for everyone. Any
+    other player can delete it from their own rankings, which takes them
+    and their ranking of it out of everyone's pairs.
   - Rankings are deleted 2 years after they were made. Deleting your
     account takes you out of every ranking.
 - Catflix No Chill's Ruin Run has sound effects: a blip for every jump and

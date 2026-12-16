@@ -46,10 +46,19 @@ router.delete("/", (req, res) => handle(res, () => picker.reset(req.user._id)));
 // The members whose rankings they can compare with theirs.
 router.get("/compare", (req, res) => handle(res, () => picker.comparable(req.user._id)));
 
+// Every two members whose ranking they can compare, themselves among
+// them, most alike first (?scope=mcu: Rank MCU's).
+router.get("/compare/pairs", (req, res) => handle(res, () => picker.comparePairs(req.user._id, req.query.scope)));
+
 // Their ranking next to one member's, over the films both have ranked
-// (?scope=mcu: the MCU's only).
+// (?scope=mcu: the MCU's only). ?and=<id>: that member's next to this
+// one's, two other members.
 router.get("/compare/:userId", (req, res) => {
-    if (!mongoose.isValidObjectId(req.params.userId)) return res.status(404).json({ error: "That member has no ranking to compare." });
+    const and = req.query.and;
+    if (!mongoose.isValidObjectId(req.params.userId) || (and != null && !mongoose.isValidObjectId(and))) {
+        return res.status(404).json({ error: "That member has no ranking to compare." });
+    }
+    if (and != null) return handle(res, () => picker.compareOthers(req.user._id, req.params.userId, and, req.query.scope));
     return handle(res, () => picker.compare(req.user._id, req.params.userId, req.query.scope));
 });
 
@@ -82,5 +91,9 @@ router.post("/friends/:id/pick", (req, res) => handle(res, () => friends.pickInG
 router.post("/friends/:id/move", (req, res) => handle(res, () => friends.moveInGroup(req.params.id, req.user._id, req.body)));
 router.post("/friends/:id/undo", (req, res) => handle(res, () => friends.undoInGroup(req.params.id, req.user._id, req.body)));
 router.post("/friends/:id/again", (req, res) => handle(res, () => friends.rankGroupAgain(req.params.id, req.user._id)));
+
+// Deleting it: for everyone if they made it, else off their own lists
+// (leaving it). Answers { deleted }.
+router.delete("/friends/:id", (req, res) => handle(res, () => friends.removeGroup(req.params.id, req.user._id)));
 
 module.exports = router;

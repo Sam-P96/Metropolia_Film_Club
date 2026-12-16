@@ -396,6 +396,25 @@ async function inviteViews(rows, viewerId) {
 
 // Account deletion: they leave every ranking they're in, and a ranking
 // nobody's joined any more goes.
+// Deleting a ranking. The member who made it deletes it for everyone;
+// anyone else takes it off their own lists, leaving it (their ranking of it
+// goes, so it's out of everyone's pairs). A ranking nobody's joined any more
+// goes too. Invitations to it go with it. Resolves to { deleted }: whether
+// the ranking is gone for everyone.
+async function removeGroup(groupId, userId) {
+    const group = await groupFor(groupId, userId);
+    if (sameId(group.owner, userId)) {
+        await PickerGroup.deleteOne({ _id: group._id });
+    } else {
+        await PickerGroup.updateOne({ _id: group._id }, { $pull: { players: { user: userId } } });
+        await PickerGroup.deleteOne({ _id: group._id, "players.status": { $ne: "joined" } });
+    }
+    const deleted = !(await PickerGroup.exists({ _id: group._id }));
+    const Notification = require("../models/notificationModel");
+    await Notification.deleteMany({ type: "pickerInvite", pickerGroup: group._id, ...(!deleted && { recipient: userId }) });
+    return { deleted };
+}
+
 async function forgetPickerFriends(userId) {
     await PickerGroup.updateMany({ "players.user": userId }, { $pull: { players: { user: userId } } });
     await PickerGroup.deleteMany({ "players.status": { $ne: "joined" } });
@@ -413,6 +432,7 @@ module.exports = {
     moveInGroup,
     undoInGroup,
     rankGroupAgain,
+    removeGroup,
     inviteViews,
     forgetPickerFriends,
 };

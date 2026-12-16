@@ -205,6 +205,32 @@ describe("Rank With Friends", { skip: !uri ? "set MONGO_TEST_URI to run these" :
         assert.equal(await PickerGroup.countDocuments({ _id: lonely._id }), 0, "only an invitation left in it");
     });
 
+    test("deleting: the member who made it deletes it for everyone; anyone else leaves it, and their ranking leaves the pairs", async () => {
+        const [owner, a, b] = [await member(), await member(), await member()];
+        await Promise.all([rate(owner, [41, 42, 43]), rate(a, [41, 42, 43]), rate(b, [41, 42, 43])]);
+        const left = await make(owner, [a, b], [41, 42, 43]);
+        await friends.respond(left._id, a._id, true);
+        await friends.respond(left._id, b._id, true);
+        for (const user of [owner, a, b]) await rankAll(left._id, user, (id) => id);
+        assert.equal((await friends.viewGroup(left._id, owner._id)).pairs.length, 3);
+
+        assert.deepEqual(await friends.removeGroup(left._id, a._id), { deleted: false });
+        await assert.rejects(friends.viewGroup(left._id, a._id), { status: 404 });
+        assert.deepEqual(await friends.groupsOf(a._id), { current: [], past: [] });
+        const after = await friends.viewGroup(left._id, b._id);
+        assert.deepEqual([after.players.length, after.pairs.length], [2, 1], "only owner and b left to pair");
+        assert.equal(await Notification.countDocuments({ type: "pickerInvite", pickerGroup: left._id, recipient: a._id }), 0, "their invitation goes");
+        assert.equal(await Notification.countDocuments({ type: "pickerInvite", pickerGroup: left._id, recipient: b._id }), 1, "b's stays");
+
+        const gone = await make(owner, [a, b], [41, 42, 43]);
+        await friends.respond(gone._id, a._id, true);
+        assert.deepEqual(await friends.removeGroup(gone._id, owner._id), { deleted: true });
+        assert.equal(await PickerGroup.countDocuments({ _id: gone._id }), 0);
+        assert.equal(await Notification.countDocuments({ type: "pickerInvite", pickerGroup: gone._id }), 0, "every invitation goes");
+        await assert.rejects(friends.removeGroup(gone._id, a._id), { status: 404 });
+        await assert.rejects(friends.removeGroup(left._id, (await member())._id), { status: 404 }, "not theirs to delete");
+    });
+
     test("Compare's list: how alike each member's ranking is to theirs, for each ranking both finished", async () => {
         const [me, same, flipped] = [await member(), await member(), await member()];
         const films = [301, 302, 303, 304];
@@ -224,5 +250,43 @@ describe("Rank With Friends", { skip: !uri ? "set MONGO_TEST_URI to run these" :
         assert.deepEqual([of(same).agreement, of(same).shared], [{ all: 100, mcu: null }, 4]);
         assert.deepEqual(of(flipped).agreement, { all: 0, mcu: null });
         assert.equal((await picker.compare(me._id, flipped._id, "all")).agreement, 0, "the same as Compare itself");
+    });
+
+    test("Compare's pairs: every two members they can see, themselves among them, most alike first; two others side by side", async () => {
+        const [me, twin, rival, hidden, quiet] = [await member(), await member(), await member(), await member({ privacy: "private" }), await member()];
+        const films = [311, 312, 313, 314];
+        for (const user of [me, twin, rival, hidden, quiet]) await rate(user, films);
+        const finish = async (user, like) => {
+            let view = await picker.open(user._id, { mode: "all" });
+            while (view.question) {
+                const [a, b] = view.question.pair;
+                view = await picker.pick(user._id, { mode: "all", rev: view.rev, pair: [a, b], winner: like(a) >= like(b) ? a : b });
+            }
+        };
+        await finish(me, (id) => id);
+        await finish(twin, (id) => id);
+        await finish(rival, (id) => -id);
+        await finish(hidden, (id) => id);
+
+        const { pairs, users } = await picker.comparePairs(me._id, "all");
+        const name = new Map([me, twin, rival, hidden, quiet].map((user) => [String(user._id), user.username]));
+        const ours = pairs.filter((pair) => name.has(pair.a) && name.has(pair.b)).map((pair) => [[name.get(pair.a), name.get(pair.b)].sort().join(" & "), pair.agreement, pair.shared]);
+        const both = (x, y) => [x.username, y.username].sort().join(" & ");
+        assert.deepEqual(ours[0], [both(me, twin), 100, 4], "theirs with twin, most alike");
+        assert.deepEqual(ours.slice(1).sort(), [[both(me, rival), 0, 4], [both(twin, rival), 0, 4]].sort(), "and two other members' pair");
+        assert.equal(users[0].username, me.username, "themselves first");
+        assert.ok(!users.some((user) => user.username === hidden.username || user.username === quiet.username), "not a private profile, nor a ranking that isn't finished");
+        const at = (x, y) => pairs.findIndex((pair) => [pair.a, pair.b].sort().join() === [String(x._id), String(y._id)].sort().join());
+        assert.ok(at(me, twin) < at(twin, rival), "most alike first, whoever's in it");
+
+        const side = await picker.compareOthers(me._id, twin._id, rival._id, "all");
+        assert.deepEqual([side.me.username, side.them.username, side.agreement, side.mine.length, side.films.length], [twin.username, rival.username, 0, 4, 4]);
+        assert.equal(side.agreement, pairs[at(twin, rival)].agreement, "the same as the list");
+        await assert.rejects(picker.compareOthers(me._id, twin._id, hidden._id, "all"), { status: 404 });
+        await assert.rejects(picker.compareOthers(me._id, twin._id, quiet._id, "all"), { status: 404 });
+        await assert.rejects(picker.compareOthers(me._id, twin._id, twin._id, "all"), { status: 404 });
+        await assert.rejects(picker.compareOthers(quiet._id, me._id, twin._id, "all"), { status: 403 });
+        await assert.rejects(picker.compareOthers(me._id, twin._id, rival._id, "mcu"), { status: 403 });
+        assert.deepEqual((await picker.comparePairs(me._id, "mcu")).pairs, [], "no Rank MCU of their own: no pairs for it");
     });
 });
