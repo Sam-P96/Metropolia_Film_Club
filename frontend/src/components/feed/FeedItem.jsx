@@ -20,6 +20,7 @@ import CrashNotice, { CrashInvite } from '../crash/CrashNotice'
 import ForrestNotice from '../forrest/ForrestNotice'
 import SerpentNotice from '../serpent/SerpentNotice'
 import PickerNotice from '../picker/PickerNotice'
+import PickerInviteNotice from '../picker/PickerInviteNotice'
 import RuinNotice from '../catflix/RuinNotice'
 import TradeNotice from '../catflix/TradeNotice'
 import CatflixNotice from '../catflix/CatflixNotice'
@@ -1047,6 +1048,7 @@ function FeedItem({ item, light = false, onCutDeleted }) {
   if (item.type.startsWith('forrest')) return <ForrestNotice item={item} />
   if (item.type.startsWith('serpent')) return <SerpentNotice item={item} />
   if (item.type === 'pickerDone') return <PickerNotice item={item} />
+  if (item.type === 'pickerInvite') return <PickerInviteNotice item={item} />
   if (item.type.startsWith('ruin')) return <RuinNotice item={item} />
   if (item.type.startsWith('trade')) return <TradeNotice item={item} />
   if (item.type.startsWith('catflix')) return <CatflixNotice item={item} />

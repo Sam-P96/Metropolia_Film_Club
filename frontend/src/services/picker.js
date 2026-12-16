@@ -41,7 +41,8 @@ export function resetPicker() {
   return api('/picker', { method: 'DELETE' })
 }
 
-// The members to compare with: [{ user, shared, sharedMcu, allDone, mcuDone }].
+// The members to compare with: [{ user, shared, sharedMcu, scopes,
+// agreement: { all, mcu } }].
 export function getComparable() {
   return api('/picker/compare')
 }
@@ -53,3 +54,53 @@ export function getComparison(userId, scope) {
 
 // Another tab picked first: the page opens the mode again.
 export const isStale = (error) => error?.data?.code === 'STALE'
+
+// ---------- Rank With Friends (backend/utils/pickerFriends.js) ----------
+
+// Their rankings: { current, past }, each [{ _id, title, owner, films,
+// posters, players: { joined, invited, finished }, me: { status, started,
+// finished, again }, createdAt, keptUntil }].
+export function getFriendRankings() {
+  return api('/picker/friends')
+}
+
+// Everyone who follows them: { users }.
+export function getMyFollowers() {
+  return api('/picker/friends/followers')
+}
+
+// New Ranking: { title, films: [TMDB id], players: [member id] }. Answers
+// with the ranking, like getFriendRanking.
+export function createFriendRanking(body) {
+  return api('/picker/friends', { method: 'POST', body })
+}
+
+// One ranking: { _id, title, owner, createdAt, keptUntil, films (each
+// `seen` or not), players, me: { status, owner, seen, started, placed,
+// done, again, finished }, pairs, rankings } (pairs and rankings once
+// they've finished, else null).
+export function getFriendRanking(id) {
+  return api(`/picker/friends/${id}`)
+}
+
+export function answerFriendRanking(id, accept) {
+  return api(`/picker/friends/${id}/${accept ? 'accept' : 'decline'}`, { method: 'POST' })
+}
+
+// Ranking it. The answers are like openPicker's, with `group` { _id,
+// title, films } in place of the mode.
+export function openFriendRanking(id) {
+  return api(`/picker/friends/${id}/open`, { method: 'POST' })
+}
+export function pickInFriendRanking(view, pair, winner) {
+  return api(`/picker/friends/${view.group._id}/pick`, { method: 'POST', body: { rev: view.rev, pair, winner } })
+}
+export function moveInFriendRanking(view, id, to) {
+  return api(`/picker/friends/${view.group._id}/move`, { method: 'POST', body: { rev: view.rev, id, to } })
+}
+export function undoInFriendRanking(view) {
+  return api(`/picker/friends/${view.group._id}/undo`, { method: 'POST', body: { rev: view.rev } })
+}
+export function rankFriendRankingAgain(id) {
+  return api(`/picker/friends/${id}/again`, { method: 'POST' })
+}

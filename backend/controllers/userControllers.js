@@ -602,7 +602,9 @@ const exportMe = async (req, res) => {
 // Resonance matches, their Loan Shark loans and offers, and their likes and
 // dislikes on everyone else's reviews, comments and cuts, so the counts stay
 // right. They leave every event's Attending and Interested lists and seat
-// plan; events they posted stay. `user` needs _id and pvp. Irreversible.
+// plan; events they posted stay. They leave every Favourite Film Picker
+// Rank With Friends ranking they're in. `user` needs _id and pvp.
+// Irreversible.
 async function deleteAccount(user) {
     const userId = user._id;
 
@@ -648,6 +650,7 @@ async function deleteAccount(user) {
     await forgetOrcaPlayer(userId);
     await forgetCatflixPlayer(userId);
     await forgetQuizMember(userId);
+    await require("../utils/pickerFriends").forgetPickerFriends(userId);
     await WalletTx.deleteMany({ user: userId });
     await User.deleteOne({ _id: userId });
 }
