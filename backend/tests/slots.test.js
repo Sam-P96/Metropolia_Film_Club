@@ -341,8 +341,8 @@ describe("weight tables and luck", () => {
         assert.deepEqual(rarityOrder(BASE_WEIGHTS), ["ticket", "popcorn", "map", "ring", "gauntlet", "logo"]);
     });
 
-    test("there's a table for every 1% from 93% to 120%, covering every RTP the luck gives, and the slot boost's 162%", () => {
-        assert.deepEqual(BUCKETS, [...Array.from({ length: 28 }, (_, i) => 93 + i), 162]);
+    test("there's a table for every 1% from 93% to 160%, covering every RTP the luck or an admin gives, and the slot boost's 162%", () => {
+        assert.deepEqual(BUCKETS, [...Array.from({ length: 68 }, (_, i) => 93 + i), 162]);
         for (const rtp of [LUCK.richestRtp, LUCK.poorestRtp, LUCK.soloRtp, LUCK.inactiveRtp]) {
             assert.equal(tableFor(rtp).bucket, Math.round(rtp * 100));
         }
@@ -378,8 +378,9 @@ describe("weight tables and luck", () => {
         assert.equal(tableFor(0.956).bucket, 96);
         assert.equal(tableFor(1.0349).bucket, 103);
         assert.equal(tableFor(0.5).bucket, 93);
-        assert.equal(tableFor(1.3).bucket, 120);
-        assert.equal(tableFor(2).bucket, 162, "past 120%, the slot boost's");
+        assert.equal(tableFor(1.3).bucket, 130);
+        assert.equal(tableFor(1.6).bucket, 160);
+        assert.equal(tableFor(2).bucket, 162, "past 160%, the slot boost's");
         assert.equal(tableFor(1.03).weights, TABLES[103]);
     });
 });

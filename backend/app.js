@@ -139,6 +139,13 @@ connected
     .then(() => startScratchSweep())
     .catch((error) => console.error("Couldn't start the scratch sweep:", error.message));
 
+// The Admin Event Page's settings (a Golden Rush an admin started, VIP
+// tickets all day, Kino Kasino's and Box Office Crash's RTPs): loaded, and
+// kept fresh (utils/adminEvents.js).
+connected
+    .then(() => require("./utils/adminEvents").startAdminEvents())
+    .catch((error) => console.error("Couldn't load the Admin Event Page's settings:", error.message));
+
 // Box Office Scratch's Golden Rush: one member told when a window starts
 // with a big jackpot (jobs/goldenRush.js).
 connected

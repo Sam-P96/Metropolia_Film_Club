@@ -331,6 +331,7 @@ export default function PokerTable() {
               key={you.queued ? 'queued' : 'join'}
               queued={you.queued}
               wallet={wallet}
+              stakes={view.stakes}
               label={joinLabel}
               busy={busy || !connected}
               onJoin={(buyIn) => run('poker:join', { buyIn }).then((reply) => reply?.ok && walletChanged())}

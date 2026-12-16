@@ -8,6 +8,13 @@
 export const CATFLIX = {
   name: 'Catflix No Chill',
 
+  // An event page's Reward Mode award, for attending the event
+  // (backend/utils/catflix/awards.js): a pack, P-PP, and a FREE PLAY ticket
+  // for Box Office Scratch (`freePlay`, a ticket type in
+  // shared/scratch/config.js). FREE PLAY tickets don't stack: a member
+  // holding one already doesn't get a second.
+  eventAward: { pack: 'blackGold', ppp: 10000, freePlay: 'gamma' },
+
   // The rarities of registered forms, and so of cards, from the commonest.
   rarities: ['common', 'uncommon', 'rare', 'epic', 'legendary'],
 

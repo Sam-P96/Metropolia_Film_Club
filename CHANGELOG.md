@@ -8,6 +8,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Box Office Scratch FREE PLAY tickets: a Gamma ticket that costs nothing,
+  awarded for attending an event. Box Office Scratch shows it as a gold
+  FREE PLAY button above the Gamma ticket, and the card says FREE PLAY.
+  You can hold one at a time: they don't stack, so another award while
+  you're holding one doesn't give a second (the page says so). A FREE PLAY
+  card doesn't count towards Gamma's 1 a day and 3 a week, isn't held back
+  by them, puts nothing into the jackpots, and its Golden Ticket wins the
+  biggest jackpot like any Gamma card's.
+- The Admin Event Page (Admin panel → Admin tools → Admin Event Page,
+  `/admin/events`), for admins:
+  - Golden Rush: a switch that starts one, on until an admin turns it off
+    (1 card in 50 hides the Golden Ticket, for each member's first 15
+    cards of each ticket a day, on top of the two a day). Tick who hears
+    about it: Notify Nobody, Notify Everyone, Notify One Person at Random
+    (never the richest) and/or Notify Someone Specific (a member search).
+    Their notice is pinned to the top of Notifications until it ends.
+  - VIP tickets on sale all day, not only from 16:00 to midnight.
+  - Kino Kasino's RTP: the richest and poorest active players (a straight
+    line between them by rank), the only active player and inactive
+    players, each from 93% to 160%, beside a Traditional RTP box with
+    Reset to Traditional. Happy hours and the slot boost still run on top.
+    Kino Kasino has a weight table for every percent from 93% to 160% now.
+  - Box Office Crash: its RTP (where every round starts, 80% to 120%, with
+    its own Traditional RTP box and Reset to Traditional), the daily
+    rounds on or off, and 50% loss protection in every round, however
+    few play (off by default; Lord Gang Orca's all-in round excepted).
 - Favourite Film Picker, now the first game on the Games page. Members
   rank the films they've rated or reviewed two at a time: tap the one you
   like more, winners meet winners until your #1, then on down to last
@@ -59,6 +85,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   next time).
 
 ### Changed
+- Kino Poker has no most to buy in for: anything from 20 up to everything
+  you have. The biggest buy-in at the table sets the stakes: up to 300 the
+  blinds are 1/2 and each bot sits down with 150, and past it the blinds
+  and the bots' stacks go up together, in steps of 2, 5, 10, 20, 50 and on
+  (a 500,000 buy-in plays 2,000/4,000 against bots with 300,000 each), so
+  the game keeps its pace. Bots that run out buy back in at the table's
+  stakes. Anyone can still sit down with 20, and once the big buy-in
+  leaves the stakes drop back before the next hand.
+- Kino Farkle against Clanker: stakes go up to 50,000 (from 3,000). The
+  quick stakes are 10, 50, 100, 500, 1,000, 10,000 and 50,000.
+- An event's Reward Mode awards more than the Black & Gold Spell Pack: 10,000
+  P-PP and a FREE PLAY Gamma ticket for Box Office Scratch come with it.
+  The Award button, Award All Attending and Award All Interested all give
+  the same three, in one notification ("Your reward for attending", listing
+  the pack, the P-PP and the ticket, with a Go To Box Office Scratch
+  button). The P-PP shows on their Wallet as "Awarded for attending an
+  event". Still once every 30 seconds a member. Packs sent from the admin
+  panel come with neither, as before.
 - Catflix No Chill: praise wears off more gently. Each of a pet's first 10
   praises of the day is +1 happiness again, then it takes 2 praises for
   each +1, and twice as many again every 10 praises after that (+1 on the
@@ -81,6 +125,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`shared/crash/rules.js`).
 
 ### Fixed
+- Box Office Scratch: two Gamma Golden Tickets found at the same moment no
+  longer both go for the biggest jackpot. The first takes all of it, and
+  the second wins whichever jackpot is the biggest after that (the next
+  biggest), where before it got the first one's jackpot just after it went
+  back to its seed.
+- The MCU films, Pet Forge, Catflix No Chill and Favourite Film Picker
+  pages have their own names in the browser tab (they said "Page Not
+  Found").
 - Wormhole Serpent no longer scores a run by a different version of the
   game than the one it was played on. The server scores every run by
   playing it again, so a page loaded before an update (a phone keeps a tab

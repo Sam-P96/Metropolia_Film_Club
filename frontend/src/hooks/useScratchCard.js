@@ -24,7 +24,7 @@ async function checkSeal(layout, salt, hash) {
 //   busy       the tile being scratched, from the first touch until its
 //              foil is gone; every other tile is locked meanwhile
 //   buying     the ticket type being bought ('standard', 'premium', 'vip'
-//              or 'gamma'), or null
+//              or 'gamma'; 'free:gamma' with a FREE PLAY ticket), or null
 //   reveal     after "Reveal card": { cardId, layout, verified }
 // Coming back to the page picks up the card where they left it.
 export default function useScratchCard() {
@@ -75,11 +75,11 @@ export default function useScratchCard() {
   }, [showCard])
 
   // Buys a ticket of `type`, for at most `maxPrice` (Gamma's moving price).
-  const buy = useCallback(async (type, maxPrice) => {
-    setBuying(type)
+  const buy = useCallback(async (type, maxPrice, freePlay = false) => {
+    setBuying(freePlay ? `free:${type}` : type)
     setError('')
     try {
-      const next = await buyCard(type, maxPrice)
+      const next = await buyCard(type, maxPrice, freePlay)
       walletChanged()
       setReveal(null)
       unlock()

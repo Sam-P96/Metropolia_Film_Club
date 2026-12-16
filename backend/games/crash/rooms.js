@@ -7,6 +7,7 @@ const { playDay } = require("../../utils/wallet");
 const { MEMBER_FIELDS, userSummary } = require("../../utils/serialize");
 const { CRASH, CrashRound, cashOutsAt, payoutFor, secureRandom } = require("./engine");
 const { CRASH_RULES, autoTarget, isProtected, roundKindFor } = require("../../../shared/crash/rules.js");
+const { crashProtectAll, crashStart } = require("../../utils/adminEvents");
 const ORCA_LINES = require("../../data/lordGangOrcaScripts").crashAllIn;
 
 // Crash's rooms, lobby and live rounds, all in the server's memory (one
@@ -91,7 +92,7 @@ function createCrashRooms({
             // The ticks so far, so a page that joins late can draw the line.
             path: run.engine.path,
             endedBy: run.endedBy,
-            config: { tickMs: config.tickMs, cap: config.cap, maxTicks: config.maxTicks, start: config.start },
+            config: { tickMs: config.tickMs, cap: config.cap, maxTicks: config.maxTicks, start: run.engine.config.start },
             players: run.players.map((player) => ({
                 userId: player.userId,
                 user: player.user,
@@ -361,12 +362,14 @@ function createCrashRooms({
             id: new mongoose.Types.ObjectId(),
             kind,
             day,
-            // 5 or more players: half of every loss back, for everyone.
-            protectShare: !allIn && isProtected(size) ? CRASH_RULES.protectShare : 0,
+            // 5 or more players (or any, while an admin has it on for every
+            // round): half of every loss back, for everyone.
+            protectShare: !allIn && isProtected(size, crashProtectAll()) ? CRASH_RULES.protectShare : 0,
             status: "starting",
             startsAt: null,
             endedBy: null,
-            engine: new CrashRound(random, config),
+            // Its start is its RTP: an admin's, or the traditional 0.99x.
+            engine: new CrashRound(random, { ...config, start: crashStart(config) }),
             players: riders.map((player) => ({
                 userId: player.userId,
                 user: player.user,

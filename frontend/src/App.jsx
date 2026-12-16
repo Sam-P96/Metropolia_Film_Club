@@ -83,6 +83,7 @@ const WormholeSerpent = lazy(() => import("./pages/WormholeSerpent"));
 const WormholeSerpentPlay = lazy(() => import("./pages/WormholeSerpentPlay"));
 const FilmPicker = lazy(() => import("./pages/FilmPicker"));
 const AdminMcu = lazy(() => import("./pages/AdminMcu"));
+const AdminEvents = lazy(() => import("./pages/AdminEvents"));
 const FilmPickerPlay = lazy(() => import("./pages/FilmPickerPlay"));
 const FilmPickerCompare = lazy(() => import("./pages/FilmPickerCompare"));
 const Catflix = lazy(() => import("./pages/Catflix"));
@@ -179,6 +180,10 @@ function App() {
             {/* Favourite Film Picker's MCU list, for admins (the server checks). */}
             <Route path="/admin/mcu" element={
               isAuthenticated ? (<AdminMcu />) : (<Navigate to="/login" state={{ from: '/admin/mcu' }} />)
+            } />
+            {/* The Admin Event Page: events and the games' numbers, for admins (the server checks). */}
+            <Route path="/admin/events" element={
+              isAuthenticated ? (<AdminEvents />) : (<Navigate to="/login" state={{ from: '/admin/events' }} />)
             } />
             {/* Pet Forge: the admin panel's pet maker. */}
             <Route path="/admin/pet-forge" element={

@@ -19,6 +19,8 @@ import { formatEventDate, formatEventTime } from '../utils/eventDates'
 import { googleCalendarUrl } from '../utils/googleCalendar'
 import { canMakeEventsOfficial, canManageEvent, canRemoveSeats, hasAtLeast } from '../utils/permissions'
 import ResonanceIcon from '../components/resonance/ResonanceIcon'
+import { CATFLIX } from '../../../shared/catflix/rules.js'
+import { ticketType } from '../../../shared/scratch/tickets.js'
 
 function EventDetail({ isAuthenticated }) {
   const { eventId } = useParams()
@@ -585,7 +587,11 @@ function SeatControls({ eventId, member, canEdit, canRemove, onChange }) {
   )
 }
 
-// ---- Reward Mode (admins): Black & Gold booster packs for attending (backend/utils/catflix/awards.js) ----
+// ---- Reward Mode (admins): a Black & Gold booster pack, 10,000 P-PP and a FREE PLAY Gamma ticket for attending (backend/utils/catflix/awards.js) ----
+
+// "a Black & Gold Spell Pack, 10,000 P-PP and a FREE PLAY Gamma ticket"
+const FREE_PLAY_NAME = ticketType(CATFLIX.eventAward.freePlay).name
+const EVENT_AWARD = `a Black & Gold Spell Pack, ${CATFLIX.eventAward.ppp.toLocaleString('en-US')} P-PP and a FREE PLAY ${FREE_PLAY_NAME} ticket`
 
 const SMALL_BUTTON =
   'rounded-md border border-white/20 bg-white/5 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:border-brand-gold/60 hover:bg-white/10 disabled:cursor-wait disabled:opacity-60'
@@ -617,8 +623,9 @@ function RewardToggle({ on, onChange }) {
   )
 }
 
-// One member's Award button: a Black & Gold Spell Pack for them, for
-// attending. Once they've had one for this event it says "Awarded", and
+// One member's Award button: a Black & Gold Spell Pack, 10,000 P-PP and a
+// FREE PLAY Gamma ticket for them, for attending (the ticket only if they
+// aren't holding one: they don't stack). Once they've had one for this event it says "Awarded", and
 // pressing it again asks first. The server lets a member be awarded once
 // every 30 seconds, and says how long to wait.
 function AwardButton({ eventId, member, count, loading, onAwards }) {
@@ -644,7 +651,7 @@ function AwardButton({ eventId, member, count, loading, onAwards }) {
   if (asking) {
     return (
       <div className="flex w-full flex-wrap items-center justify-end gap-2">
-        <span className="text-xs text-white/70">Award {member.username} another pack?</span>
+        <span className="text-xs text-white/70">Award {member.username} again? ({EVENT_AWARD})</span>
         <button type="button" onClick={award} disabled={busy} className={GOLD_SMALL}>
           {busy ? 'Awarding…' : 'Yes, award again'}
         </button>
@@ -669,7 +676,7 @@ function AwardButton({ eventId, member, count, loading, onAwards }) {
             : award
         }
         disabled={busy || loading}
-        title={count > 0 ? 'Awarded already: press to award another' : 'A Black & Gold Spell Pack, for attending'}
+        title={count > 0 ? 'Awarded already: press to award another' : `${EVENT_AWARD[0].toUpperCase()}${EVENT_AWARD.slice(1)}, for attending`}
         className={
           count > 0
             ? 'rounded-md border border-emerald-400/50 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-200 transition-colors hover:bg-emerald-500/25 disabled:opacity-60'
@@ -688,8 +695,8 @@ const AWARD_ALL = [
   { list: 'interested', label: 'Award All Interested', countKey: 'interestedCount', who: 'interested' },
 ]
 
-// Award All Attending and Award All Interested: a Black & Gold Spell Pack
-// for everyone on that list, private profiles too (anyone awarded in the
+// Award All Attending and Award All Interested: a Black & Gold Spell Pack,
+// 10,000 P-PP and a FREE PLAY Gamma ticket for everyone on that list, private profiles too (anyone awarded in the
 // last 30 seconds is skipped). Each asks twice before anything happens.
 function AwardAll({ event, onAwards, disabled, error }) {
   // null, or { option, step: 1 | 2 } while asking.
@@ -704,7 +711,7 @@ function AwardAll({ event, onAwards, disabled, error }) {
       const result = await awardEveryone(event._id, asking.option.list)
       onAwards(result.awards)
       const skipped = result.skipped ? ` (${result.skipped} skipped: awarded in the last 30 seconds)` : ''
-      setMessage({ text: `Awarded ${result.awarded} ${result.awarded === 1 ? 'pack' : 'packs'} to everyone ${asking.option.who}${skipped}.` })
+      setMessage({ text: `Awarded ${result.awarded} ${result.awarded === 1 ? 'pack' : 'packs'}, ${(result.awarded * CATFLIX.eventAward.ppp).toLocaleString('en-US')} P-PP and FREE PLAY ${FREE_PLAY_NAME} tickets to everyone ${asking.option.who}${skipped}.` })
       setAsking(null)
     } catch (err) {
       setMessage({ error: true, text: err.message })
@@ -722,8 +729,8 @@ function AwardAll({ event, onAwards, disabled, error }) {
           <p className="text-xs font-semibold tracking-widest text-brand-gold uppercase">Check {asking.step} of 2</p>
           <p className="text-sm text-white">
             {asking.step === 1
-              ? `Award a Black & Gold Spell Pack to everyone ${asking.option.who} (${count} ${count === 1 ? 'member' : 'members'})?`
-              : `Are you sure? That's ${count} ${count === 1 ? 'pack' : 'packs'}, one each, and they can't be taken back.`}
+              ? `Award ${EVENT_AWARD} to everyone ${asking.option.who} (${count} ${count === 1 ? 'member' : 'members'})?`
+              : `Are you sure? That's ${count} ${count === 1 ? 'pack' : 'packs'}, ${(count * CATFLIX.eventAward.ppp).toLocaleString('en-US')} P-PP and up to ${count} FREE PLAY ${FREE_PLAY_NAME} ${count === 1 ? 'ticket' : 'tickets'}, one each, and they can't be taken back.`}
           </p>
           <div className="flex flex-wrap gap-2">
             <button

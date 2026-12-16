@@ -25,6 +25,8 @@ describe("booster packs awarded by admins", { skip: !uri ? "set MONGO_TEST_URI t
     let CatflixPlayer;
     let Notification;
     let PackAward;
+    let WalletTx;
+    let ScratchFreePlay;
 
     before(async () => {
         await mongoose.connect(uri);
@@ -34,7 +36,9 @@ describe("booster packs awarded by admins", { skip: !uri ? "set MONGO_TEST_URI t
         CatflixPlayer = require("../models/catflixPlayerModel");
         Notification = require("../models/notificationModel");
         PackAward = require("../models/packAwardModel");
-        await Promise.all([User, Event, CatflixPlayer, Notification, PackAward].map((model) => model.syncIndexes()));
+        WalletTx = require("../models/walletTxModel");
+        ScratchFreePlay = require("../models/scratchFreePlayModel");
+        await Promise.all([User, Event, CatflixPlayer, Notification, PackAward, WalletTx, ScratchFreePlay].map((model) => model.syncIndexes()));
         const app = express();
         app.use(express.json());
         app.use("/api/events", require("../routes/eventRouter"));
@@ -66,13 +70,15 @@ describe("booster packs awarded by admins", { skip: !uri ? "set MONGO_TEST_URI t
         });
         return { status: response.status, body: await response.json().catch(() => null) };
     }
+    const pppOf = async (user) => (await User.findById(user._id).select("wallet").lean())?.wallet?.ppp ?? 0;
+    const freePlaysOf = (user) => ScratchFreePlay.find({ user: user._id }).lean();
     const packsOf = async (user) => (await CatflixPlayer.findOne({ user: user._id }).lean())?.packs ?? {};
     const screening = (attending = [], interested = []) =>
         Event.create({ title: "Heat at Kino Helios", startsAt: new Date(Date.now() - 3600000), createdBy: attending[0]?._id ?? new mongoose.Types.ObjectId(), attending: attending.map((u) => u._id), interested: interested.map((u) => u._id) });
     // As if their last event award was long enough ago.
     const cooledDown = (user) => CatflixPlayer.updateOne({ user: user._id }, { $set: { awardedAt: new Date(Date.now() - 31000) } });
 
-    test("Award: a Black & Gold pack for them, and a notification saying it's for attending the event; admins only", async () => {
+    test("Award: a Black & Gold pack, 10,000 P-PP and a FREE PLAY Gamma ticket for them, all in one notification saying it's for attending the event; admins only", async () => {
         const [admin, mod, goer] = [await member({ role: "admin" }), await member({ role: "moderator" }), await member()];
         const event = await screening([goer]);
         assert.equal((await call(mod, "POST", `/events/${event._id}/awards`, { userId: goer._id })).status, 403, "moderators can't");
@@ -82,8 +88,15 @@ describe("booster packs awarded by admins", { skip: !uri ? "set MONGO_TEST_URI t
         assert.equal(awarded.status, 200);
         assert.deepEqual(awarded.body.awards, { [String(goer._id)]: 1 });
         assert.equal((await packsOf(goer)).blackGold, 1);
-        const notice = await Notification.findOne({ recipient: goer._id, type: "packAward" }).lean();
-        assert.deepEqual([notice.packKind, notice.note, String(notice.actors[0])], ["blackGold", "Heat at Kino Helios", String(admin._id)]);
+        assert.equal(await pppOf(goer), 10000);
+        const receipt = await WalletTx.findOne({ user: goer._id, reason: "eventAward" }).lean();
+        assert.deepEqual([receipt.ppp, receipt.balance.ppp, receipt.note, String(receipt.other)], [10000, 10000, "Heat at Kino Helios", String(admin._id)], "on their Wallet's receipts");
+        const plays = await freePlaysOf(goer);
+        assert.deepEqual(plays.map((play) => [play.ticketType, play.eventTitle, String(play.by)]), [["gamma", "Heat at Kino Helios", String(admin._id)]]);
+        const notices = await Notification.find({ recipient: goer._id }).lean();
+        assert.equal(notices.length, 1, "one notification for all three");
+        const [notice] = notices;
+        assert.deepEqual([notice.type, notice.packKind, notice.note, notice.amount, notice.ticketType, String(notice.actors[0])], ["packAward", "blackGold", "Heat at Kino Helios", 10000, "gamma", String(admin._id)]);
         assert.deepEqual((await call(admin, "GET", `/events/${event._id}/awards`)).body.awards, { [String(goer._id)]: 1 });
 
         // A member who has never played Catflix No Chill gets a whole record, food and all.
@@ -99,9 +112,13 @@ describe("booster packs awarded by admins", { skip: !uri ? "set MONGO_TEST_URI t
         assert.equal(again.status, 429);
         assert.match(again.body.error, /moments ago: again in (29|30) seconds/);
         assert.equal((await packsOf(goer)).blackGold, 1, "nothing given");
+        assert.equal(await pppOf(goer), 10000, "no P-PP either");
         await cooledDown(goer);
         assert.deepEqual((await call(admin, "POST", `/events/${first._id}/awards`, { userId: goer._id })).body.awards, { [String(goer._id)]: 2 }, "awarded again, 30 seconds on");
         assert.equal((await packsOf(goer)).blackGold, 2);
+        assert.equal(await pppOf(goer), 20000);
+        assert.equal((await freePlaysOf(goer)).length, 1, "FREE PLAY tickets don't stack: still the one");
+        assert.equal((await Notification.findOne({ recipient: goer._id, type: "packAward" }).sort({ _id: -1 }).lean()).ticketType, "gamma", "the notification lists it all the same");
     });
 
     test("Award All Attending and Award All Interested: everyone on the list, private profiles too, except anyone awarded moments ago", async () => {
@@ -115,9 +132,13 @@ describe("booster packs awarded by admins", { skip: !uri ? "set MONGO_TEST_URI t
         assert.deepEqual([all.body.awarded, all.body.skipped], [2, 1], "b was awarded moments ago");
         assert.deepEqual(all.body.awards, { [String(a._id)]: 1, [String(b._id)]: 1, [String(hidden._id)]: 1 });
         assert.equal((await packsOf(hidden)).blackGold, 1, "a private profile too");
+        assert.deepEqual([await pppOf(a), await pppOf(b), await pppOf(hidden)], [10000, 10000, 10000], "b's 10,000 only once");
 
         const interested = await call(admin, "POST", `/events/${event._id}/awards/all`, { list: "interested" });
         assert.deepEqual([interested.body.awarded, interested.body.skipped], [2, 0]);
+        for (const fan of [c, d]) {
+            assert.deepEqual([(await packsOf(fan)).blackGold, await pppOf(fan), (await freePlaysOf(fan)).map((play) => play.ticketType)], [1, 10000, ["gamma"]], "the same as attending");
+        }
         assert.equal((await call(admin, "POST", `/events/${event._id}/awards/all`, { list: "everyone" })).status, 400);
         assert.equal((await call(admin, "POST", `/events/${new mongoose.Types.ObjectId()}/awards/all`, { list: "attending" })).status, 404);
         assert.equal((await call(admin, "POST", `/events/${event._id}/awards`, { userId: new mongoose.Types.ObjectId() })).status, 404);
@@ -129,7 +150,7 @@ describe("booster packs awarded by admins", { skip: !uri ? "set MONGO_TEST_URI t
         await call(admin, "POST", `/events/${event._id}/awards`, { userId: goer._id });
         for (const filter of ["all", "games"]) {
             const item = (await call(goer, "GET", `/feed?filter=${filter}`)).body.items.find((entry) => entry.type === "packAward");
-            assert.deepEqual([item.pack, item.eventTitle, item.actors[0].username], [{ kind: "blackGold", unopened: 1 }, "Heat at Kino Helios", admin.username], filter);
+            assert.deepEqual([item.pack, item.eventTitle, item.ppp, item.freePlay, item.actors[0].username], [{ kind: "blackGold", unopened: 1 }, "Heat at Kino Helios", 10000, "gamma", admin.username], filter);
         }
         assert.equal((await call(goer, "GET", "/feed?filter=events")).body.items.some((entry) => entry.type === "packAward"), false);
         await CatflixPlayer.updateOne({ user: goer._id }, { $set: { "packs.blackGold": 0 } });
@@ -159,7 +180,9 @@ describe("booster packs awarded by admins", { skip: !uri ? "set MONGO_TEST_URI t
         assert.deepEqual([sent.status, sent.body.awarded.kind, sent.body.awarded.user.username], [201, "triple", "bob"]);
         assert.equal((await packsOf(bob)).triple, 1);
         const notice = await Notification.findOne({ recipient: bob._id, type: "packAward" }).lean();
-        assert.deepEqual([notice.packKind, notice.note ?? null], ["triple", null], "from the panel: no event");
+        assert.deepEqual([notice.packKind, notice.note ?? null, notice.amount ?? null, notice.ticketType ?? null], ["triple", null, null, null], "from the panel: no event, no P-PP, no FREE PLAY");
+        assert.equal(await pppOf(bob), 0);
+        assert.equal((await freePlaysOf(bob)).length, 0);
         assert.equal((await call(admin, "POST", "/admin/packs", { userId: bob._id, kind: "triple" })).status, 201, "no 30 seconds from the panel");
         assert.equal((await call(admin, "POST", "/admin/packs", { userId: bob._id, kind: "golden" })).status, 400);
     });

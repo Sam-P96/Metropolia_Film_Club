@@ -11,16 +11,29 @@ export const POKER = {
   // With fewer players than this, bots come back to fill the table to it.
   minPlayers: 4,
 
-  // No-limit, with blinds. Small and big blind, in points.
+  // No-limit, with blinds. Small and big blind, in points, at the table's
+  // lowest stakes (`stakes`).
   blinds: { small: 1, big: 2 },
 
   // What a member sits down with, from their wallet (PP first, then P-PP),
-  // in points: 10 to 150 big blinds.
-  buyIn: { min: 20, max: 300, default: 60 },
+  // in points: at least `min` (10 big blinds at the lowest stakes), and as
+  // much as they have.
+  buyIn: { min: 20, default: 60 },
 
-  // What each bot sits down with. Bots play with the house's points: one
-  // that runs out buys back in between hands.
+  // What each bot sits down with, at the lowest stakes. Bots play with the
+  // house's points: one that runs out buys back in between hands.
   botStack: 150,
+
+  // The stakes grow with the biggest buy-in of the members at the table,
+  // so a big buy-in plays at the same pace as a small one, only for more.
+  // Up to `per` points it's the lowest stakes (blinds 1/2, bots with 150).
+  // Past it the stakes go up a level, 2, 5, 10, 20, 50, 100 and so on, the
+  // first one at least the buy-in / `per`, and the blinds and the bots'
+  // stacks are times it: a 500,000 buy-in plays blinds of 2,000/4,000
+  // against bots with 300,000 each. The bots bet and raise by the pot and
+  // the blinds, so their bets grow with it. Anyone can still sit down with
+  // `buyIn.min`; at high stakes that goes quickly (stakesFor).
+  stakes: { per: 300 },
 
   // Chips won from a bot pay half, like beating Clanker at Kino Farkle
   // (your stake back plus half). Chips won from members pay in full.
@@ -96,4 +109,21 @@ export const POKER = {
     // backend/data/lordGangOrcaScripts.js, with his rivalry with the shark.
     orca: { name: 'Lord Gang Orca', pictures: ['lordGangOrca'], placeholder: '🐋' },
   },
+}
+
+// The first stakes level at least `need`: 1, 2, 5, 10, 20, 50, 100...
+function levelAtLeast(need) {
+  for (let power = 1; ; power *= 10) {
+    for (const step of [1, 2, 5]) if (step * power >= need) return step * power
+  }
+}
+
+// The table's stakes with `biggest` the biggest buy-in of the members at
+// it (0 or nobody: the lowest): { level, small, big, botStack }, the
+// blinds and what each bot sits down with. 300 -> level 1 (1/2, 150);
+// 301 -> level 2 (2/4, 300); 500,000 -> level 2,000 (2,000/4,000, 300,000).
+export function stakesFor(biggest = 0) {
+  const need = Math.max(1, Math.ceil((Number(biggest) || 0) / POKER.stakes.per))
+  const level = levelAtLeast(need)
+  return { level, small: POKER.blinds.small * level, big: POKER.blinds.big * level, botStack: POKER.botStack * level }
 }

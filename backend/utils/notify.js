@@ -346,14 +346,32 @@ async function noteSiteEvent(type) {
 // goldenRushNotice): the one member picked hears when it runs, `from` to
 // `to`, pinned to the top of their Notifications until it's over.
 function noteGoldenRush(recipient, from, to) {
-    return Notification.create({ recipient, type: "goldenRush", rush: { from, to }, pinned: true });
+    return Notification.create({ recipient, type: "goldenRush", rush: { from, to, shared: "one" }, pinned: true });
+}
+
+// A Golden Rush an admin started on the Admin Event Page (utils/scratch.js
+// startAdminRush), from `from` until an admin ends it (`to` null till
+// then), pinned to the top of each recipient's Notifications. `shared`:
+// "everyone" told, "some" (a few members), or "one" (only them).
+function noteAdminRush(recipients, from, shared) {
+    return sendToEach(recipients, { type: "goldenRush", rush: { from, to: null, shared }, pinned: true });
 }
 
 // An admin (`adminId`) awarded `recipient` a Catflix No Chill booster pack
 // of `kind` (utils/catflix/awards.js): for attending the event called
-// `eventTitle`, or from the admin panel (null).
-function notePackAward(recipient, adminId, kind, eventTitle = null) {
-    return Notification.create({ recipient, type: "packAward", actors: [adminId], packKind: kind, ...(eventTitle && { note: eventTitle }) });
+// `eventTitle`, or from the admin panel (null). An event's award comes with
+// `ppp` P-PP and a Box Office Scratch FREE PLAY ticket (`freePlay`, its
+// ticket type), in this one notification.
+function notePackAward(recipient, adminId, kind, eventTitle = null, { ppp = 0, freePlay = null } = {}) {
+    return Notification.create({
+        recipient,
+        type: "packAward",
+        actors: [adminId],
+        packKind: kind,
+        ...(eventTitle && { note: eventTitle }),
+        ...(ppp > 0 && { amount: ppp }),
+        ...(freePlay && { ticketType: freePlay }),
+    });
 }
 
 // The Slot Machine (utils/slots.js): `playerId` tripled what they put in
@@ -937,6 +955,7 @@ module.exports = {
     noteQuizStreak,
     noteSiteEvent,
     noteGoldenRush,
+    noteAdminRush,
     notePackAward,
     noteDoubleResult,
     notePokerWin,

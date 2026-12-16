@@ -32,14 +32,16 @@ const LUCK = {
 // the rest of this file, never told to players.
 const LAST_CHANCE = { perDay: 3, winChance: 0.75, tries: 500 };
 
-// The tables there are, as whole percentages ("93" to "120", and "162" for
-// the slot boost: games/happyHours.js).
+// The tables there are, as whole percentages ("93" to "160", every RTP the
+// luck or an admin can give, and "162" for the slot boost:
+// games/happyHours.js).
 const BUCKETS = Object.keys(TABLES).map(Number).sort((a, b) => a - b);
 
 // The RTP a player gets. `active`: they've reviewed lately. `rank`: their
 // place among the active players in today's leaderboard order (1 is the
 // richest). `count`: how many active players there are. `luck`: the
-// numbers to use, LUCK unless it's happy hour (games/happyHours.js).
+// numbers to use: LUCK, or an admin's (utils/adminEvents.js), or happy
+// hour's (games/happyHours.js).
 //   p = (count - rank) / (count - 1): 1 for the richest, 0 for the poorest.
 // With a `topRtp` (happy hour), the richest gets that instead, and the line
 // from richestRtp to poorestRtp runs over everyone else: the second richest

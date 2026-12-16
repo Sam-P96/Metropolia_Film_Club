@@ -4,6 +4,7 @@ import PackOpener from './PackOpener'
 import { getCatflixMe } from '../../services/catflix'
 import { timeAgo } from '../../utils/timeAgo'
 import { CATFLIX } from '../../../../shared/catflix/rules.js'
+import { ticketType } from '../../../../shared/scratch/tickets.js'
 
 const GOLD = 'inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand-gold px-4 font-bold text-ink transition hover:brightness-110 disabled:cursor-default disabled:opacity-50'
 const QUIET = 'inline-flex min-h-11 items-center gap-2 rounded-xl border border-brand-gold/60 px-4 font-semibold text-brand-gold transition hover:bg-brand-gold/10'
@@ -51,13 +52,19 @@ function PackArt({ kind }) {
 // awards.js), for attending an event (`item.eventTitle`) or from the admin
 // panel: Open Now opens one right here, the game's own way (PackOpener),
 // while they have any of that kind left; Go To Pet Room is the game's Pet
-// room. `item.pack`: { kind, unopened }.
+// room. `item.pack`: { kind, unopened }. An event's award comes with more,
+// all in this one box: `item.ppp` P-PP, and `item.freePlay`, the Box Office
+// Scratch ticket it gave a FREE PLAY of (Go To Box Office Scratch plays
+// it). Older awards had neither, and say it in one line as before.
 export default function PackAwardNotice({ item }) {
   const { kind } = item.pack
   const [unopened, setUnopened] = useState(item.pack.unopened ?? 0)
   const [opening, setOpening] = useState(false)
   const admin = item.actors[0]
   const name = packName(kind)
+  const freePlay = item.freePlay ? ticketType(item.freePlay) : null
+  // An event's award with more than the pack: listed, one line each.
+  const listed = Boolean(item.eventTitle) && (item.ppp > 0 || Boolean(freePlay))
 
   // Back from the pack: how many of that kind they have now.
   const closed = useCallback(() => {
@@ -70,24 +77,54 @@ export default function PackAwardNotice({ item }) {
   return (
     <article className="relative overflow-hidden rounded-2xl border-2 border-brand-gold bg-linear-to-br from-black via-[#17130a] to-black p-5 shadow-[0_0_30px_rgba(250,188,63,0.35)] sm:p-6">
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <h2 className="font-['Bebas_Neue'] text-xl tracking-[0.15em] text-brand-gold">Catflix No Chill: a present</h2>
+        <h2 className="font-['Bebas_Neue'] text-xl tracking-[0.15em] text-brand-gold">{listed ? 'Your reward for attending' : 'Catflix No Chill: a present'}</h2>
         <span className="text-xs text-white/45">{timeAgo(item.at)}</span>
       </div>
       <div className="flex items-center gap-5">
         <PackArt kind={kind} />
         <div className="min-w-0 flex-1">
-          <p className="text-lg text-white/90">
-            You have received a <strong className="text-brand-gold">{name}</strong>
-            {item.eventTitle ? (
-              <>
-                {' '}
-                for attending <strong className="text-white">{item.eventTitle}</strong>
-              </>
-            ) : (
-              <> from {admin ? <span className="font-semibold text-white">{admin.username}</span> : 'an admin'}</>
-            )}
-            .
-          </p>
+          {listed ? (
+            <>
+              <p className="text-lg text-white/90">
+                For attending <strong className="text-white">{item.eventTitle}</strong>, you have received:
+              </p>
+              <ul className="mt-2 flex flex-col gap-1 text-white/90">
+                <li className="flex gap-2">
+                  <span aria-hidden="true" className="text-brand-gold">✦</span>
+                  <span>
+                    A <strong className="text-brand-gold">{name}</strong> for Catflix No Chill
+                  </span>
+                </li>
+                {item.ppp > 0 && (
+                  <li className="flex gap-2">
+                    <span aria-hidden="true" className="text-brand-gold">✦</span>
+                    <strong className="text-brand-gold">{item.ppp.toLocaleString('en-US')} P-PP</strong>
+                  </li>
+                )}
+                {freePlay && (
+                  <li className="flex gap-2">
+                    <span aria-hidden="true" className="text-brand-gold">✦</span>
+                    <span>
+                      A <strong className="text-brand-gold">FREE PLAY {freePlay.name} ticket</strong> for Box Office Scratch
+                    </span>
+                  </li>
+                )}
+              </ul>
+            </>
+          ) : (
+            <p className="text-lg text-white/90">
+              You have received a <strong className="text-brand-gold">{name}</strong>
+              {item.eventTitle ? (
+                <>
+                  {' '}
+                  for attending <strong className="text-white">{item.eventTitle}</strong>
+                </>
+              ) : (
+                <> from {admin ? <span className="font-semibold text-white">{admin.username}</span> : 'an admin'}</>
+              )}
+              .
+            </p>
+          )}
           <div className="mt-4 flex flex-wrap gap-2">
             <button type="button" onClick={() => setOpening(true)} disabled={unopened < 1} className={GOLD} title={unopened < 1 ? 'Opened: no packs like it left' : undefined}>
               {unopened < 1 ? 'Opened' : 'Open Now'}
@@ -95,6 +132,11 @@ export default function PackAwardNotice({ item }) {
             <Link to="/games/catflix#pet" className={QUIET}>
               Go To Pet Room
             </Link>
+            {freePlay && (
+              <Link to="/games/scratch" className={QUIET}>
+                Go To Box Office Scratch
+              </Link>
+            )}
           </div>
         </div>
       </div>

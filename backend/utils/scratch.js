@@ -1,12 +1,14 @@
 const mongoose = require("mongoose");
 const ScratchCard = require("../models/scratchCardModel");
+const ScratchFreePlay = require("../models/scratchFreePlayModel");
 const Jackpot = require("../models/jackpotModel");
 const GoldenRush = require("../models/goldenRushModel");
 const Notification = require("../models/notificationModel");
 const User = require("../models/userModel");
 const WalletTx = require("../models/walletTxModel");
 const { WalletError, changeWallet, credit, leaderboardStages, spend } = require("./wallet");
-const { noteGoldenRush, noteScratchJackpot, noteScratchWin } = require("./notify");
+const { noteAdminRush, noteGoldenRush, noteScratchJackpot, noteScratchWin } = require("./notify");
+const { AdminEventsError, loadAdminEvents, rushAudience, setRush, setRushTold, vipAllDay } = require("./adminEvents");
 const { announceJackpot } = require("../games/farkle/live");
 const { RADIOACTIVE, ScratchError, TILE_COUNT, newLayout, scratchTile, sealLayout, tierByKey } = require("../games/scratch/engine");
 const { SCRATCH } = require("../../shared/scratch/config.js");
@@ -154,20 +156,35 @@ async function feedJackpots(amount) {
     return shares;
 }
 
+// How many times a Gamma card looks at the pools again when another win
+// empties the one it picked first (claimJackpot), before it takes whatever
+// that pool has.
+const GAMMA_CLAIM_TRIES = 5;
+
 // `card` found the Golden Ticket: it wins the whole pool of its ticket type,
-// or on a Gamma card, the whole of the biggest pool at that moment
+// or on a Gamma card, the whole of the biggest pool at the moment it claims
 // (claimPool). Returns the amount won. A card only ever claims one pool:
 // paying a Gamma card again after a failure finds the pool it already won.
+// Two Gamma Golden Tickets at the same time never share the biggest pool:
+// the first claim takes all of it (it goes back to its seed), and the
+// second takes whichever pool is the biggest after that, usually the next
+// biggest. A Gamma claim only goes through if the pool it picked still has
+// at least what it read; if another win emptied it in between, it looks at
+// the pools again.
 async function claimJackpot(card) {
     const type = ticketTypeOf(card);
     if (hasPool(type)) return claimPool(card, type);
 
-    const won = await Jackpot.findOne({ _id: { $in: JACKPOT_IDS }, "recent.card": card._id }).lean();
-    const claimed = won?.recent.find((win) => String(win.card) === String(card._id));
-    if (claimed) return claimed.amount;
+    for (let tries = 1; ; tries++) {
+        const won = await Jackpot.findOne({ _id: { $in: JACKPOT_IDS }, "recent.card": card._id }).lean();
+        const claimed = won?.recent.find((win) => String(win.card) === String(card._id));
+        if (claimed) return claimed.amount;
 
-    const { amounts } = await jackpotView();
-    return claimPool(card, biggestPool(amounts).type);
+        const { amounts } = await jackpotView();
+        const biggest = biggestPool(amounts);
+        const amount = await claimPool(card, biggest.type, tries < GAMMA_CLAIM_TRIES ? biggest.amount : null);
+        if (amount !== null) return amount;
+    }
 }
 
 // `card` wins all of `poolType`'s pool. One atomic step empties it back to
@@ -177,12 +194,14 @@ async function claimJackpot(card) {
 // claim once ("recent.card" can't already be it), so paying again after a
 // failure gets the same amount, not a second pool. The win is marked with
 // the card's own ticket type (Gamma, on a Gamma card). Returns the amount.
-async function claimPool(card, poolType) {
+// `atLeast` (a Gamma card's claim): only if the pool still has at least
+// that much; null if it doesn't (another win emptied it first).
+async function claimPool(card, poolType, atLeast = null) {
     const { jackpotSeed } = ticketType(poolType);
     const winner = await User.findById(card.user).select("username").lean();
 
     const before = await Jackpot.collection.findOneAndUpdate(
-        { _id: jackpotId(poolType), "recent.card": { $ne: card._id } },
+        { _id: jackpotId(poolType), "recent.card": { $ne: card._id }, ...(atLeast !== null && { amount: { $gte: atLeast } }) },
         [{
             $set: {
                 recent: {
@@ -219,6 +238,8 @@ async function claimPool(card, poolType) {
     const pool = await Jackpot.findById(jackpotId(poolType)).lean();
     const claimed = pool?.recent.find((win) => String(win.card) === String(card._id));
     if (claimed) return claimed.amount;
+    // Another win emptied it first: claimJackpot looks at the pools again.
+    if (atLeast !== null) return null;
 
     await seedJackpots();
     return claimJackpot(card);
@@ -250,10 +271,11 @@ async function ordinaryGoldenOneIn(userId, now = new Date()) {
 }
 
 // A random member to tell, never the richest one (the top of the PP
-// Leaderboard), or null if there's nobody else.
-async function memberToTell() {
+// Leaderboard) nor anyone in `besides`, or null if there's nobody else.
+async function memberToTell(besides = []) {
     const [richest] = await User.aggregate([...leaderboardStages({ username: 1 }), { $limit: 1 }]);
-    const [picked] = await User.aggregate([{ $match: richest ? { _id: { $ne: richest._id } } : {} }, { $sample: { size: 1 } }, { $project: { _id: 1 } }]);
+    const left = [...(richest ? [richest._id] : []), ...besides];
+    const [picked] = await User.aggregate([{ $match: left.length ? { _id: { $nin: left } } : {} }, { $sample: { size: 1 } }, { $project: { _id: 1 } }]);
     return picked?._id ?? null;
 }
 
@@ -273,7 +295,7 @@ async function goldenRushNotice(now = new Date()) {
     if (!window) return null;
 
     const { amounts } = await jackpotView();
-    const onSale = POOL_TYPES.filter((type) => ticketHours(type, now).open);
+    const onSale = POOL_TYPES.filter((type) => saleHours(type, now).open);
     const pools = Object.fromEntries(onSale.map((type) => [type, amounts[type]]));
     const big = onSale.some((type) => amounts[type] >= HAPPY_HOURS.goldenRush.notifyAt[type]);
 
@@ -290,6 +312,45 @@ async function goldenRushNotice(now = new Date()) {
     await GoldenRush.updateOne({ _id: window.from.toISOString() }, { $set: { notified: member } });
     await noteGoldenRush(member, window.from, window.to);
     return member;
+}
+
+// A Golden Rush an admin starts on the Admin Event Page: the rush's odds on
+// every card (the first HAPPY_HOURS.goldenRush.cardsPerDay of each ticket a
+// day, like any rush) from now until an admin ends it (endAdminRush), on
+// top of the two a day. `notify` says who hears about it, pinned to the top
+// of their Notifications while it's on: ["nobody"], ["everyone"], or
+// "random" (one member, never the richest) and/or "someone" (the member
+// `someone`). Throws an AdminEventsError (409) if one is on already.
+// Resolves to how many members were told.
+async function startAdminRush(adminId, { notify, someone } = {}, now = new Date()) {
+    const audience = await rushAudience(notify, someone);
+    const started = await setRush({ on: true, since: now, by: adminId, notify: audience.notify, someone: audience.someone, told: 0 }, adminId);
+    if (!started) throw new AdminEventsError("A Golden Rush is on already: end it first.", 409);
+
+    let recipients = [];
+    if (audience.notify.includes("everyone")) {
+        recipients = await User.find().distinct("_id");
+    } else {
+        if (audience.notify.includes("someone")) recipients.push(audience.someone);
+        if (audience.notify.includes("random")) {
+            const picked = await memberToTell(recipients);
+            if (picked) recipients.push(picked);
+        }
+    }
+    const shared = audience.notify.includes("everyone") ? "everyone" : recipients.length > 1 ? "some" : "one";
+    if (recipients.length > 0) await noteAdminRush(recipients, now, shared);
+    await setRushTold(now, recipients.length);
+    return recipients.length;
+}
+
+// Ends the Golden Rush an admin started: ordinary odds again (unless one of
+// the two a day is on), and its notices say it's over and come unpinned.
+// Throws an AdminEventsError (409) if there isn't one on.
+async function endAdminRush(adminId, now = new Date()) {
+    const { since } = (await loadAdminEvents()).goldenRush;
+    const ended = await setRush({ on: false, since: null, by: null, notify: [], someone: null, told: 0 }, adminId);
+    if (!ended) throw new AdminEventsError("There's no Golden Rush on to end.", 409);
+    if (since) await Notification.updateMany({ type: "goldenRush", "rush.from": since, "rush.to": null }, { $set: { "rush.to": now }, $unset: { pinned: 1 } });
 }
 
 // ---- The boosted cards a day ----
@@ -332,13 +393,15 @@ async function boostsFor(userId, type, now) {
 // premium, vip } }, or { on: false } outside one (the Golden Rush's count is
 // never told). Gamma is never doubled. Either way, `capped` has how many of
 // each ticket with a buying limit they can still buy (buyLimitOf): {
-// gamma: { perDay, perWeek, today, thisWeek, left } }.
+// gamma: { perDay, perWeek, today, thisWeek, left } }, and `freePlays` the
+// FREE PLAY tickets they're holding (freePlaysOf: { gamma: { eventTitle, at
+// } }, or {}).
 async function weekendLimits(userId, now = new Date()) {
-    const capped = await cappedView(userId, now);
-    if (!doublePrizeWeekend(now).on) return { on: false, capped };
+    const [capped, freePlays] = await Promise.all([cappedView(userId, now), freePlaysOf(userId)]);
+    if (!doublePrizeWeekend(now).on) return { on: false, capped, freePlays };
     const perDay = DOUBLE_PRIZES.cardsPerDay;
     const doubled = await Promise.all(STAR_TICKET_TYPES.map((type) => boostedToday(userId, type, now, { doublePrizes: true })));
-    return { on: true, perDay, left: Object.fromEntries(STAR_TICKET_TYPES.map((type, i) => [type, Math.max(0, perDay - doubled[i])])), capped };
+    return { on: true, perDay, left: Object.fromEntries(STAR_TICKET_TYPES.map((type, i) => [type, Math.max(0, perDay - doubled[i])])), capped, freePlays };
 }
 
 // ---- Buying limits ----
@@ -357,12 +420,13 @@ function weekOf(day) {
 // limits (shared/scratch/config.js, Gamma's: 1 a day, 3 a week): { perDay,
 // perWeek, today, thisWeek, left }, counting the cards bought on today's
 // Helsinki date and in its week (Monday to Sunday). null for a type without
-// limits. A card refunded because it got stuck never counts: it's deleted.
+// limits. A card refunded because it got stuck never counts: it's deleted,
+// and nor does a FREE PLAY card.
 async function buyLimitOf(userId, type, now) {
     const limits = buyLimits(type);
     if (!limits) return null;
     const day = helsinkiDay(now);
-    const bought = await ScratchCard.find({ user: userId, ticketType: type, boughtDay: { $in: weekOf(day) } }).select("boughtDay").lean();
+    const bought = await ScratchCard.find({ user: userId, ticketType: type, boughtDay: { $in: weekOf(day) }, freePlay: { $ne: true } }).select("boughtDay").lean();
     const today = bought.filter((card) => card.boughtDay === day).length;
     const thisWeek = bought.length;
     const left = Math.max(0, Math.min(limits.perDay - today, limits.perWeek - thisWeek));
@@ -387,7 +451,48 @@ function limitMessage(kind, limit) {
     return `You've had today's ${tickets(limit.perDay)}. Come back tomorrow (${weekLeft} left this week).`;
 }
 
+// ---- FREE PLAY tickets ----
+// A ticket that costs nothing (models/scratchFreePlayModel.js), given for
+// attending an event (utils/catflix/awards.js: a Gamma one) and played from
+// the page like any other (buyCard with `freePlay`). One of each ticket at
+// a time: they don't stack. A free card doesn't count towards its ticket's
+// buying limits (Gamma's 1 a day and 3 a week), isn't held back by them,
+// and puts nothing into the pools (it cost nothing). Its Golden Ticket wins
+// like any other.
+
+// Gives `userId` a FREE PLAY `type` ticket, unless they're holding one
+// already: they don't stack. `by`: the admin who gave it; `event`: the
+// event it's for. Resolves to whether they got one.
+async function giveFreePlay(userId, type, { by = null, event = null, now = new Date() } = {}) {
+    if (!isTicketType(type)) throw new ScratchError(`Pick a ticket: ${TICKET_TYPES.join(", ")}.`);
+    try {
+        const result = await ScratchFreePlay.updateOne(
+            { user: userId, ticketType: type },
+            { $setOnInsert: { by, event: event?._id ?? null, eventTitle: event?.title ?? null, at: now } },
+            { upsert: true }
+        );
+        return result.upsertedCount === 1;
+    } catch (error) {
+        if (error.code === 11000) return false; // two at once: the other one gave it
+        throw error;
+    }
+}
+
+// The FREE PLAY tickets `userId` is holding, for the page: { gamma: {
+// eventTitle, at } }, with only the types they hold one of.
+async function freePlaysOf(userId) {
+    const held = await ScratchFreePlay.find({ user: userId }).select("ticketType eventTitle at").lean();
+    return Object.fromEntries(held.map((play) => [play.ticketType, { eventTitle: play.eventTitle, at: play.at }]));
+}
+
 // ---- Opening hours ----
+
+const ALL_DAY = Object.freeze({ open: true, opensAt: null, closesAt: null });
+
+// Whether `type`'s tickets are on sale at `now`, and when that next changes
+// (shared/scratch/tickets.js ticketHours): VIP tickets all day while an
+// admin has them on sale all day (the Admin Event Page).
+const saleHours = (type, now = new Date()) => (type === "vip" && vipAllDay() ? ALL_DAY : ticketHours(type, now));
 
 // Whether each ticket type is on sale right now, for the page: { standard:
 // { open, opensAt, closesAt, changesIn }, ... }. `changesIn` is how many ms
@@ -396,7 +501,7 @@ function limitMessage(kind, limit) {
 function hoursView(now = new Date()) {
     return Object.fromEntries(
         TICKET_TYPES.map((type) => {
-            const { open, opensAt, closesAt } = ticketHours(type, now);
+            const { open, opensAt, closesAt } = saleHours(type, now);
             const next = opensAt ?? closesAt;
             return [type, { open, opensAt, closesAt, changesIn: next ? next.getTime() - now.getTime() : null }];
         })
@@ -430,6 +535,7 @@ function cardView(card) {
         starsFound: card.starsFound,
         tier: tier && { key: tier.key, name: tier.name, scratch: tier.scratch, ppp: pays.ppp, refund: Boolean(tier.refund), bonus: pays.bonus },
         doublePrizes: Boolean(card.doublePrizes),
+        freePlay: Boolean(card.freePlay),
         goldenFound: card.goldenFound,
         jackpotAmount: card.jackpotAmount,
         radioactive,
@@ -469,7 +575,8 @@ async function currentCard(userId) {
 }
 
 // A new ticket of type `type` (a key in config.js ticketTypes), if it's on
-// sale at `now`: a VIP ticket only in its hours, by the clocks in Helsinki.
+// sale at `now`: a VIP ticket only in its hours, by the clocks in Helsinki
+// (or all day, if an admin has put them on sale all day: saleHours).
 // Its tiles are dealt by its type's rules (a Gamma card: no stars, a Golden
 // Ticket and a radioactive tile). A Gamma ticket's price is 33% of the
 // biggest pool right then (shared/scratch/tickets.js priceOf); `maxPrice`,
@@ -486,20 +593,28 @@ async function currentCard(userId) {
 // the price fails (not enough points), the card is deleted again. Each
 // ticket sold adds its share of the price to its type's jackpot. Returns
 // the card, with its seal (`hash`).
-async function buyCard(userId, type = DEFAULT_TICKET_TYPE, now = new Date(), { maxPrice = null } = {}) {
+// `freePlay`: played with their FREE PLAY ticket of that type instead: it
+// costs nothing, the buying limits don't apply, and the FREE PLAY ticket is
+// used up where the price would be taken (a 409 if they don't hold one).
+async function buyCard(userId, type = DEFAULT_TICKET_TYPE, now = new Date(), { maxPrice = null, freePlay = false } = {}) {
     if (!isTicketType(type)) {
         throw new ScratchError(`Pick a ticket: ${TICKET_TYPES.join(", ")}.`);
     }
     const kind = ticketType(type);
-    if (!ticketHours(type, now).open) {
+    if (!saleHours(type, now).open) {
         throw new ScratchError(`${kind.name} tickets are on sale ${describeHours(kind.hours)}.`, 403);
     }
-    // Only one card can be going at once (activeFor), so counting first
-    // can't let a second one through past the limit.
-    const limit = await buyLimitOf(userId, type, now);
-    if (limit && limit.left === 0) throw new ScratchError(limitMessage(kind, limit), 403);
-    const price = pricedByJackpot(type) ? priceOf(type, (await jackpotView()).amounts) : kind.price;
-    if (Number.isFinite(maxPrice) && price > maxPrice) {
+    const noFreePlay = () => new ScratchError(`You don't have a FREE PLAY ${kind.name} ticket.`, 409);
+    if (freePlay) {
+        if (!(await ScratchFreePlay.exists({ user: userId, ticketType: type }))) throw noFreePlay();
+    } else {
+        // Only one card can be going at once (activeFor), so counting first
+        // can't let a second one through past the limit.
+        const limit = await buyLimitOf(userId, type, now);
+        if (limit && limit.left === 0) throw new ScratchError(limitMessage(kind, limit), 403);
+    }
+    const price = freePlay ? 0 : pricedByJackpot(type) ? priceOf(type, (await jackpotView()).amounts) : kind.price;
+    if (!freePlay && Number.isFinite(maxPrice) && price > maxPrice) {
         throw new ScratchError(`The jackpot grew: a ${kind.name} ticket is now ${price.toLocaleString("en-US")} points.`, 409);
     }
     // Only one card can be going at once (activeFor), so counting first
@@ -525,6 +640,7 @@ async function buyCard(userId, type = DEFAULT_TICKET_TYPE, now = new Date(), { m
             doublePrizes,
             boughtDay: helsinkiDay(now),
             goldenRush: rush,
+            freePlay,
         });
     } catch (error) {
         if (error.code === 11000) {
@@ -533,12 +649,20 @@ async function buyCard(userId, type = DEFAULT_TICKET_TYPE, now = new Date(), { m
         throw error;
     }
 
-    let paid;
-    try {
-        paid = await spend(userId, price, { reason: "scratchTicket", card: card._id });
-    } catch (error) {
-        await ScratchCard.deleteOne({ _id: card._id });
-        throw error;
+    let paid = { pp: 0, ppp: 0 };
+    if (freePlay) {
+        // The FREE PLAY ticket pays for it: used up here, once.
+        if (!(await ScratchFreePlay.findOneAndDelete({ user: userId, ticketType: type }))) {
+            await ScratchCard.deleteOne({ _id: card._id });
+            throw noFreePlay();
+        }
+    } else {
+        try {
+            paid = await spend(userId, price, { reason: "scratchTicket", card: card._id });
+        } catch (error) {
+            await ScratchCard.deleteOne({ _id: card._id });
+            throw error;
+        }
     }
 
     const active = await ScratchCard.findOneAndUpdate(
@@ -548,11 +672,14 @@ async function buyCard(userId, type = DEFAULT_TICKET_TYPE, now = new Date(), { m
     ).lean();
     if (!active) throw new Error(`Scratch card ${card._id} changed before it went live`);
 
-    try {
-        await addToJackpot(type, price);
-    } catch (error) {
-        // The ticket is theirs either way; the pool just misses one share.
-        console.error("Couldn't add to the jackpot:", error.message);
+    // A FREE PLAY card cost nothing, so it puts nothing into the pools.
+    if (!freePlay) {
+        try {
+            await addToJackpot(type, price);
+        } catch (error) {
+            // The ticket is theirs either way; the pool just misses one share.
+            console.error("Couldn't add to the jackpot:", error.message);
+        }
     }
 
     return cardView(active);
@@ -704,10 +831,15 @@ async function payWhatsOwed(card) {
 
 // A card stuck "pending": deleted (the claim, so two sweeps can't both
 // refund it), then whatever was taken for it handed back, going by the
-// receipts.
+// receipts. A FREE PLAY card gets its FREE PLAY ticket back instead (if it
+// was used up: otherwise they still hold it).
 async function cancelStuckCard(cardId) {
     const claimed = await ScratchCard.findOneAndDelete({ _id: cardId, status: "pending" }).lean();
     if (!claimed) return;
+    if (claimed.freePlay) {
+        await giveFreePlay(claimed.user, ticketTypeOf(claimed));
+        return;
+    }
 
     const receipts = await WalletTx.find({ card: cardId, reason: { $in: ["scratchTicket", "scratchRefund"] } }).lean();
     const owed = receipts.reduce((sum, tx) => ({ pp: sum.pp + tx.pp, ppp: sum.ppp + tx.ppp }), { pp: 0, ppp: 0 });
@@ -749,10 +881,11 @@ async function sweepScratchCards(now = Date.now()) {
     return counts;
 }
 
-// Account deletion: their cards go, and so does their name from every
-// pool's "Recent jackpots".
+// Account deletion: their cards and FREE PLAY tickets go, and so does their
+// name from every pool's "Recent jackpots".
 async function forgetScratchPlayer(userId) {
     await ScratchCard.deleteMany({ user: userId });
+    await ScratchFreePlay.deleteMany({ user: userId });
     await Jackpot.updateMany({ _id: { $in: JACKPOT_IDS } }, { $pull: { recent: { user: userId } } });
 }
 
@@ -775,7 +908,11 @@ module.exports = {
     goldenOdds,
     ordinaryGoldenOneIn,
     goldenRushNotice,
+    startAdminRush,
+    endAdminRush,
     weekendLimits,
+    giveFreePlay,
+    freePlaysOf,
     weekOf,
     cardView,
     currentCard,

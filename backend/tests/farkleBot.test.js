@@ -118,11 +118,13 @@ describe("Farkle against Clanker: who starts", { skip: !uri ? "set MONGO_TEST_UR
         assert.deepEqual([...seen].sort(), [false, true]);
     });
 
-    test("stakes against Clanker go up to 3,000", async () => {
-        assert.equal((await call("POST", "/bot", { target: 8000, stake: 3001 })).status, 400);
-        const started = await call("POST", "/bot", { target: 8000, stake: 3000 });
+    test("stakes against Clanker go up to 50,000", async () => {
+        // Points for the stake, lost again by resigning.
+        await User.updateOne({ username: "roller" }, { $inc: { "wallet.ppp": 50000 } });
+        assert.equal((await call("POST", "/bot", { target: 8000, stake: 50001 })).status, 400);
+        const started = await call("POST", "/bot", { target: 8000, stake: 50000 });
         assert.equal(started.status, 201, JSON.stringify(started.body));
-        assert.equal(started.body.prize, clankerStarts(started.body.firstRoll) ? 6000 : 4500);
+        assert.equal(started.body.prize, clankerStarts(started.body.firstRoll) ? 100000 : 75000);
         await call("POST", `/matches/${started.body._id}/moves`, { version: started.body.version, type: "resign" });
     });
 });

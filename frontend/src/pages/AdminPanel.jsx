@@ -19,6 +19,11 @@ const QUIET = 'cursor-pointer rounded-lg border border-white/20 bg-white/5 px-4 
 // Every admin tool with a page of its own, to go to from here.
 const TOOLS = [
   {
+    path: '/admin/events',
+    name: 'Admin Event Page',
+    about: 'Start a Golden Rush and choose who hears about it, put VIP scratch tickets on sale all day, change Kino Kasino’s and Box Office Crash’s RTP (with Reset to Traditional), and turn Crash’s daily limits and 50% loss protection on or off.',
+  },
+  {
     path: '/admin/pet-forge',
     name: 'Pet Forge',
     about: 'Make the pets of Catflix No Chill: upload a base form’s animations, recolour them and register named forms with a rarity. Its Room, Race, Run, Pet, Shop and Profile tabs are a sandbox for trying them out, kept in your browser only.',

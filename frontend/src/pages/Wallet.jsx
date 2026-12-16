@@ -22,6 +22,7 @@ const REASONS = {
   shop: 'Shop',
   admin: 'Changed by an admin',
   adminGrant: 'Sent by an admin',
+  eventAward: 'Awarded for attending an event',
   giftSent: 'Gift',
   giftReceived: 'Gift',
   scratchTicket: 'Box Office Scratch ticket',
