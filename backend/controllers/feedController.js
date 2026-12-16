@@ -214,8 +214,11 @@ async function hydrate(rows, viewer) {
     }
 
     // Favourite Film Picker: each finished ranking, as this viewer may see it.
-    const pickerRows = rows.filter((row) => Notification.PICKER_TYPES.includes(row.type));
+    const pickerRows = rows.filter((row) => row.type === "pickerDone");
     const pickerBy = pickerRows.length ? await require("../utils/picker").noticeViews(pickerRows, viewer._id) : new Map();
+    // Rank With Friends invitations: each ranking as it is now.
+    const inviteRows = rows.filter((row) => row.type === "pickerInvite");
+    const inviteBy = inviteRows.length ? await require("../utils/pickerFriends").inviteViews(inviteRows, viewer._id) : new Map();
 
     return rows.flatMap((row) => {
         const review = reviewById.get(String(row.review));
@@ -388,6 +391,13 @@ async function hydrate(rows, viewer) {
         // Favourite Film Picker: a friend finished a ranking. `picker`: {
         // scope, films, shown: "ranking" (with `top`, their first 5),
         // "locked" (the viewer hasn't finished the same one) or "gone" }.
+        // Rank With Friends: `group` { _id, title, films, posters, players,
+        // status (theirs: invited, joined or declined), finished }. Gone
+        // once the ranking is, or they're no longer in it.
+        if (row.type === "pickerInvite") {
+            const group = inviteBy.get(String(row._id));
+            return members.length && group ? [{ _id: row._id, type: row.type, at: row.at, actors: members, group }] : [];
+        }
         if (Notification.PICKER_TYPES.includes(row.type)) {
             const picker = pickerBy.get(String(row._id));
             return members.length && picker ? [{ _id: row._id, type: row.type, at: row.at, actors: members, picker }] : [];

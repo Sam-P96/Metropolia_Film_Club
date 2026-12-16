@@ -67,7 +67,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   your ranking next to another member's who finished the same one, over
   only the films you've both ranked, with how alike they are (the share of
   pairs you both put in the same order). Members with private profiles,
-  and friends-only ones you aren't friends with, aren't listed.
+  and friends-only ones you aren't friends with, aren't listed. A list of
+  pairs, you with each of them, runs from most alike to least, 10 at a
+  time with Show more; tapping one shows the two rankings side by side.
 - Finishing Rank All or Rank MCU (the first time, or again after Rank
   Again) tells your friends in their Notifications. A friend who has
   finished the same ranking sees your top 5 and a Compare button; one who
@@ -75,6 +77,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   only ever has one notification about each of your rankings: finishing
   again updates it, and brings it back to the top at most once a day.
   Private profiles tell nobody.
+- Rank With Friends, a Favourite Film Picker mode between Rank All and
+  Rank Top Movies: rank a list of films together.
+  - New Ranking: give it a title ("Pokemon Movie Rankings", up to 60
+    characters), search for 2 to 20 films, then search for the members to
+    play with, or Add All Followers (up to 100 players).
+  - Each player gets an invitation in their Notifications to accept or
+    decline (declining can be undone from it), and the ranking is in their
+    Current Rankings straight away.
+  - Accepted, it shows its films in two lists: Seen (the ones you've rated
+    or reviewed) and Have not seen, each with Review Movie. That's the
+    usual review page, except that posting goes back to the game, where
+    the film is now on Seen.
+  - Start Ranking ranks only the films you've seen (it asks first if you
+    haven't seen them all), two at a time like the other modes, with Undo,
+    dragging to fix a slip, and Rank Again as often as you like. Films you
+    review later get slotted in.
+  - Finished, the ranking moves to Past Rankings, where View shows Rank
+    Again and every two finished players, from most alike to least, 10 at
+    a time; tapping a pair shows their rankings side by side.
+  - Rankings are deleted 2 years after they were made. Deleting your
+    account takes you out of every ranking.
 - Catflix No Chill's Ruin Run has sound effects: a blip for every jump and
   lane change, chimes for hearts, a crunch for pet food, a thud for
   bumping into a pet, thunder for the storm and its strikes, a jingle for

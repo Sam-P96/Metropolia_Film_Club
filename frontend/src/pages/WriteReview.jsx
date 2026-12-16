@@ -11,11 +11,17 @@ const MAX_LENGTH = 4000
 // Loads what's needed to pre-fill the form, then hands over to it. The form
 // can't start from data that hasn't arrived yet, so it waits here. "Edit
 // review" on a review's page sends `fromReview` (its id), so the form goes
-// back there instead of to the film.
+// back there instead of to the film. Rank With Friends' "Review Movie" sends
+// `returnTo` (the ranking's page), so saving goes back to the game.
+const GAME_PAGES = '/games/favourite-film-picker/friends/'
+
 function WriteReview() {
   const { tmdbId } = useParams()
   const id = Number(tmdbId)
-  const fromReview = useLocation().state?.fromReview ?? null
+  const state = useLocation().state
+  const fromReview = state?.fromReview ?? null
+  // Only one of the game's own pages: anything else goes to the film as usual.
+  const returnTo = typeof state?.returnTo === 'string' && state.returnTo.startsWith(GAME_PAGES) ? state.returnTo : null
 
   const { data: film } = useApi(() => getFilm(id), [id])
   const mine = useApi(() => getMyFilm(id), [id])
@@ -45,11 +51,12 @@ function WriteReview() {
       myEntry={mine.data.entry}
       existingReview={mine.data.review}
       fromReview={mine.data.review && mine.data.review._id === fromReview ? fromReview : null}
+      returnTo={returnTo}
     />
   )
 }
 
-function ReviewForm({ id, film, myEntry, existingReview, fromReview }) {
+function ReviewForm({ id, film, myEntry, existingReview, fromReview, returnTo }) {
   const navigate = useNavigate()
 
   // Two separate records. The entry holds the rating, the review holds the
@@ -79,10 +86,10 @@ function ReviewForm({ id, film, myEntry, existingReview, fromReview }) {
   // both off (the film stays on their list as watched).
   const removingAll = isUpdate && ratingValue === null && !hasText
 
-  // Where saving and "Back" go: the review's page if they came from it and
-  // it's still there, otherwise the film, where the review (or the new club
-  // rating) shows up.
-  const backTo = fromReview ? `/reviews/${fromReview}` : `/films/${id}`
+  // Where saving and "Back" go: the game if they came from it, the review's
+  // page if they came from it and it's still there, otherwise the film, where
+  // the review (or the new club rating) shows up.
+  const backTo = returnTo ?? (fromReview ? `/reviews/${fromReview}` : `/films/${id}`)
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -106,7 +113,8 @@ function ReviewForm({ id, film, myEntry, existingReview, fromReview }) {
 
     try {
       const { review } = await saveReview(id, payload)
-      if (fromReview && review) navigate(backTo, { replace: true })
+      if (returnTo) navigate(returnTo, { replace: true })
+      else if (fromReview && review) navigate(backTo, { replace: true })
       else navigate(`/films/${id}`)
     } catch (err) {
       setError(err.message)
@@ -145,7 +153,7 @@ function ReviewForm({ id, film, myEntry, existingReview, fromReview }) {
           to={backTo}
           className="text-sm text-white/50 transition-colors hover:text-white"
         >
-          {fromReview ? '← Back to the review' : '← Back to the film'}
+          {returnTo ? '← Back to the game' : fromReview ? '← Back to the review' : '← Back to the film'}
         </Link>
 
         <h1 className="mt-6 text-3xl font-bold">

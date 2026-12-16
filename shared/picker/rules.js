@@ -80,3 +80,45 @@ export function agreement(mine, theirs) {
   }
   return pairs ? Math.round((same / pairs) * 100) : null
 }
+
+// Two orders cut down to the films both have, each keeping its own order:
+// [mine, theirs]. `keep` (optional) leaves out any other film too.
+export function sharedOrders(mine, theirs, keep = () => true) {
+  const inTheirs = new Set(theirs)
+  const a = mine.filter((id) => inTheirs.has(id) && keep(id))
+  const inA = new Set(a)
+  return [a, theirs.filter((id) => inA.has(id))]
+}
+
+// Most alike first. A pair with fewer than 2 films in common (no
+// agreement) goes last; on a tie, the one with more films in common first.
+export const byAgreement = (x, y) => (y.agreement ?? -1) - (x.agreement ?? -1) || y.shared - x.shared
+
+// Every pair of `rankings` ([{ id, order }]): { a, b, agreement, shared },
+// how alike their orders are over the films both ranked and how many films
+// that is, most alike first (byAgreement).
+export function rankedPairs(rankings) {
+  const pairs = []
+  for (let i = 0; i < rankings.length; i++) {
+    for (let j = i + 1; j < rankings.length; j++) {
+      const [mine, theirs] = sharedOrders(rankings[i].order, rankings[j].order)
+      pairs.push({ a: rankings[i].id, b: rankings[j].id, agreement: agreement(mine, theirs), shared: mine.length })
+    }
+  }
+  return pairs.sort(byAgreement)
+}
+
+// Rank With Friends (backend/utils/pickerFriends.js): a member picks up to
+// `maxFilms` films and a title, and invites other members to rank them.
+// Each player ranks only the films they've rated or reviewed, and once
+// they've finished, sees how alike every two players' rankings are. A
+// ranking is deleted `keepDays` after it was made.
+export const FRIENDS = {
+  name: 'Rank With Friends',
+  minFilms: 2,
+  maxFilms: 20,
+  maxTitle: 60,
+  // Players invited, besides the member who made it.
+  maxPlayers: 100,
+  keepDays: 730,
+}

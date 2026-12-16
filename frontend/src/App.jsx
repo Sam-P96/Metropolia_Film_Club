@@ -86,6 +86,8 @@ const AdminMcu = lazy(() => import("./pages/AdminMcu"));
 const AdminEvents = lazy(() => import("./pages/AdminEvents"));
 const FilmPickerPlay = lazy(() => import("./pages/FilmPickerPlay"));
 const FilmPickerCompare = lazy(() => import("./pages/FilmPickerCompare"));
+const FilmPickerFriends = lazy(() => import("./pages/FilmPickerFriends"));
+const FilmPickerFriendsNew = lazy(() => import("./pages/FilmPickerFriendsNew"));
 const Catflix = lazy(() => import("./pages/Catflix"));
 const AllCats = lazy(() => import("./pages/AllCats"));
 const LordGangOrca = lazy(() => import("./pages/LordGangOrca"));
@@ -300,6 +302,16 @@ function App() {
             } />
             <Route path="/games/favourite-film-picker/compare" element={
               isAuthenticated ? (<FilmPickerCompare />) : (<Navigate to="/login" state={{ from: location.pathname }} />)
+            } />
+            {/* Rank With Friends: make a ranking, one ranking, and ranking it. */}
+            <Route path="/games/favourite-film-picker/friends/new" element={
+              isAuthenticated ? (<FilmPickerFriendsNew />) : (<Navigate to="/login" state={{ from: location.pathname }} />)
+            } />
+            <Route path="/games/favourite-film-picker/friends/:groupId" element={
+              isAuthenticated ? (<FilmPickerFriends />) : (<Navigate to="/login" state={{ from: location.pathname }} />)
+            } />
+            <Route path="/games/favourite-film-picker/friends/:groupId/play" element={
+              isAuthenticated ? (<FilmPickerPlay />) : (<Navigate to="/login" state={{ from: location.pathname }} />)
             } />
             {/* Wormhole Serpent: grow the longest serpent, cash the best runs out. */}
             <Route path="/games/wormhole-serpent" element={

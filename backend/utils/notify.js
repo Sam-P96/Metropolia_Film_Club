@@ -478,6 +478,12 @@ async function noteForrestBest(userId, { fruit, score, level, previous, site }) 
 // Whether a friend sees the ranking is decided when their Feed is drawn
 // (utils/picker.js noticeViews).
 const PICKER_RENOTE_MS = 24 * 60 * 60 * 1000;
+// Rank With Friends (utils/pickerFriends.js): `ownerId` made a ranking
+// (`groupId`) and invited `recipients` to it.
+function notePickerInvite(recipients, ownerId, groupId) {
+    return sendToEach(recipients, { type: "pickerInvite", actors: [ownerId], pickerGroup: groupId });
+}
+
 async function notePickerDone(userId, scope, films) {
     const user = await User.findById(userId).select("privacy").lean();
     if (!user || user.privacy === "private") return;
@@ -911,6 +917,7 @@ function forgetKittyRaceInvites(raceId) {
 
 module.exports = {
     notePickerDone,
+    notePickerInvite,
     noteCatflixGift,
     noteKittyRaceInvite,
     forgetKittyRaceInvites,

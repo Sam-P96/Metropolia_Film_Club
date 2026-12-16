@@ -3,11 +3,13 @@ import { Link, useNavigate } from 'react-router-dom'
 import useApi from '../hooks/useApi'
 import { getPicker, rankAgain, resetPicker } from '../services/picker'
 import { ConfirmDialog, PickerLogo, PickerTitle } from '../components/picker/PickerParts'
+import FriendsCard from '../components/picker/FriendsCard'
 import { MODE_NAMES, PICKER } from '../../../shared/picker/rules.js'
 
-// Favourite Film Picker's landing page: the three modes (Rank All, Rank
-// Top Movies with its minimum stars, Rank MCU), each a ranking of its own
-// with Rank Again to start it over, how to play, the double PP bonus,
+// Favourite Film Picker's landing page: the modes (Rank All, Rank With
+// Friends, Rank Top Movies with its minimum stars, Rank MCU), each a
+// ranking of its own with Rank Again to start it over (Rank With Friends:
+// its rankings, and New Ranking), how to play, the double PP bonus,
 // Compare (open once Rank All or Rank MCU is finished), and a reset.
 
 const STAR_STEPS = Array.from({ length: 10 }, (_, i) => (i + 1) / 2)
@@ -209,7 +211,7 @@ export default function FilmPicker() {
       </section>
 
       {/* The modes */}
-      <div className="mt-6 grid gap-4 md:grid-cols-3">
+      <div className="mt-6 grid gap-4 md:grid-cols-2">
         <ModeCard
           title="Rank All"
           tag={<span className="rounded-full bg-brand-red/20 px-2 py-0.5 text-xs font-semibold text-red-200">Bonus</span>}
@@ -225,6 +227,8 @@ export default function FilmPicker() {
         >
           Every film you've rated or reviewed ({all.films}), ranked from #1 to last. The only mode that counts for the double PP bonus.
         </ModeCard>
+
+        <FriendsCard />
 
         <ModeCard
           title="Rank Top Movies"

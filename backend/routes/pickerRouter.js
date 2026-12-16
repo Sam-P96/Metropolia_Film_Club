@@ -2,6 +2,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 const { requireAuth } = require("../middleware/auth");
 const picker = require("../utils/picker");
+const friends = require("../utils/pickerFriends");
 
 // Favourite Film Picker (utils/picker.js), for logged-in members.
 const router = express.Router();
@@ -51,5 +52,35 @@ router.get("/compare/:userId", (req, res) => {
     if (!mongoose.isValidObjectId(req.params.userId)) return res.status(404).json({ error: "That member has no ranking to compare." });
     return handle(res, () => picker.compare(req.user._id, req.params.userId, req.query.scope));
 });
+
+// ---------- Rank With Friends (utils/pickerFriends.js) ----------
+
+// Their rankings: { current, past }.
+router.get("/friends", (req, res) => handle(res, () => friends.groupsOf(req.user._id)));
+
+// Everyone who follows them, for "Add All Followers": { users }.
+router.get("/friends/followers", (req, res) => handle(res, () => friends.followersOf(req.user._id)));
+
+// New Ranking, { title, films: [TMDB id], players: [member id] }: 2 to 20
+// films. The players are invited, and told.
+router.post("/friends", (req, res) => handle(res, () => friends.createGroup(req.user._id, req.body)));
+
+// One ranking, if they're one of its players: its films (seen or not), the
+// players, and once they've finished, every pair most alike first.
+router.get("/friends/:id", (req, res) => handle(res, () => friends.viewGroup(req.params.id, req.user._id)));
+
+// Accepting or declining the invitation. Answers like GET /friends/:id.
+router.post("/friends/:id/accept", (req, res) => handle(res, () => friends.respond(req.params.id, req.user._id, true)));
+router.post("/friends/:id/decline", (req, res) => handle(res, () => friends.respond(req.params.id, req.user._id, false)));
+
+// Ranking it, like the other modes: open (the films they've rated or
+// reviewed, and the question), a pick { rev, pair, winner }, a move { rev,
+// id, to }, undo { rev }, and Rank Again. A page out of step gets a 409
+// with code STALE.
+router.post("/friends/:id/open", (req, res) => handle(res, () => friends.openGroup(req.params.id, req.user._id)));
+router.post("/friends/:id/pick", (req, res) => handle(res, () => friends.pickInGroup(req.params.id, req.user._id, req.body)));
+router.post("/friends/:id/move", (req, res) => handle(res, () => friends.moveInGroup(req.params.id, req.user._id, req.body)));
+router.post("/friends/:id/undo", (req, res) => handle(res, () => friends.undoInGroup(req.params.id, req.user._id, req.body)));
+router.post("/friends/:id/again", (req, res) => handle(res, () => friends.rankGroupAgain(req.params.id, req.user._id)));
 
 module.exports = router;

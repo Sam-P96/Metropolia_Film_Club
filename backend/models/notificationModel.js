@@ -200,7 +200,10 @@ const RUIN_TYPES = ["ruinCashOut", "ruinBigWin", "ruinBest", "ruinRecord"];
 //               "mcu"), films (how many it had) }. Their ranking only
 //               shows to a friend who has finished the same one
 //               (utils/picker.js noticeViews).
-const PICKER_TYPES = ["pickerDone"];
+//   pickerInvite `actors[0]` made a Rank With Friends ranking
+//               (`pickerGroup`) and invited them to it
+//               (utils/pickerFriends.js). They accept or decline from it.
+const PICKER_TYPES = ["pickerDone", "pickerInvite"];
 
 // Catflix No Chill's Trade Spell (utils/catflix/trades.js), about `trade`,
 // with `actors[0]` the other member:
@@ -325,6 +328,8 @@ const notificationSchema = new Schema({
         scope: {type: String},
         films: {type: Number},
     },
+    // Rank With Friends: the ranking they were invited to.
+    pickerGroup: {type: Schema.Types.ObjectId, ref: "PickerGroup"},
     // Catflix No Chill's Trade Spell: the trade.
     trade: {type: Schema.Types.ObjectId, ref: "CatflixTrade"},
     // Catflix No Chill's Ruin Run: the run.

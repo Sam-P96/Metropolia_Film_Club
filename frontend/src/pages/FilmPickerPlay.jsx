@@ -1,18 +1,32 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { isStale, moveFilm, openPicker, pickFilm, rankAgain, undoPick } from '../services/picker'
+import {
+  isStale,
+  moveFilm,
+  moveInFriendRanking,
+  openFriendRanking,
+  openPicker,
+  pickFilm,
+  pickInFriendRanking,
+  rankAgain,
+  rankFriendRankingAgain,
+  undoInFriendRanking,
+  undoPick,
+} from '../services/picker'
 import { updateMe } from '../services/users'
 import useApi from '../hooks/useApi'
 import { BackLink, ConfirmDialog, Mini, Poster } from '../components/picker/PickerParts'
 import RankingList from '../components/picker/RankingList'
 import { stars } from '../components/picker/pickerText'
-import { MODE_NAMES, PICKER, isMode, minStarsOf } from '../../../shared/picker/rules.js'
+import { FRIENDS, MODE_NAMES, PICKER, isMode, minStarsOf } from '../../../shared/picker/rules.js'
 
 // Favourite Film Picker's game: 2 films at a time, tap the one you like
 // more. The server keeps the ranking and asks every question
 // (backend/utils/picker.js); a tap flashes gold while the pick goes in.
 // Below: the ranking so far, "Update favourite films" once the top 4 is
-// placed, and the films still to place.
+// placed, and the films still to place. A Rank With Friends ranking
+// (/friends/:groupId/play, backend/utils/pickerFriends.js) plays the same,
+// over the films of it they've seen, without the favourites and the bonus.
 
 const FLASH_MS = 260
 // "Show my rating" on this device: off until they turn it on.
@@ -58,6 +72,7 @@ function useToast() {
 function resultText(view, byId) {
   const r = view.result
   if (!r) return null
+  if (r.finished === true) return "Finished! See how alike everyone's rankings are."
   if (r.bonusNow) return 'Rank All finished! Your daily PP and PP cap are doubled from now on.'
   if (r.finished === 'all') return 'Rank All finished!'
   if (r.finished === 'mcu') return 'Rank MCU finished! Compare is open.'
@@ -132,11 +147,16 @@ function FavouritesDialog({ view, byId, onClose, onSaved }) {
 }
 
 export default function FilmPickerPlay() {
-  const { mode: rawMode } = useParams()
+  const { mode: rawMode, groupId } = useParams()
   const [params] = useSearchParams()
-  const mode = isMode(rawMode) ? rawMode : 'all'
+  // Rank With Friends: its page, to go back to.
+  const friends = groupId ? `/games/favourite-film-picker/friends/${groupId}` : null
+  const mode = friends ? 'friends' : isMode(rawMode) ? rawMode : 'all'
   const minStars = minStarsOf(params.get('min'))
-  const { data: view, error: loadError, setData: setView, reload } = useApi(() => openPicker(mode, minStars), [mode, minStars])
+  const { data: view, error: loadError, setData: setView, reload } = useApi(
+    () => (friends ? openFriendRanking(groupId) : openPicker(mode, minStars)),
+    [mode, minStars, groupId]
+  )
   const error = loadError?.message
   const [chosen, setChosen] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -184,33 +204,33 @@ export default function FilmPickerPlay() {
       const pair = view.question.pair
       setChosen(id)
       const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
-      const [next] = await Promise.all([send(() => pickFilm(view, pair, id)), new Promise((r) => setTimeout(r, reduce ? 60 : FLASH_MS))])
+      const [next] = await Promise.all([send(() => (friends ? pickInFriendRanking : pickFilm)(view, pair, id)), new Promise((r) => setTimeout(r, reduce ? 60 : FLASH_MS))])
       if (next) {
         const films = new Map(next.films.map((film) => [film.tmdbId, film]))
         showToast(resultText(next, films))
       }
     },
-    [busy, view, send, showToast]
+    [busy, view, send, showToast, friends]
   )
 
   // Rank Again: this mode's ranking, over from the first pick.
   const startAgain = async () => {
     setAskAgain(false)
-    if (await send(() => rankAgain(mode, view.minStars))) showToast('Starting over from the first pick')
+    if (await send(() => (friends ? rankFriendRankingAgain(groupId) : rankAgain(mode, view.minStars)))) showToast('Starting over from the first pick')
   }
 
   // A film dragged to a new place in the ranking. Resolves to whether it
   // was saved.
   const move = async (id, to) => {
-    const next = await send(() => moveFilm(view, id, to))
+    const next = await send(() => (friends ? moveInFriendRanking : moveFilm)(view, id, to))
     if (next?.result?.moved) showToast(`${byId.get(id)?.title} moved to #${next.result.moved.at}`)
     return Boolean(next)
   }
 
   const undo = useCallback(async () => {
     if (busy || !view?.undo) return
-    if (await send(() => undoPick(view))) showToast('Undone')
-  }, [busy, view, send, showToast])
+    if (await send(() => (friends ? undoInFriendRanking : undoPick)(view))) showToast('Undone')
+  }, [busy, view, send, showToast, friends])
 
   useEffect(() => {
     const onKey = (e) => {
@@ -235,7 +255,7 @@ export default function FilmPickerPlay() {
   if (error && !view) {
     return (
       <div className="mx-auto max-w-5xl px-4 py-12">
-        <BackLink />
+        {friends ? <BackLink to={friends}>{FRIENDS.name}</BackLink> : <BackLink />}
         <p className="mt-6 text-red-300">{error}</p>
       </div>
     )
@@ -247,16 +267,19 @@ export default function FilmPickerPlay() {
   const q = view.question
   const need = Math.min(PICKER.topN, total)
   const top = view.ranking.slice(0, need)
-  const onProfile = top.length === need && top.every((id, i) => view.favourites[i]?.tmdbId === id)
-  const modeName = mode === 'top' ? `${MODE_NAMES.top} · ★${view.minStars}+` : MODE_NAMES[mode]
+  const onProfile = !friends && top.length === need && top.every((id, i) => view.favourites[i]?.tmdbId === id)
+  const modeName = friends ? view.group.title : mode === 'top' ? `${MODE_NAMES.top} · ★${view.minStars}+` : MODE_NAMES[mode]
+  // Rank With Friends: the films of it they haven't rated or reviewed.
+  const notSeen = friends ? view.group.films - total : 0
 
   return (
     <div className="mx-auto w-full max-w-5xl px-3 py-6 sm:px-4 sm:py-10">
-      <BackLink />
+      {friends ? <BackLink to={friends}>{FRIENDS.name}</BackLink> : <BackLink />}
       <div className="mt-3 flex flex-wrap items-end justify-between gap-2">
         <h1 className="font-['Bebas_Neue'] text-4xl leading-none tracking-wide text-white">{modeName}</h1>
         <span className="text-sm text-white/60">
           {ranked}/{total} ranked · {view.answered} picks made
+          {notSeen > 0 && ` · ${notSeen} not seen`}
         </span>
       </div>
       <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10" aria-hidden="true">
@@ -292,7 +315,9 @@ export default function FilmPickerPlay() {
       {view.again && (
         <p className="mt-3 rounded-xl border border-brand-orange/40 bg-brand-orange/10 px-3 py-2 text-sm text-orange-100">
           You&apos;re ranking this again from the first pick.
-          {mode !== 'top' && ' Your last finished ranking still counts for Compare, your friends and the bonus until you finish this one.'}
+          {friends
+            ? " Your last finished ranking still counts for everyone's pairs until you finish this one."
+            : mode !== 'top' && ' Your last finished ranking still counts for Compare, your friends and the bonus until you finish this one.'}
         </p>
       )}
 
@@ -300,9 +325,17 @@ export default function FilmPickerPlay() {
       <section className="mt-4 rounded-2xl border border-white/10 bg-ink-light p-3 sm:p-5" aria-live="polite">
         {total < 2 ? (
           <div className="py-10 text-center text-white/70">
-            <p>{mode === 'top' ? 'Not enough films rated that high. Pick a lower minimum.' : mode === 'mcu' ? 'Rate or review at least 2 MCU films first.' : 'Rate or review at least 2 films first.'}</p>
-            <Link to="/games/favourite-film-picker" className="mt-4 inline-block font-semibold text-brand-gold">
-              Back to the modes
+            <p>
+              {friends
+                ? 'Rate or review at least 2 of these films first.'
+                : mode === 'top'
+                  ? 'Not enough films rated that high. Pick a lower minimum.'
+                  : mode === 'mcu'
+                    ? 'Rate or review at least 2 MCU films first.'
+                    : 'Rate or review at least 2 films first.'}
+            </p>
+            <Link to={friends ?? '/games/favourite-film-picker'} className="mt-4 inline-block font-semibold text-brand-gold">
+              {friends ? 'Back to the ranking' : 'Back to the modes'}
             </Link>
           </div>
         ) : q ? (
@@ -385,7 +418,12 @@ export default function FilmPickerPlay() {
           <div className="py-8 text-center">
             <h2 className="font-['Bebas_Neue'] text-4xl tracking-wide text-white">Everything&apos;s ranked! 🎬</h2>
             <p className="mx-auto mt-2 max-w-lg text-white/70">
-              {ranked} films in order, from {view.answered} picks. When you rate or review new films, they&apos;ll show up here to be slotted in.
+              {ranked} films in order, from {view.answered} picks.{' '}
+              {friends
+                ? notSeen > 0
+                  ? `Review any of the ${notSeen} you haven't seen and they'll show up here to be slotted in.`
+                  : 'Rank them again as often as you like.'
+                : "When you rate or review new films, they'll show up here to be slotted in."}
             </p>
             {mode === 'all' && (
               <p className="mt-3 text-sm text-brand-gold">
@@ -403,6 +441,11 @@ export default function FilmPickerPlay() {
               <button type="button" onClick={() => setAskAgain(true)} disabled={busy} className="rounded-full border border-white/15 px-4 py-2 text-sm font-semibold text-white">
                 ↻ Rank Again
               </button>
+              {friends && (
+                <Link to={friends} className="rounded-full bg-brand-gold px-5 py-2 text-sm font-semibold text-[#1a1300]">
+                  See how alike you are
+                </Link>
+              )}
               {view.canCompare && (
                 <Link to="/games/favourite-film-picker/compare" className="rounded-full bg-brand-gold px-5 py-2 text-sm font-semibold text-[#1a1300]">
                   Compare your ranking
@@ -421,21 +464,23 @@ export default function FilmPickerPlay() {
         <p className="mb-3 text-xs text-white/50">
           Every place is one you picked, and it&apos;s saved. Made a slip? Hold the grip on the right of a film and drag it up or down.
         </p>
-        <div className="mb-3">
-          {need > 0 && ranked >= need ? (
-            onProfile ? (
-              <span className="rounded-full bg-brand-gold/15 px-3 py-1 text-sm font-semibold text-brand-gold">✓ Your top {need} is on your profile</span>
+        {!friends && (
+          <div className="mb-3">
+            {need > 0 && ranked >= need ? (
+              onProfile ? (
+                <span className="rounded-full bg-brand-gold/15 px-3 py-1 text-sm font-semibold text-brand-gold">✓ Your top {need} is on your profile</span>
+              ) : (
+                <button type="button" onClick={() => setFavOpen(true)} className="rounded-full bg-brand-gold px-4 py-2 text-sm font-semibold text-[#1a1300]">
+                  Update favourite films
+                </button>
+              )
             ) : (
-              <button type="button" onClick={() => setFavOpen(true)} className="rounded-full bg-brand-gold px-4 py-2 text-sm font-semibold text-[#1a1300]">
-                Update favourite films
-              </button>
-            )
-          ) : (
-            <p className="text-sm text-white/50">
-              Place your top {need} to put them on your profile ({ranked}/{need} placed).
-            </p>
-          )}
-        </div>
+              <p className="text-sm text-white/50">
+                Place your top {need} to put them on your profile ({ranked}/{need} placed).
+              </p>
+            )}
+          </div>
+        )}
         {ranked ? (
           <RankingList
             ranking={view.ranking}
@@ -468,8 +513,10 @@ export default function FilmPickerPlay() {
       </section>
 
       {askAgain && (
-        <ConfirmDialog title={`${MODE_NAMES[mode]} again?`} confirm="Rank Again" onConfirm={startAgain} onCancel={() => setAskAgain(false)}>
-          {mode === 'top'
+        <ConfirmDialog title={friends ? 'Rank Again?' : `${MODE_NAMES[mode]} again?`} confirm="Rank Again" onConfirm={startAgain} onCancel={() => setAskAgain(false)}>
+          {friends
+            ? "Start this ranking over from the first pick. Your last finished one still counts for everyone's pairs until you finish the new one."
+            : mode === 'top'
             ? 'Start this ranking over from the first pick.'
             : 'Start this ranking over from the first pick. Your last finished one still counts for Compare, your friends and the bonus until you finish the new one.'}
         </ConfirmDialog>

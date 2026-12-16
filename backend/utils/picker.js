@@ -4,7 +4,7 @@ const User = require("../models/userModel");
 const PickerRanking = require("../models/pickerRankingModel");
 const Follow = require("../models/followModel");
 const engine = require("../../shared/picker/engine.js");
-const { PICKER, agreement, filmsInMode, isMode, minStarsOf } = require("../../shared/picker/rules.js");
+const { PICKER, agreement, filmsInMode, isMode, minStarsOf, sharedOrders } = require("../../shared/picker/rules.js");
 const { mcuMap } = require("./pickerMcu");
 const { MEMBER_FIELDS, userSummary } = require("./serialize");
 const { areFriends } = require("./follows");
@@ -50,6 +50,18 @@ async function filmsOf(userId) {
         });
     }
     return [...films.values()].sort((a, b) => a.tmdbId - b.tmdbId);
+}
+
+// The TMDB ids of the films each of `userIds` can rank (filmsOf's films),
+// in two queries for them all: a Map of id string to a Set.
+async function filmIdsOf(userIds) {
+    const [logs, reviews] = await Promise.all([
+        FilmLog.find({ user: { $in: userIds }, status: "completed", rating: { $ne: null } }).select("user tmdbId").lean(),
+        Review.find({ user: { $in: userIds } }).select("user tmdbId").lean(),
+    ]);
+    const sets = new Map(userIds.map((id) => [String(id), new Set()]));
+    for (const row of [...logs, ...reviews]) sets.get(String(row.user))?.add(row.tmdbId);
+    return sets;
 }
 
 const idsOf = (films) => films.map((film) => film.tmdbId);
@@ -363,12 +375,15 @@ const sharedScopes = (a, b) => [...(a?.allDoneAt && b?.allDoneAt ? ["all"] : [])
 
 // The members they can compare with: everyone else who finished the same
 // ranking as them (Rank All or Rank MCU) and lets them see it, most films
-// in common first. `scopes`: the rankings both have finished.
+// in common first. `scopes`: the rankings both have finished; `agreement`:
+// { all, mcu }, how alike the two rankings are for each of them (as
+// compare() works it out, null for one they can't compare or with fewer
+// than 2 films in common).
 async function comparable(userId) {
     const doc = await rankingOf(userId);
     if (!canCompare(doc)) throw new PickerError("Finish Rank All or Rank MCU to compare rankings.", 403);
     const [myFilms, mcu] = await Promise.all([filmsOf(userId), mcuMap()]);
-    const mine = { all: new Set(rankedOf(doc, myFilms, "all")), mcu: new Set(rankedOf(doc, myFilms, "mcu")) };
+    const mine = { all: rankedOf(doc, myFilms, "all"), mcu: rankedOf(doc, myFilms, "mcu") };
     const others = await PickerRanking.find({ user: { $ne: userId }, $or: [{ allDoneAt: { $ne: null } }, { mcuDoneAt: { $ne: null } }] })
         .select("user finished allDoneAt mcuDoneAt")
         .populate("user", MEMBER_FIELDS)
@@ -379,7 +394,7 @@ async function comparable(userId) {
     const followers = new Set(
         (await Follow.find({ following: userId }).select("follower").lean()).map((row) => String(row.follower))
     );
-    const rows = [];
+    const seen = [];
     for (const other of others) {
         const owner = other.user;
         if (!owner) continue;
@@ -387,16 +402,28 @@ async function comparable(userId) {
         const friend = friends.has(String(owner._id)) && followers.has(String(owner._id));
         if (privacy === "private" || (privacy === "friends" && !friend)) continue;
         const scopes = sharedScopes(doc, other);
-        if (!scopes.length) continue;
-        const common = (scope) => (scopes.includes(scope) ? (other.finished?.[scope] ?? []).filter((id) => mine[scope].has(id) && (scope === "all" || mcu.has(id))).length : 0);
-        rows.push({
+        if (scopes.length) seen.push({ other, owner, scopes });
+    }
+    const theirFilms = await filmIdsOf(seen.map(({ owner }) => owner._id));
+    const rows = seen.map(({ other, owner, scopes }) => {
+        const have = theirFilms.get(String(owner._id)) ?? new Set();
+        const both = (scope) => {
+            if (!scopes.includes(scope)) return { shared: 0, agreement: null };
+            const theirs = (other.finished?.[scope] ?? []).filter((id) => have.has(id));
+            const [a, b] = sharedOrders(mine[scope], theirs, (id) => scope === "all" || mcu.has(id));
+            return { shared: a.length, agreement: agreement(a, b) };
+        };
+        const all = both("all");
+        const mcuBoth = both("mcu");
+        return {
             user: userSummary(owner),
             // Films in common in the first ranking both finished.
-            shared: common(scopes[0]),
-            sharedMcu: common("mcu"),
+            shared: scopes[0] === "mcu" ? mcuBoth.shared : all.shared,
+            sharedMcu: mcuBoth.shared,
             scopes,
-        });
-    }
+            agreement: { all: all.agreement, mcu: mcuBoth.agreement },
+        };
+    });
     return rows.sort((a, b) => b.shared - a.shared || a.user.username.localeCompare(b.user.username));
 }
 
@@ -505,6 +532,7 @@ async function ppBoostOf(userId) {
 module.exports = {
     PickerError,
     filmsOf,
+    filmIdsOf,
     summaryOf,
     open,
     pick,
