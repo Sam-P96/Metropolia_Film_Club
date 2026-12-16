@@ -18,7 +18,7 @@ export const CLANKER_STARTS_UP_TO = 3
 export const clankerStarts = (roll) => roll <= CLANKER_STARTS_UP_TO
 
 // What a game against the bot can be played for, in points.
-export const BOT_STAKE = { min: 2, max: 3000 }
+export const BOT_STAKE = { min: 2, max: 50000 }
 
 // Big stakes against the bot: above `above` points, whenever Clanker rolls
 // three dice they come up 1-1-1 (1,000 points) `tripleOnes` more of the

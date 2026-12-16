@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { POKER } from '../../../../shared/poker/config.js'
+import { POKER, stakesFor } from '../../../../shared/poker/config.js'
 import { GOLD, QUIET, RED } from './style'
 
 const EASE = [0.25, 0.8, 0.25, 1]
@@ -107,15 +107,39 @@ export function DrawBar({ selected, onDraw, busy }) {
   )
 }
 
-// Not at the table: how much to sit down with (PP first, then P-PP), or
-// your place in the queue. `label` is the button: sit down now, next hand,
-// or join the queue.
-export function JoinPanel({ queued, wallet, onJoin, onLeaveQueue, busy, label }) {
+// The slider runs from the least to the most by orders of magnitude (20 to
+// 500,000 fits on it), in this many steps; where it lands is rounded to two
+// figures (12,345 -> 12,000), the very ends excepted.
+const SLIDER_STEPS = 1000
+const twoFigures = (value) => {
+  const step = 10 ** Math.max(0, Math.floor(Math.log10(value)) - 1)
+  return Math.round(value / step) * step
+}
+const fmt = (n) => n.toLocaleString('en-US')
+
+// Not at the table: how much to sit down with (PP first, then P-PP),
+// anything from POKER.buyIn.min to everything they have, or your place in
+// the queue. `stakes`: the table's blinds now; a bigger buy-in than anyone
+// else's raises them (shared/poker/config.js stakesFor), which it says.
+// `label` is the button: sit down now, next hand, or join the queue.
+export function JoinPanel({ queued, wallet, stakes, onJoin, onLeaveQueue, busy, label }) {
   const total = wallet ? wallet.pp + wallet.ppp : null
-  const most = total === null ? POKER.buyIn.max : Math.max(POKER.buyIn.min, Math.min(POKER.buyIn.max, total))
-  const [amount, setAmount] = useState(Math.min(POKER.buyIn.default, most))
-  const buyIn = Math.min(most, Math.max(POKER.buyIn.min, amount))
-  const canAfford = total === null || total >= POKER.buyIn.min
+  const least = POKER.buyIn.min
+  const most = total === null ? least : Math.max(least, total)
+  const [text, setText] = useState(String(POKER.buyIn.default))
+  const typed = Math.floor(Number(text.replace(/[^0-9]/g, '')))
+  const buyIn = Math.min(most, Math.max(least, Number.isFinite(typed) ? typed : least))
+  const canAfford = total === null || total >= least
+  const span = Math.log(most / least)
+  const sliderAt = span > 0 ? Math.round((SLIDER_STEPS * Math.log(buyIn / least)) / span) : 0
+  const fromSlider = (at) => {
+    if (at <= 0) return least
+    if (at >= SLIDER_STEPS) return most
+    return Math.min(most, Math.max(least, twoFigures(least * Math.exp((span * at) / SLIDER_STEPS))))
+  }
+  const now = stakes ?? stakesFor(0)
+  const mine = stakesFor(buyIn)
+  const after = mine.level > now.level ? mine : now
 
   if (queued) {
     return (
@@ -136,21 +160,41 @@ export function JoinPanel({ queued, wallet, onJoin, onLeaveQueue, busy, label })
         <span className="text-xs text-white/60">Buy in</span>
         <input
           type="range"
-          min={POKER.buyIn.min}
-          max={most}
-          value={buyIn}
+          min={0}
+          max={SLIDER_STEPS}
+          value={sliderAt}
           disabled={!canAfford}
-          onChange={(event) => setAmount(Number(event.target.value))}
+          onChange={(event) => setText(String(fromSlider(Number(event.target.value))))}
           className="min-w-0 flex-1 accent-brand-gold"
           aria-label="Buy-in"
+          aria-valuetext={`${fmt(buyIn)} points`}
         />
-        <span className="w-12 text-right text-sm font-bold text-brand-gold tabular-nums">{buyIn}</span>
+        <input
+          type="text"
+          inputMode="numeric"
+          value={text}
+          disabled={!canAfford}
+          onChange={(event) => setText(event.target.value)}
+          onBlur={() => setText(String(buyIn))}
+          className="w-24 rounded-lg border border-white/15 bg-white/5 px-2 py-1 text-right text-sm font-bold text-brand-gold tabular-nums"
+          aria-label="Buy-in, in points"
+        />
       </div>
       <div className="flex items-center gap-2">
         <p className="min-w-0 flex-1 text-[11px] text-white/50">
-          {canAfford ? `PP first, then P-PP. Blinds ${POKER.blinds.small}/${POKER.blinds.big}.` : `You need at least ${POKER.buyIn.min} points.`}
+          {canAfford
+            ? `PP first, then P-PP. Blinds ${fmt(after.small)}/${fmt(after.big)}${after === mine && mine.level > now.level ? ` (up from ${fmt(now.small)}/${fmt(now.big)}: the biggest buy-in sets the stakes)` : ''}.`
+            : `You need at least ${least} points.`}
         </p>
-        <button type="button" disabled={busy || !canAfford} onClick={() => onJoin(buyIn)} className={GOLD}>
+        <button
+          type="button"
+          disabled={busy || !canAfford}
+          onClick={() => {
+            setText(String(buyIn))
+            onJoin(buyIn)
+          }}
+          className={GOLD}
+        >
           {label}
         </button>
       </div>

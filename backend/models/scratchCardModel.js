@@ -63,6 +63,10 @@ const scratchCardSchema = new Schema(
         // one in 50 hiding the Golden Ticket instead of one in 200. Never
         // sent to the page.
         goldenRush: {type: Boolean, default: false},
+        // Played with a FREE PLAY ticket (models/scratchFreePlayModel.js):
+        // it cost nothing, and doesn't count towards its ticket's buying
+        // limits.
+        freePlay: {type: Boolean, default: false},
 
         // The member's id while this card is pending or active, missing once
         // it's done. It's unique, so the database itself stops anyone having

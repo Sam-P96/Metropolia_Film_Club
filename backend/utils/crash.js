@@ -9,6 +9,7 @@ const { payoutFor } = require("../games/crash/engine");
 const { pointsElsewhere } = require("./pointsElsewhere");
 const { feedFromCrash } = require("./jackpotFeed");
 const { allInBlockedFor, blockedFor, playsLeft, roundsFor } = require("../../shared/crash/rules.js");
+const { crashDailyLimits, crashProtectAll, crashStart } = require("./adminEvents");
 
 // Crash in the database: who can play and how much, the daily plays, bets,
 // payouts, and the rounds kept for replays. The rooms and the live rounds
@@ -20,11 +21,15 @@ const { allInBlockedFor, blockedFor, playsLeft, roundsFor } = require("../../sha
 // ---- Who can play ----
 
 // Where a member stands today: { dailyPp, used: { total }, left:
-// { alone, total }, points, banned, allIn }. `left`: rounds left today
-// alone, and with 5 or more (the most); `banned`: the message, if an admin
-// has banned them from games; `allIn`: Lord Gang Orca's offer, once their
-// rounds alone are used up and until they take it (null otherwise), with
-// any points they've got elsewhere (shared/crash/rules.js allInBlockedFor).
+// { alone, total }, points, banned, allIn, protectAll }. `left`: rounds
+// left today alone, and with 5 or more (the most); `banned`: the message,
+// if an admin has banned them from games; `allIn`: Lord Gang Orca's offer,
+// once their rounds alone are used up and until they take it (null
+// otherwise), with any points they've got elsewhere (shared/crash/rules.js
+// allInBlockedFor). While an admin has the daily rounds off (the Admin
+// Event Page), `used.unlimited` is true and `left`'s are null; with
+// `protectAll` on, every round gets the half of a loss back. `start`: where
+// every round starts.
 async function statusOf(userId, day = playDay()) {
     const [reviews, used, user, bans] = await Promise.all([
         Review.countDocuments({ user: userId }),
@@ -34,12 +39,16 @@ async function statusOf(userId, day = playDay()) {
     ]);
     const daily = dailyPp(reviews);
     const ban = banFor(bans, "games");
-    const usage = { total: used?.total ?? 0 };
+    const limited = crashDailyLimits();
+    const usage = { total: used?.total ?? 0, ...(!limited && { unlimited: true }) };
     const offered = !ban && playsLeft(usage, 1) < 1 && !used?.allIn;
     return {
         dailyPp: daily,
         used: usage,
-        left: { alone: playsLeft(usage, 1), total: playsLeft(usage) },
+        left: limited ? { alone: playsLeft(usage, 1), total: playsLeft(usage) } : { alone: null, total: null },
+        protectAll: crashProtectAll(),
+        // Where every round starts (its RTP: 0.99x, or an admin's).
+        start: crashStart(),
         points: (user?.wallet?.pp ?? 0) + (user?.wallet?.ppp ?? 0),
         banned: ban ? banMessage(ban, "games") : null,
         allIn: offered ? { elsewhere: await pointsElsewhere(userId) } : null,
@@ -53,11 +62,13 @@ async function statusOf(userId, day = playDay()) {
 
 // Takes one of today's plays for a round of `players` (1: alone),
 // atomically: it only counts if they've played fewer than that round's
-// rounds a day (shared/crash/rules.js roundsFor). Throws a WalletError if
-// they haven't any left.
+// rounds a day (shared/crash/rules.js roundsFor), unless an admin has the
+// daily rounds off: then it always counts. Throws a WalletError if they
+// haven't any left.
 async function claimPlay(userId, players, day = playDay()) {
+    const capped = crashDailyLimits() ? { total: { $lt: roundsFor(players) } } : {};
     try {
-        await CrashDay.updateOne({ user: userId, day, total: { $lt: roundsFor(players) } }, { $inc: { total: 1 } }, { upsert: true });
+        await CrashDay.updateOne({ user: userId, day, ...capped }, { $inc: { total: 1 } }, { upsert: true });
     } catch (error) {
         // The day exists, but the filter didn't match it: none left. The
         // upsert tried to make a second one, which the unique index stops.

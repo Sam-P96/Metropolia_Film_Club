@@ -24,11 +24,14 @@ export const CRASH_RULES = {
   // many players the round starts with: [alone, 2, 3, 4, 5 or more]. Each
   // is a cap on all of the day's rounds together, so the more players, the
   // more rounds: after 9 alone there are still 9 to play with 2 players, 27
-  // with 3, 63 with 4 and 66 with 5 or more.
+  // with 3, 63 with 4 and 66 with 5 or more. An admin can turn the daily
+  // rounds off on the Admin Event Page: the server then says so in
+  // `used.unlimited` (backend/utils/crash.js statusOf).
   roundsPerDay: [9, 18, 36, 72, 75],
   // A round that starts with this many players or more is protected:
   // everyone who loses in it gets this share of what they lost back (whole
-  // points, rounded down).
+  // points, rounded down). An admin can give every round it on the Admin
+  // Event Page, however few play (`protectAll` in the server's status).
   protectedPlayers: 5,
   protectShare: 0.5,
   // The smallest bet. There's no biggest: anything they have, PP first,
@@ -48,22 +51,30 @@ export const CRASH_RULES = {
 // last).
 export const roundsFor = (players) => CRASH_RULES.roundsPerDay[Math.min(Math.max(1, players), CRASH_RULES.roundsPerDay.length) - 1]
 
-// Whether a round of `players` protects whoever loses in it.
-export const isProtected = (players) => players >= CRASH_RULES.protectedPlayers
+// Whether a round of `players` protects whoever loses in it: 5 or more, or
+// any round while an admin has `protectAll` on.
+export const isProtected = (players, protectAll = false) => protectAll === true || players >= CRASH_RULES.protectedPlayers
 
 // The kind of round `players` start: "solo" alone, "protected" with 5 or
 // more, else "group".
 export const roundKindFor = (players) => (isProtected(players) ? 'protected' : players <= 1 ? 'solo' : 'group')
 
+// Whether there's no cap on rounds today (an admin turned the daily rounds
+// off): `used.unlimited`.
+export const unlimited = (used) => used?.unlimited === true
+
 // Rounds left today in a round of `players` (the most, a round of 5 or
 // more, if not given), after `used` ({ total }: rounds played today).
+// Infinity with the daily rounds off.
 export function playsLeft(used = {}, players = CRASH_RULES.roomSize) {
-  return Math.max(0, roundsFor(players) - (used.total ?? 0))
+  if (unlimited(used)) return Infinity
+  return Math.max(0, roundsFor(players) - (used?.total ?? 0))
 }
 
 // The fewest players a round needs for them to play it after `used`, or
 // null if they've played every round they can today.
 export function playersNeeded(used = {}) {
+  if (unlimited(used)) return 1
   const index = CRASH_RULES.roundsPerDay.findIndex((rounds) => rounds > (used.total ?? 0))
   return index === -1 ? null : index + 1
 }
@@ -72,6 +83,7 @@ export function playersNeeded(used = {}) {
 // rounds a day, and how many of them are left.
 export function playsLine(used, players) {
   if (!players) return `${used?.total ?? 0} played today`
+  if (unlimited(used)) return 'No daily limit'
   return `${playsLeft(used, players)}/${roundsFor(players)} left`
 }
 

@@ -5,7 +5,7 @@
 const { test, describe } = require("node:test");
 const assert = require("node:assert/strict");
 
-const { POKER } = require("../../shared/poker/config.js");
+const { POKER, stakesFor } = require("../../shared/poker/config.js");
 const { LINES } = require("../../shared/poker/lines.js");
 const { newDeck, shuffle } = require("../games/poker/cards");
 const { evaluate, compareHands } = require("../games/poker/evaluator");
@@ -624,3 +624,47 @@ describe("the table", () => {
         await assert.rejects(table.emoji("user2", "😂"), /Sit down/);
     });
 });
+
+describe("stakes that grow with the biggest buy-in", () => {
+    test("up to 300 the lowest stakes; past it a level of 2, 5, 10, 20, 50 and on, times the blinds and the bots' stacks", () => {
+        assert.deepEqual(stakesFor(0), { level: 1, small: 1, big: 2, botStack: 150 });
+        assert.deepEqual(stakesFor(300), stakesFor(20));
+        const levels = [301, 600, 601, 1500, 1501, 3000, 3001, 6000, 6001, 15000, 500000].map((buyIn) => stakesFor(buyIn).level);
+        assert.deepEqual(levels, [2, 2, 5, 5, 10, 10, 20, 20, 50, 50, 2000]);
+        assert.deepEqual(stakesFor(500000), { level: 2000, small: 2000, big: 4000, botStack: 300000 });
+    });
+
+    test("there's no most to buy in for, only the least", async () => {
+        const { table, user, setWallet } = fakes();
+        setWallet("user1", { pp: 0, ppp: 2_000_000 });
+        await assert.rejects(table.join(user(1), 2.5), /Buy in/);
+        assert.deepEqual(await table.join(user(1), 1_500_000), { seated: true });
+        assert.equal(table.seatOf("user1").stack, 1_500_000);
+    });
+
+    test("a 500,000 buy-in plays 2,000/4,000 against bots with 300,000; a 20 still sits down; the stakes drop back once it leaves", async () => {
+        const { table, advance, user, setWallet } = fakes();
+        setWallet("user1", { pp: 0, ppp: 600000 });
+        await table.join(user(1), 500000);
+        const bots = () => table.occupied().filter((seat) => seat.kind === "bot");
+        assert.ok(bots().every((bot) => bot.stack === 300000), "the bots sit down at the table's stakes");
+
+        await advance(POKER.timers.firstHandSeconds * 1000);
+        const first = table.hand;
+        assert.deepEqual(table.viewFor("user1").stakes, { level: 2000, small: 2000, big: 4000 });
+        const posted = Object.values(first.lastAction);
+        assert.ok(posted.includes("Small blind 2000") && posted.includes("Big blind 4000"), posted.join(", "));
+        assert.equal(first.bigBlind, 4000, "raises go up by the big blind");
+
+        // Someone with only 20 can still join; they sit down between hands.
+        assert.deepEqual(await table.join(user(2), 20), { queued: 1 });
+        await table.leave("user1");
+        for (let i = 0; i < 2000 && !(table.hand && table.hand !== first && table.hand.phase !== "done"); i++) await advance(1000);
+        assert.ok(table.seatOf("user2"), "the small buy-in is at the table");
+        assert.equal(table.seatOf("user1"), null);
+        assert.deepEqual(table.viewFor("user2").stakes, { level: 1, small: 1, big: 2 });
+        const inHand = (seat) => seat.stack + (betting.playerAt(table.hand, seat.index)?.bet ?? 0);
+        assert.ok(bots().every((bot) => inHand(bot) === 150), "the bots are back to 150");
+    });
+});
+

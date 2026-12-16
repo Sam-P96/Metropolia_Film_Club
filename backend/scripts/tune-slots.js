@@ -25,11 +25,12 @@ const { rtpOf } = require("../games/slots/rtp");
 // The path: r from LOW to HIGH, about 90.7% to 162.5% (just short of
 // where the Popcorn would land less often than the Map). FROM to TO is every
 // whole percent on it, covering all the RTPs games/slots/luck.js uses (up
-// to 120% in happy hour); BOOST is the slot boost's.
+// to 120% in happy hour) and every RTP an admin can set on the Admin Event
+// Page (utils/adminEvents.js SLOT_RTP); BOOST is the slot boost's.
 const LOW = 1.0;
 const HIGH = 1.507;
 const FROM = 93;
-const TO = 120;
+const TO = 160;
 const BOOST = 162;
 const TOLERANCE = 0.003;
 

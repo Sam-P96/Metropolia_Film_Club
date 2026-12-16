@@ -1,5 +1,5 @@
 const crypto = require("crypto");
-const { POKER } = require("../../../shared/poker/config.js");
+const { POKER, stakesFor } = require("../../../shared/poker/config.js");
 const { LINES } = require("../../../shared/poker/lines.js");
 const ORCA = require("../../data/lordGangOrcaScripts").poker;
 const { newDeck, shuffle } = require("./cards");
@@ -86,6 +86,8 @@ class PokerTable {
         this.botTimer = null;
         this.turn = 0;
         this.lastEmoji = new Map();
+        // The blinds and the bots' stacks (updateStakes).
+        this.stakes = stakesFor(0);
     }
 
     // --- running things one at a time ---
@@ -211,8 +213,8 @@ class PokerTable {
         return this.run(async () => {
             const userId = String(user._id);
             const buyIn = Number(amount);
-            if (!Number.isInteger(buyIn) || buyIn < POKER.buyIn.min || buyIn > POKER.buyIn.max) {
-                throw new PokerError(`Buy in with a whole number from ${POKER.buyIn.min} to ${POKER.buyIn.max}.`, "BAD_BUY_IN");
+            if (!Number.isSafeInteger(buyIn) || buyIn < POKER.buyIn.min) {
+                throw new PokerError(`Buy in with a whole number of points, at least ${POKER.buyIn.min}.`, "BAD_BUY_IN");
             }
             if (this.seatOf(userId)) throw new PokerError("You're already at the table.", "SEATED");
             if (this.queuePosition(userId)) throw new PokerError("You're already in the queue.", "QUEUED");
@@ -244,6 +246,9 @@ class PokerTable {
             name: entry.name,
             avatarUrl: entry.avatarUrl,
             stack: entry.buyIn,
+            // What they sat down with: the biggest at the table sets the
+            // stakes (updateStakes).
+            buyIn: entry.buyIn,
             funds,
             connected: true,
             graceTimer: null,
@@ -289,10 +294,25 @@ class PokerTable {
         }
     }
 
+    // The stakes for the members at the table now, set by the biggest
+    // buy-in among them (shared/poker/config.js stakesFor). Only between
+    // hands: a new level puts every bot's stack at the new level's, so the
+    // bots always sit with as much, in big blinds, as at the lowest stakes.
+    updateStakes() {
+        const members = this.humans().filter((seat) => !seat.leaving && !seat.cashedOut);
+        const stakes = stakesFor(Math.max(0, ...members.map((seat) => seat.buyIn ?? seat.stack)));
+        if (stakes.level !== this.stakes.level) {
+            for (const bot of this.seats.filter(isBot)) bot.stack = stakes.botStack;
+            this.stakes = stakes;
+        }
+        return this.stakes;
+    }
+
     // Bots come back until there are POKER.minPlayers at the table.
     // When the table is just opening they sit down quietly: they say hello
     // on the first hand instead (startHand).
     fillWithBots({ opening = false } = {}) {
+        this.updateStakes();
         while (this.occupied().length < POKER.minPlayers) {
             const seated = new Set(this.seats.filter(isBot).map((seat) => seat.botKey));
             const key = nextBotKey(seated, this.chance);
@@ -301,7 +321,7 @@ class PokerTable {
             const { name, pictures = [], placeholder } = POKER.bots[key];
             // One of its pictures, picked each time it sits down.
             const picture = pictures.length ? pictures[Math.floor(this.chance() * pictures.length)] : null;
-            const bot = { index, kind: "bot", botKey: key, name, picture, placeholder, stack: POKER.botStack, connected: true };
+            const bot = { index, kind: "bot", botKey: key, name, picture, placeholder, stack: this.stakes.botStack, connected: true };
             this.seats[index] = bot;
             this.event("botJoined", { seat: index, botKey: key, name: bot.name });
             if (!opening) this.say(bot, "join");
@@ -430,7 +450,7 @@ class PokerTable {
                 await this.cashOut(seat);
             }
         }
-        for (const seat of this.seats.filter(isBot)) if (seat.stack <= 0) seat.stack = POKER.botStack;
+        for (const seat of this.seats.filter(isBot)) if (seat.stack <= 0) seat.stack = this.stakes.botStack;
 
         await this.seatFromQueue();
 
@@ -446,6 +466,7 @@ class PokerTable {
     reset() {
         for (const timer of [this.nextHandTimer, this.turnTimer, this.botTimer]) if (timer) this.cancel(timer);
         this.seats = Array(POKER.seats).fill(null);
+        this.stakes = stakesFor(0);
         this.hand = null;
         this.status = "empty";
         this.nextHandAt = null;
@@ -465,6 +486,7 @@ class PokerTable {
     async startHand() {
         this.nextHandTimer = null;
         if (this.humans().length === 0) return this.reset();
+        const stakes = this.updateStakes();
         const players = this.occupied().filter((seat) => seat.stack > 0 && !seat.leaving && !seat.gone);
         if (players.length < 2) return this.scheduleNextHand(this.timers.nextHandSeconds);
 
@@ -498,7 +520,7 @@ class PokerTable {
         const headsUp = order.length === 2;
         const smallSeat = headsUp ? this.dealer : order[0];
         const bigSeat = headsUp ? order[0] : order[1];
-        const blinds = betting.postBlinds(hand, { small: POKER.blinds.small, big: POKER.blinds.big, smallSeat, bigSeat });
+        const blinds = betting.postBlinds(hand, { small: stakes.small, big: stakes.big, smallSeat, bigSeat });
         hand.lastAction[smallSeat] = `Small blind ${blinds.small.amount}`;
         hand.lastAction[bigSeat] = `Big blind ${blinds.big.amount}`;
         this.syncStacks();
@@ -819,6 +841,8 @@ class PokerTable {
             nextHandAt: this.nextHandAt,
             seats,
             queue: this.queue.length,
+            // The blinds now, set by the biggest buy-in at the table.
+            stakes: { level: this.stakes.level, small: this.stakes.small, big: this.stakes.big },
             hand: hand
                 ? {
                     id: hand.id,

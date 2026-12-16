@@ -19,9 +19,13 @@ import useCrash from '../hooks/useCrash'
 import useCountdown from '../hooks/useCountdown'
 import { devResetCrashDay } from '../services/crash'
 import { getCurrentUserId } from '../utils/currentUser'
-import { CRASH_RULES, autoTarget, blockedFor, isProtected, playsLeft, playsLine, roundsFor } from '../../../shared/crash/rules.js'
+import { CRASH_RULES, autoTarget, blockedFor, isProtected, playsLeft, playsLine, roundsFor, unlimited } from '../../../shared/crash/rules.js'
 
 const autoOf = (value) => (value.autoOn ? autoTarget(value.autoText) : null)
+
+// Rounds alone left today, if they can play one, and the button's words.
+const canPlayAlone = (me) => Boolean(me) && (unlimited(me.used) || me.left.alone > 0)
+const aloneLabel = (me) => (unlimited(me.used) ? 'Play alone' : `Play alone (${me.left.alone}/${roundsFor(1)})`)
 
 // A message from the server (sent back to the lobby, a bet that couldn't be
 // taken), until it's dismissed.
@@ -84,13 +88,15 @@ function DevReset({ onClimb }) {
   )
 }
 
-function HowItWorks() {
+// `start`: where every round starts (an admin can change it), from the
+// server; 0.99x till it's known.
+function HowItWorks({ start = 0.99 }) {
   return (
     <details className={`${CARD} text-sm text-white/80`}>
       <summary className="cursor-pointer text-center font-semibold text-white">How it works</summary>
       <div className="mt-3 flex flex-col gap-2">
         <p>
-          Every round starts at 0.99x and moves up and down like a stock chart, live, until it crashes to 0, hits 25x, or runs for 60 seconds. Cash out
+          Every round starts at {start.toFixed(2)}x and moves up and down like a stock chart, live, until it crashes to 0, hits 25x, or runs for 60 seconds. Cash out
           whenever you like: you get your bet times the multiplier at that moment (whole points, rounded down), even under 1x. If it crashes first, the
           bet is gone. At 25x, or after 60 seconds, everyone still in is cashed out automatically.
         </p>
@@ -123,18 +129,31 @@ function HowItWorks() {
 
 // Rounds a day by the size of the round, and how many of each are left for
 // them: the more players, the more rounds, and 5 or more are protected.
-function RoundsPerDay({ used }) {
+// While an admin has the daily rounds off there's no table, and with
+// `protectAll` on every round is protected.
+function RoundsPerDay({ used, protectAll }) {
+  const protection = protectAll ? 'Every round gets half of every loss back today.' : `${CRASH_RULES.protectedPlayers} or more get half of every loss back.`
+  if (unlimited(used)) {
+    return (
+      <section aria-labelledby="crash-rounds" className={`${CARD} flex flex-col gap-2`}>
+        <h2 id="crash-rounds" className={HEADING}>
+          Rounds a day
+        </h2>
+        <p className="text-sm text-white/75">No daily limit today: play as many rounds as you like. {protection}</p>
+      </section>
+    )
+  }
   return (
     <section aria-labelledby="crash-rounds" className={`${CARD} flex flex-col gap-3`}>
       <h2 id="crash-rounds" className={HEADING}>
         Rounds a day
       </h2>
-      <p className="-mt-1 text-sm text-white/60">The more players in a round, the more you can play. 5 or more get half of every loss back.</p>
+      <p className="-mt-1 text-sm text-white/60">The more players in a round, the more you can play. {protection}</p>
       <ul className="grid grid-cols-5 gap-2">
         {CRASH_RULES.roundsPerDay.map((rounds, index) => {
           const players = index + 1
           // The last box is 5 or more.
-          const full = isProtected(players)
+          const full = isProtected(players, protectAll)
           const left = playsLeft(used, players)
           return (
             <li
@@ -244,7 +263,7 @@ function Lobby({ game, value, onValue }) {
       <Notice text={game.notice} onClose={game.clearNotice} />
       {!connected && <p className="text-center text-sm text-white/60">Connecting…</p>}
       {me && me.dailyPp < 1 && <p className={`${CARD} text-center text-white/80`}>Write a review to play: your daily PP comes from your reviews.</p>}
-      {me && <RoundsPerDay used={me.used} />}
+      {me && <RoundsPerDay used={me.used} protectAll={me.protectAll} />}
 
       <section aria-labelledby="crash-rooms" className={`${CARD} flex flex-col gap-4`}>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -285,7 +304,7 @@ function Lobby({ game, value, onValue }) {
         </section>
       )}
 
-      {everyRoomFull && me && me.left.alone > 0 && (
+      {everyRoomFull && canPlayAlone(me) && (
         <section aria-labelledby="crash-alone" className={`${CARD} flex flex-col gap-4`}>
           <h2 id="crash-alone" className={HEADING}>
             Play alone
@@ -298,13 +317,13 @@ function Lobby({ game, value, onValue }) {
             disabled={busy || !connected || Boolean(soloBlocked)}
             className={`${GOLD_BUTTON} min-h-12 text-lg`}
           >
-            Play alone ({me.left.alone}/{roundsFor(1)})
+            {aloneLabel(me)}
           </button>
           {soloBlocked && <p className="text-center text-sm text-white/60">{soloBlocked}</p>}
         </section>
       )}
 
-      <HowItWorks />
+      <HowItWorks start={me?.start} />
       {import.meta.env.DEV && <DevReset onClimb={() => setClimbing(true)} />}
     </CrashPage>
   )
@@ -352,7 +371,8 @@ function RoomScreen({ game, myId, value, onValue }) {
   // Bets go up to everything you have.
   const maxBet = Math.max(1, me?.points ?? 1)
   const blocked = blockedFor(me, value.bet, size)
-  const full = !room.private && isProtected(size)
+  // Protected: 5 or more in a room, or any round while an admin has it on.
+  const full = me?.protectAll === true || (!room.private && isProtected(size))
   const countdown = useCountdown(room.countdownEndsAt)
   // Seconds left, never more than the rules' own lengths.
   const startsIn = countdown === null ? null : Math.min(CRASH_RULES.readyMs / 1000, Math.max(1, Math.ceil(countdown / 1000)))
@@ -454,7 +474,9 @@ function RoomScreen({ game, myId, value, onValue }) {
             <p className={`text-sm font-semibold ${full ? 'text-[#FFD76A]' : 'text-white/70'}`}>
               {full
                 ? `${size}/${CRASH_RULES.roomSize} players: protected, half of every loss back`
-                : `${size}/${CRASH_RULES.roomSize} players: ${roundsFor(size)} rounds a day. ${CRASH_RULES.protectedPlayers - size} more for ${roundsFor(CRASH_RULES.protectedPlayers)} and half of every loss back`}
+                : unlimited(me?.used)
+                  ? `${size}/${CRASH_RULES.roomSize} players. ${CRASH_RULES.protectedPlayers - size} more for half of every loss back`
+                  : `${size}/${CRASH_RULES.roomSize} players: ${roundsFor(size)} rounds a day. ${CRASH_RULES.protectedPlayers - size} more for ${roundsFor(CRASH_RULES.protectedPlayers)} and half of every loss back`}
               {watching > 0 && <span className="font-normal text-white/55"> · {watching} watching</span>}
             </p>
           </div>
@@ -490,9 +512,9 @@ function RoomScreen({ game, myId, value, onValue }) {
                   Spectate
                 </button>
               )}
-              {!room.private && me && me.left.alone > 0 && (
+              {!room.private && canPlayAlone(me) && (
                 <button type="button" onClick={() => run(() => game.solo(value.bet, autoOf(value)))} disabled={busy || Boolean(blockedFor(me, value.bet, 1))} className={`${QUIET_BUTTON} min-h-12`}>
-                  Play alone ({me.left.alone}/{roundsFor(1)})
+                  {aloneLabel(me)}
                 </button>
               )}
             </div>

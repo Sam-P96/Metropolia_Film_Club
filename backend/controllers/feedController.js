@@ -246,10 +246,10 @@ async function hydrate(rows, viewer) {
 
         // The Black Friday Sale and Double Prize Weekend starting: nobody's in
         // them, just that.
-        // Box Office Scratch's Golden Rush, told to this member alone: when
-        // it runs.
+        // Box Office Scratch's Golden Rush: when it runs (an admin's has no
+        // end until they end it), and whether anyone else was told.
         if (row.type === "goldenRush") {
-            return [{ _id: row._id, type: row.type, at: row.at, rush: { from: row.rush?.from ?? null, to: row.rush?.to ?? null }, actors: [] }];
+            return [{ _id: row._id, type: row.type, at: row.at, rush: { from: row.rush?.from ?? null, to: row.rush?.to ?? null, shared: row.rush?.shared ?? "one" }, actors: [] }];
         }
 
         if (Notification.SITE_EVENT_TYPES.includes(row.type)) {
@@ -415,7 +415,7 @@ async function hydrate(rows, viewer) {
 
         if (row.type === "packAward") {
             const kind = row.packKind ?? "blackGold";
-            return [{ _id: row._id, type: row.type, at: row.at, actors: members, pack: { kind, unopened: packs[kind] ?? 0 }, eventTitle: row.note ?? null }];
+            return [{ _id: row._id, type: row.type, at: row.at, actors: members, pack: { kind, unopened: packs[kind] ?? 0 }, eventTitle: row.note ?? null, ppp: row.amount ?? 0, freePlay: row.ticketType ?? null }];
         }
 
         // Nekomusume: Kitty Race: someone opened a race. Who's in it so far

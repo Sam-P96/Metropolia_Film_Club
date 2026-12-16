@@ -1,4 +1,5 @@
 const crypto = require("crypto");
+const { adminRushOn } = require("../utils/adminEvents");
 
 // Happy hours: hour-long windows, at different times every day, when some
 // games quietly run kinder. Server only, and never told to players: nothing
@@ -15,7 +16,9 @@ const crypto = require("crypto");
 //               starts with a
 //               jackpot of a ticket on sale past `notifyAt`, one member
 //               chosen at random (never the richest) is told about it
-//               (utils/scratch.js goldenRushNotice).
+//               (utils/scratch.js goldenRushNotice). An admin can also
+//               start one from the Admin Event Page, on until they end it
+//               (utils/scratch.js startAdminRush): the same odds.
 //   clanker     four windows a day between 11:00 and 23:00. Kino Farkle's
 //               bot busts on the third roll of a turn 50% of the time, and
 //               70% on its 3rd and 5th turns (controllers/farkleController.js,
@@ -153,9 +156,11 @@ function windowAt(key, now = new Date(), secret = secretOf()) {
 // Is `key`'s happy hour on at `now`?
 const happyHour = (key, now = new Date(), secret = secretOf()) => windowAt(key, now, secret) !== null;
 
-// One card in how many hides a Golden Ticket, for a card bought at `now`.
+// One card in how many hides a Golden Ticket, for a card bought at `now`:
+// the Golden Rush's odds in one of its windows, or while an admin's is on.
 function goldenTicketOneIn(normal, now = new Date(), secret = secretOf()) {
-    return happyHour("goldenRush", now, secret) ? Math.min(normal, HAPPY_HOURS.goldenRush.oneIn) : normal;
+    const rush = adminRushOn() || happyHour("goldenRush", now, secret);
+    return rush ? Math.min(normal, HAPPY_HOURS.goldenRush.oneIn) : normal;
 }
 
 // The slot machine's luck numbers at `now`: `normal` (games/slots/luck.js

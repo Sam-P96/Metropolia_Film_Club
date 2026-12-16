@@ -28,6 +28,7 @@ import {
   biggestPool,
   cardRules,
   describeHours,
+  describeLimits,
   hasPool,
   priceOf,
   priceShareText,
@@ -36,6 +37,7 @@ import {
   ticketTypeOf,
 } from '../../../shared/scratch/tickets.js'
 import { doublePrizeWeekend } from '../../../shared/events.js'
+import { CATFLIX } from '../../../shared/catflix/rules.js'
 import DoublePrizeBanner from '../components/scratch/DoublePrizeBanner'
 import useSiteEvent from '../hooks/useSiteEvent'
 
@@ -47,6 +49,9 @@ const fade = { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity
 // stars (Gamma), listed apart under the star tickets.
 const TIMED = TICKET_TYPES.map((key) => ticketType(key)).filter((type) => type.hours)
 const NO_STARS = TICKET_TYPES.filter((key) => !STAR_TICKET_TYPES.includes(key))
+
+// The ticket an event's award gives a FREE PLAY of (Gamma).
+const EVENT_FREE_PLAY = CATFLIX.eventAward.freePlay
 
 // The pool a ticket's jackpot is: its own, or for Gamma, the biggest.
 const poolFor = (type, amounts) => (hasPool(type) ? type : biggestPool(amounts)?.type ?? null)
@@ -294,14 +299,55 @@ function BuyButton({ type, wallet, buying, sale, amounts, left = null, cap = nul
   )
 }
 
+// A FREE PLAY ticket (`type`, Gamma), given for attending an event. Held
+// (`held`: { eventTitle, at }), a gold button plays it for nothing, and the
+// page says they don't stack: one at a time, so another award adds nothing
+// until this one's played. Without one, a line saying how to get one.
+function FreePlay({ type, held, buying, onBuy, onLook }) {
+  const kind = ticketType(type)
+  const limits = describeLimits(type)
+  if (!held) {
+    return (
+      <p className="max-w-sm text-xs text-white/50">
+        Attend a club event to be awarded a FREE PLAY {kind.name} ticket. You can hold one at a time: they don't stack.
+      </p>
+    )
+  }
+  return (
+    <div className="flex w-full max-w-xs flex-col items-center gap-1.5" onPointerEnter={() => onLook(type)}>
+      <motion.div className="relative w-full" whileHover={buying ? undefined : { scale: 1.02 }} whileTap={buying ? undefined : { scale: 0.95 }}>
+        <button
+          type="button"
+          onClick={() => onBuy(type, undefined, true)}
+          onFocus={() => onLook(type)}
+          disabled={Boolean(buying)}
+          className="flex min-h-14 w-full cursor-pointer flex-col items-center justify-center rounded-xl bg-brand-gold px-6 text-lg font-bold text-ink shadow-[0_0_24px_rgba(250,188,63,0.55)] transition-[filter] hover:brightness-110 disabled:cursor-default disabled:opacity-50"
+        >
+          {buying === `free:${type}` ? 'Printing your ticket…' : <span>FREE PLAY · {kind.name} ticket</span>}
+          <small className="text-xs font-medium opacity-75">{held.eventTitle ? `For attending ${held.eventTitle}` : 'Yours to play, for nothing'}</small>
+        </button>
+      </motion.div>
+      <p className="text-xs text-white/60">
+        FREE PLAY tickets don't stack: you can hold one at a time, so another event award won't give you a second until you've played
+        this one.{limits && ` It doesn't count towards the ${limits}.`}
+      </p>
+    </div>
+  )
+}
+
 // Buying a ticket: a button for each star ticket, cheapest first, then
 // Gamma on its own, with what makes it different. `hours` is whether each
 // is on sale (useTicketHours); `limits`, in a Double Prize Weekend, how many
 // doubled cards of each they have left today (useWeekendLimits), and
-// always how many Gamma tickets they can still buy (`capped`);
+// always how many Gamma tickets they can still buy (`capped`) and the FREE
+// PLAY tickets they hold (`freePlays`, played from FreePlay);
 // `amounts`, the pools, for Gamma's price.
 function BuyPanel({ wallet, buying, hours, limits, amounts, onBuy, onLook, again }) {
   const biggest = biggestPool(amounts)
+  const freePlay = (type) =>
+    type === EVENT_FREE_PLAY && limits ? (
+      <FreePlay key={`free-${type}`} type={type} held={limits.freePlays?.[type] ?? null} buying={buying} onBuy={onBuy} onLook={onLook} />
+    ) : null
   const button = (type) => (
     <BuyButton
       key={type}
@@ -348,7 +394,9 @@ function BuyPanel({ wallet, buying, hours, limits, amounts, onBuy, onLook, again
               </span>
             </p>
           )}
+          {NO_STARS.map((type) => (limits?.freePlays?.[type] ? freePlay(type) : null))}
           {NO_STARS.map(button)}
+          {NO_STARS.map((type) => (limits?.freePlays?.[type] ? null : freePlay(type)))}
         </div>
       )}
       {TIMED.map((type) => (
@@ -386,9 +434,9 @@ export default function ScratchGame() {
   const viewType = looking ?? (card ? ticketTypeOf(card) : DEFAULT_TICKET_TYPE)
 
   const buyTicket = useCallback(
-    (type, maxPrice) => {
+    (type, maxPrice, freePlay = false) => {
       setLooking(type)
-      buy(type, maxPrice)
+      buy(type, maxPrice, freePlay)
     },
     [buy]
   )

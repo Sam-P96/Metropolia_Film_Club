@@ -1,6 +1,6 @@
 import GlassBox from './GlassBox'
 import useCountdown from '../../hooks/useCountdown'
-import { CRASH_RULES, blockedFor, isProtected, playsLeft, roundsFor } from '../../../../shared/crash/rules.js'
+import { CRASH_RULES, blockedFor, isProtected, playsLeft, roundsFor, unlimited } from '../../../../shared/crash/rules.js'
 
 // Someone pressed Start Game without everyone ready (backend:
 // games/crash/rooms.js startGame), and you're ready: join the smaller game,
@@ -22,10 +22,12 @@ export default function JoinPrompt({ offer, starter, me, bet, busy, onAnswer }) 
       </p>
       <ul className="flex flex-col gap-1 text-sm text-white/75">
         <li>
-          A round of {size} gets {roundsFor(size)} rounds a day: you&apos;ve {playsLeft(me?.used, size)} of them left.
+          {unlimited(me?.used)
+            ? 'No daily limit on rounds today.'
+            : `A round of ${size} gets ${roundsFor(size)} rounds a day: you've ${playsLeft(me?.used, size)} of them left.`}
         </li>
         <li>
-          {isProtected(size)
+          {isProtected(size, me?.protectAll)
             ? 'Protected: half of every loss back.'
             : `Not protected: half of every loss back takes ${CRASH_RULES.protectedPlayers} players.`}
         </li>

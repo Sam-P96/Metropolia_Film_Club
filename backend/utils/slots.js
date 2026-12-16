@@ -12,6 +12,7 @@ const { CENTS, toPp, SlotError, drawGrid, evaluate, splitBet, checkBet } = requi
 const { LUCK, LAST_CHANCE, targetRtp, tableFor } = require("../games/slots/luck");
 const { SLOTS } = require("../../shared/slots/config.js");
 const { slotLuck } = require("../games/happyHours");
+const { slotLuckNumbers } = require("./adminEvents");
 
 // The Slot Machine in the database: the machine's credits, spins, cashing
 // out, and the daily leaderboard snapshot. The game itself is in
@@ -65,10 +66,11 @@ const byLeaderboard = (a, b) => b.total - a.total || (a.username < b.username ? 
 // in the last LUCK.activeDays days, checked live, so posting one counts
 // straight away. Ranked by today's snapshot among the players active right
 // now; anyone active who isn't in it (a new account) is placed by what
-// they hold now. In its happy hour the numbers are kinder
+// they hold now. The numbers are LUCK's, or an admin's from the Admin Event
+// Page (utils/adminEvents.js); in its happy hour they're kinder
 // (games/happyHours.js). Never leaves the server.
 async function targetRtpFor(userId, now = new Date()) {
-    const luck = slotLuck(LUCK, now);
+    const luck = slotLuck(slotLuckNumbers(), now);
     const since = new Date(now.getTime() - LUCK.activeDays * 24 * 60 * 60 * 1000);
     const [writers, snapshot] = await Promise.all([
         Review.distinct("user", { createdAt: { $gte: since } }),

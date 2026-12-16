@@ -30,7 +30,8 @@ function getHours(req, res) {
 // have left today (any more are ordinary cards): { on, perDay, left:
 // { standard, premium, vip } }, or { on: false }. Always with `capped`:
 // how many Gamma tickets they can still buy today and this week ({ gamma:
-// { perDay, perWeek, today, thisWeek, left } }).
+// { perDay, perWeek, today, thisWeek, left } }), and `freePlays`: the FREE
+// PLAY tickets they hold ({ gamma: { eventTitle, at } }, or {}).
 async function getLimits(req, res) {
     res.json(await weekendLimits(req.user._id));
 }
@@ -47,11 +48,14 @@ async function getCurrentCard(req, res) {
 // price above it is refused with a 409. 201 with the new card and its seal; 409 if they already have
 // one going (so a double tap only ever buys one); 400 if they don't have
 // the points or the type isn't one; 403 for a VIP ticket out of its hours,
-// or a Gamma ticket past its limits (1 a day, 3 a week).
+// or a Gamma ticket past its limits (1 a day, 3 a week). `freePlay: true`
+// plays their FREE PLAY ticket of that type instead, for nothing (409 if
+// they don't hold one).
 async function postCard(req, res) {
     try {
         const maxPrice = Number.isFinite(req.body?.maxPrice) ? req.body.maxPrice : null;
-        res.status(201).json(await buyCard(req.user._id, req.body?.type ?? DEFAULT_TICKET_TYPE, new Date(), { maxPrice }));
+        const freePlay = req.body?.freePlay === true;
+        res.status(201).json(await buyCard(req.user._id, req.body?.type ?? DEFAULT_TICKET_TYPE, new Date(), { maxPrice, freePlay }));
     } catch (error) {
         refusal(res, error);
     }

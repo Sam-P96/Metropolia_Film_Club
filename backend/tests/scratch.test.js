@@ -320,6 +320,7 @@ describe("the scratch routes", { skip: !uri ? "set MONGO_TEST_URI to run these" 
     let WalletTx;
     let Notification;
     let Follow;
+    let ScratchFreePlay;
     const tokens = new Map();
 
     before(async () => {
@@ -331,7 +332,8 @@ describe("the scratch routes", { skip: !uri ? "set MONGO_TEST_URI to run these" 
         WalletTx = require("../models/walletTxModel");
         Notification = require("../models/notificationModel");
         Follow = require("../models/followModel");
-        await Promise.all([User, ScratchCard, Jackpot, WalletTx, Notification].map((model) => model.syncIndexes()));
+        ScratchFreePlay = require("../models/scratchFreePlayModel");
+        await Promise.all([User, ScratchCard, Jackpot, WalletTx, Notification, ScratchFreePlay].map((model) => model.syncIndexes()));
 
         const app = express();
         app.use(express.json());
@@ -1038,8 +1040,9 @@ describe("the scratch routes", { skip: !uri ? "set MONGO_TEST_URI to run these" 
         const user = await member(1000);
         const [window] = windowsFor("goldenRush", "2026-01-17");
         const inRush = helsinkiTime("2026-01-17", window.from + 5);
-        const { capped, ...weekend } = await weekendLimits(user._id, SATURDAY);
+        const { capped, freePlays, ...weekend } = await weekendLimits(user._id, SATURDAY);
         assert.deepEqual(weekend, { on: true, perDay: 15, left: { standard: 15, premium: 15, vip: 15 } });
+        assert.deepEqual(freePlays, {}, "no FREE PLAY tickets held");
         assert.ok(capped.gamma, "Gamma's limits come along");
         for (let i = 0; i < 14; i++) await putAway(await flat(buyCard(user._id, "standard", SATURDAY)));
         const fifteenth = await flat(buyCard(user._id, "standard", inRush));
@@ -1205,6 +1208,104 @@ describe("the scratch routes", { skip: !uri ? "set MONGO_TEST_URI to run these" 
         assert.deepEqual([notice.amount, notice.ticketType], [before.premium, "gamma"]);
     });
 
+    test("two Gamma Golden Tickets at once never share the biggest pool: the first takes it, the next takes the biggest left", async () => {
+        const { claimJackpot, payJackpot } = require("../utils/scratch");
+        await setPools({ standard: 5000, premium: 60000, vip: 180000 });
+        const gammaWinner = async () => {
+            const user = await member(0);
+            const layout = layoutWith({ golden: 9, radioactive: 4 });
+            return ScratchCard.create({ user: user._id, ticketType: "gamma", layout, salt: "s", hash: "h", price: 0, status: "complete", scratched: [9], goldenFound: true });
+        };
+        const cards = [await gammaWinner(), await gammaWinner(), await gammaWinner()];
+
+        // All three claim at the same moment: every pool is won once, the biggest first.
+        const won = await Promise.all(cards.map((card) => claimJackpot(card)));
+        assert.deepEqual([...won].sort((a, b) => b - a), [180000, 60000, 5000], "never 180,000 twice");
+        assert.deepEqual(await pools(), { standard: STANDARD.jackpotSeed, premium: PREMIUM.jackpotSeed, vip: VIP.jackpotSeed });
+
+        // Paying them all out gives each card what it claimed, nothing more.
+        for (const card of cards) await payJackpot(card._id);
+        const paid = await Promise.all(cards.map(async (card) => (await ScratchCard.findById(card._id).lean()).jackpotAmount));
+        assert.deepEqual(paid, won);
+        assert.deepEqual(await pools(), { standard: STANDARD.jackpotSeed, premium: PREMIUM.jackpotSeed, vip: VIP.jackpotSeed });
+    });
+
+    test("a Gamma win a moment after another: the biggest pool as it is then, the next biggest if the first just emptied it", async () => {
+        const { claimJackpot } = require("../utils/scratch");
+        await setPools({ standard: 5000, premium: 60000, vip: 180000 });
+        const winner = async () => ScratchCard.create({ user: (await member(0))._id, ticketType: "gamma", layout: layoutWith({ golden: 9, radioactive: 4 }), salt: "s", hash: "h", price: 0, status: "complete", scratched: [9], goldenFound: true });
+        assert.equal(await claimJackpot(await winner()), 180000);
+        assert.equal(await claimJackpot(await winner()), 60000, "VIP's is back at its seed, so Premium's is the biggest");
+        assert.equal(await claimJackpot(await winner()), 5000);
+        assert.equal(await claimJackpot(await winner()), VIP.jackpotSeed, "all at their seeds: VIP's seed is the biggest");
+    });
+
+    // ---- FREE PLAY tickets ----
+
+    test("a FREE PLAY Gamma ticket plays for nothing: no points taken, nothing into the pools, and it's used up", async () => {
+        const { giveFreePlay, weekendLimits } = require("../utils/scratch");
+        const user = await member(100, 50);
+        await setPools({ standard: 1000, premium: 2000, vip: 3001 });
+        assert.equal(await giveFreePlay(user._id, "gamma", { event: { _id: new mongoose.Types.ObjectId(), title: "Heat at Kino Helios" } }), true);
+        assert.deepEqual(Object.keys((await weekendLimits(user._id)).freePlays), ["gamma"]);
+        assert.equal((await weekendLimits(user._id)).freePlays.gamma.eventTitle, "Heat at Kino Helios");
+
+        const { status, body } = await call(user, "POST", "/cards", { type: "gamma", freePlay: true });
+        assert.equal(status, 201);
+        assert.deepEqual([body.ticketType, body.price, body.spent, body.freePlay], ["gamma", 0, { pp: 0, ppp: 0 }, true]);
+        assert.deepEqual(await walletOf(user), { pp: 100, ppp: 50, lastPayoutDay: null });
+        assert.deepEqual(await pools(), { standard: 1000, premium: 2000, vip: 3001 }, "it cost nothing, so nothing goes in");
+        assert.equal(await WalletTx.countDocuments({ user: user._id }), 0, "no receipt: nothing was paid");
+        assert.deepEqual((await weekendLimits(user._id)).freePlays, {}, "used up");
+
+        // Its Golden Ticket wins the biggest pool like any Gamma card's.
+        await rig(body, layoutWith({ golden: 9, radioactive: 4 }));
+        assert.equal((await scratch(user, body, 9)).body.card.jackpotAmount, 3001);
+        assert.equal((await walletOf(user)).ppp, 50 + 3001);
+
+        const again = await call(user, "POST", "/cards", { type: "gamma", freePlay: true });
+        assert.equal(again.status, 409);
+        assert.match(again.body.error, /don't have a FREE PLAY Gamma ticket/);
+        assert.equal(await ScratchCard.countDocuments({ user: user._id }), 1, "nothing made");
+    });
+
+    test("FREE PLAY tickets don't stack, don't count towards Gamma's 1 a day, and aren't held back by it", async () => {
+        const { buyCard, giveFreePlay, weekendLimits } = require("../utils/scratch");
+        const user = await member(1000);
+        await setPools({ standard: 100, premium: 100, vip: 100 });
+        assert.equal(await giveFreePlay(user._id, "gamma"), true);
+        assert.equal(await giveFreePlay(user._id, "gamma"), false, "holding one already: no second");
+        assert.equal(await ScratchFreePlay.countDocuments({ user: user._id }), 1);
+
+        // Today's paid Gamma ticket first: the limit's reached...
+        await putAway(await flat(buyCard(user._id, "gamma", GAMMA_MONDAY)));
+        await assert.rejects(buyCard(user._id, "gamma", GAMMA_MONDAY), (error) => error.status === 403);
+        // ...but the FREE PLAY ticket still plays, and doesn't count.
+        const free = await flat(buyCard(user._id, "gamma", GAMMA_MONDAY, { freePlay: true }));
+        assert.deepEqual([free.price, free.freePlay], [0, true]);
+        await putAway(free);
+        assert.deepEqual((await weekendLimits(user._id, GAMMA_MONDAY)).capped.gamma, { perDay: 1, perWeek: 3, today: 1, thisWeek: 1, left: 0 });
+        assert.equal((await walletOf(user)).pp, 1000 - 33, "only the paid one cost anything");
+
+        // Played, another can be given.
+        assert.equal(await giveFreePlay(user._id, "gamma"), true);
+    });
+
+    test("a FREE PLAY card stuck pending gets its ticket back; account deletion takes them away", async () => {
+        const { forgetScratchPlayer, sweepScratchCards, STUCK_PENDING_MS } = require("../utils/scratch");
+        const user = await member(0);
+        const stuck = await ScratchCard.create({
+            user: user._id, ticketType: "gamma", layout: layoutWith({ golden: 9, radioactive: 4 }), salt: "s", hash: "h", price: 0,
+            freePlay: true, activeFor: user._id, createdAt: new Date(Date.now() - STUCK_PENDING_MS - 1000),
+        });
+        await ScratchCard.collection.updateOne({ _id: stuck._id }, { $set: { createdAt: new Date(Date.now() - STUCK_PENDING_MS - 1000) } });
+        await sweepScratchCards();
+        assert.equal(await ScratchCard.countDocuments({ _id: stuck._id }), 0);
+        assert.equal(await ScratchFreePlay.countDocuments({ user: user._id, ticketType: "gamma" }), 1, "the ticket back");
+        await forgetScratchPlayer(user._id);
+        assert.equal(await ScratchFreePlay.countDocuments({ user: user._id }), 0);
+    });
+
     test("Gamma cards are never doubled or rushed, and the weekend's count leaves them out", async () => {
         const { buyCard, weekendLimits } = require("../utils/scratch");
         const user = await member(100);
@@ -1216,6 +1317,7 @@ describe("the scratch routes", { skip: !uri ? "set MONGO_TEST_URI to run these" 
             perDay: 15,
             left: { standard: 15, premium: 15, vip: 15 },
             capped: { gamma: { perDay: 1, perWeek: 3, today: 1, thisWeek: 1, left: 0 } },
+            freePlays: {},
         });
     });
 

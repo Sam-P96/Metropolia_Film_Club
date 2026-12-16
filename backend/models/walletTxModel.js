@@ -92,6 +92,9 @@ const Schema = mongoose.Schema;
 //   adminGrant       P-PP sent by an admin from the admin panel (`other`: which
 //                    admin, `note`: what they wrote with it), newly made
 //                    (utils/admin.js)
+//   eventAward       P-PP for attending an event, with a Black & Gold pack,
+//                    from an event page's Reward Mode (`other`: which admin,
+//                    `note`: the event; utils/catflix/awards.js)
 //   loanCollector    Kaveri took it for King Loan Shark, out of the
 //                    wallet: only ever an admin's development button (at 12:00
 //                    he takes it from the payout before it reaches the wallet)
@@ -129,7 +132,7 @@ const walletTxSchema = new Schema({
             "catflixShop", "ruinRunEntry", "ruinRunCashOut", "kittyRaceBet", "kittyRaceWin", "kittyRaceRefund", "catflixGift", "catflixStolen", "catflixTrade", "catflixTradeBack", "catflixCoin",
             "poolBet", "poolWin", "poolRefund", "poolSideBet", "poolSideWin", "poolSideRefund", "poolShop",
             "crashBet", "crashWin", "crashRefund", "crashProtect", "forrestEntry", "forrestCashOut", "serpentBet", "serpentCashOut", "serpentEnduranceEntry", "serpentEndurancePot", "serpentRefund", "orcaBeg", "orcaForgive",
-            "quizPrize", "quizStreak", "adminGrant",
+            "quizPrize", "quizStreak", "adminGrant", "eventAward",
         ],
         required: true,
     },
@@ -160,7 +163,8 @@ const walletTxSchema = new Schema({
     serpent: {type: Schema.Types.ObjectId, ref: "SerpentRun", default: null},
     // The Catflix No Chill Ruin Run or Kitty Race a bet or win belongs to.
     catflix: {type: Schema.Types.ObjectId, default: null},
-    // An admin's note with P-PP they sent (adminGrant), if they wrote one.
+    // An admin's note with P-PP they sent (adminGrant), if they wrote one,
+    // or the event P-PP was awarded for attending (eventAward).
     note: {type: String},
     at: {type: Date, default: Date.now},
 });

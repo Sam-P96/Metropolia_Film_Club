@@ -53,8 +53,9 @@ function Count({ label, value, of }) {
 // loading placeholder: `stats` go under the title, `children` below the
 // perforation, `footer` at the bottom. `type` is its ticket type: every
 // colour in it comes from that type's theme (ticketThemes.js), set here as
-// CSS variables. Premium and VIP say which they are next to "Admit one".
-function TicketFrame({ type = DEFAULT_TICKET_TYPE, number, stats, children, footer }) {
+// CSS variables. Premium and VIP say which they are next to "Admit one";
+// a card played with a FREE PLAY ticket (`freePlay`) says "FREE PLAY".
+function TicketFrame({ type = DEFAULT_TICKET_TYPE, freePlay = false, number, stats, children, footer }) {
   const theme = ticketTheme(type)
   return (
     <div className="drop-shadow-[0_22px_32px_rgba(0,0,0,0.6)]" style={theme.vars}>
@@ -65,7 +66,7 @@ function TicketFrame({ type = DEFAULT_TICKET_TYPE, number, stats, children, foot
         <header className="flex flex-col px-5 pt-4" style={{ height: HEADER_HEIGHT }}>
           <Bulbs count={16} />
           <div className="mt-2 flex items-center justify-between gap-3 text-[10px] uppercase tracking-[0.3em] text-(--tk-fine)">
-            <span>{type === DEFAULT_TICKET_TYPE ? 'Admit one' : `${ticketType(type).name} · Admit one`}</span>
+            <span>{[type !== DEFAULT_TICKET_TYPE && ticketType(type).name, freePlay ? 'FREE PLAY' : 'Admit one'].filter(Boolean).join(' · ')}</span>
             <span>{number}</span>
           </div>
           <h2 className="mt-1 text-center font-['Bebas_Neue'] text-4xl leading-none tracking-wide text-(--tk-title) drop-shadow-[0_0_10px_var(--tk-title-glow)]">
@@ -230,6 +231,7 @@ export default function ScratchTicket({ game }) {
     >
       <TicketFrame
         type={type}
+        freePlay={card.freePlay}
         number={`No. ${String(card._id).slice(-6).toUpperCase()}`}
         stats={
           <div className="mt-3 flex flex-wrap justify-center gap-x-6 gap-y-1 text-sm" aria-live="polite">

@@ -221,8 +221,10 @@ const CATFLIX_TYPES = ["catflixGift", "catflixStolen"];
 // And (utils/catflix/awards.js):
 //   packAward  `actors[0]`, an admin, gave them a booster pack (`packKind`, a
 //              key of shared/catflix/rules.js packs): for attending an
-//              event (`note`: its title, as it was then), or from the
-//              admin panel (no note). No review.
+//              event (`note`: its title, as it was then; `amount`: the
+//              P-PP that came with it; `ticketType`: the Box Office Scratch
+//              FREE PLAY ticket that came with it), or from the admin
+//              panel (none of those). No review.
 const PACK_AWARD_TYPES = ["packAward"];
 // And Nekomusume: Kitty Race (utils/catflix/kittyRace.js):
 //   kittyRaceInvite  `actors[0]` opened a race for others to join, `race`:
@@ -343,10 +345,13 @@ const notificationSchema = new Schema({
     packKind: {type: String},
     // Nekomusume: Kitty Race: the race they're invited to (kittyRaceInvite).
     race: {type: Schema.Types.ObjectId, ref: "CatflixRace"},
-    // Box Office Scratch's Golden Rush: when the window starts and ends.
+    // Box Office Scratch's Golden Rush: when the window starts and ends
+    // (`to` null for one an admin started, until they end it), and who else
+    // heard: "one" (only them), "some" or "everyone".
     rush: {
         from: {type: Date},
         to: {type: Date},
+        shared: {type: String},
     },
     // Kino Poker: a win's hands won and best hand.
     poker: {

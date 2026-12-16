@@ -1,4 +1,4 @@
-import { POKER } from '../../../../shared/poker/config.js'
+import { POKER, stakesFor } from '../../../../shared/poker/config.js'
 import { GLASS } from './style'
 
 const SECTION = `${GLASS} p-5 text-sm text-white/80`
@@ -24,7 +24,8 @@ const RANKINGS = [
 // How to play Kino Poker. The numbers come from shared/poker/config.js, so
 // this never goes out of date.
 export default function HowToPlay() {
-  const { blinds, buyIn, timers, seats, minPlayers, maxDraw } = POKER
+  const { blinds, buyIn, stakes, botStack, timers, seats, minPlayers, maxDraw } = POKER
+  const high = stakesFor(500000)
   const bots = Object.values(POKER.bots).map((bot) => bot.name)
 
   return (
@@ -47,7 +48,7 @@ export default function HowToPlay() {
         <h2 className={HEADING}>A hand of 5-Card Draw</h2>
         <ol className="mt-2 flex list-decimal flex-col gap-1.5 pl-5">
           <li>
-            The two players left of the dealer {strong('D')} put in the blinds: {blinds.small} and {blinds.big}.
+            The two players left of the dealer {strong('D')} put in the blinds: {blinds.small} and {blinds.big}, or more at higher stakes (see Points).
           </li>
           <li>Everyone gets five cards, face down. Only you can see yours.</li>
           <li>A round of betting, starting left of the big blind.</li>
@@ -94,7 +95,13 @@ export default function HowToPlay() {
         <h2 className={HEADING}>Points</h2>
         <ul className={LIST}>
           <li>
-            Buy in for {buyIn.min} to {buyIn.max} points. It spends your {strong('PP first')}, then P-PP.
+            Buy in for {buyIn.min} points or more, as much as you have. It spends your {strong('PP first')}, then P-PP.
+          </li>
+          <li>
+            The biggest buy-in at the table sets the {strong('stakes')}. Up to {stakes.per} points the blinds are {blinds.small}/{blinds.big} and each bot
+            sits down with {botStack}. Bigger buy-ins raise the blinds and the bots&apos; stacks to match, so the game keeps the same pace, only for more: a
+            500,000 buy-in plays blinds of {high.small.toLocaleString('en-US')}/{high.big.toLocaleString('en-US')} against bots with{' '}
+            {high.botStack.toLocaleString('en-US')} each. Anyone can still sit down with {buyIn.min}, though at high stakes it won&apos;t last long.
           </li>
           <li>
             Leave the table and your chips go back to your wallet. You get your PP back, less anything you lost, and everything you won is{' '}

@@ -54,3 +54,41 @@ export function setMcuPhase(tmdbId, phase) {
 export function removeMcuFilm(tmdbId) {
   return api(`/admin/mcu/${tmdbId}`, { method: 'DELETE' })
 }
+
+// The Admin Event Page (/admin/events). Each resolves to everything the
+// page shows: { goldenRush, vipAllDay, slots, crash }
+// (backend/utils/adminEvents.js eventsView).
+export function getAdminEvents() {
+  return api('/admin/events')
+}
+
+// Starts a Golden Rush, telling `notify` (['nobody'], ['everyone'], or
+// 'random' and/or 'someone', the member `someone`).
+export function startGoldenRush(notify, someone = null) {
+  return api('/admin/events/golden-rush', { method: 'POST', body: { notify, someone } })
+}
+
+export function endGoldenRush() {
+  return api('/admin/events/golden-rush', { method: 'DELETE' })
+}
+
+// VIP scratch tickets on sale all day (`on`), or only in their hours.
+export function setVipAllDay(on) {
+  return api('/admin/events/vip', { method: 'PUT', body: { on } })
+}
+
+// Kino Kasino's RTPs in whole percent: any of { richestRtp, poorestRtp,
+// soloRtp, inactiveRtp }. resetSlotRtps: Reset to Traditional.
+export function setSlotRtps(values) {
+  return api('/admin/events/slots', { method: 'PATCH', body: values })
+}
+
+export function resetSlotRtps() {
+  return api('/admin/events/slots', { method: 'DELETE' })
+}
+
+// Box Office Crash: any of { rtp (whole percent, null for the traditional
+// one), dailyLimits, protectAll }.
+export function setCrashEvents(values) {
+  return api('/admin/events/crash', { method: 'PATCH', body: values })
+}
