@@ -47,9 +47,17 @@ export function getComparable() {
   return api('/picker/compare')
 }
 
-// { scope, me, them, films, mine, theirs, agreement }.
-export function getComparison(userId, scope) {
-  return api(`/picker/compare/${userId}?scope=${scope === 'mcu' ? 'mcu' : 'all'}`)
+// Every two members whose ranking they can compare (themselves among
+// them), most alike first: { scope, users, pairs: [{ a, b (ids),
+// agreement, shared }] }.
+export function getComparePairs(scope) {
+  return api(`/picker/compare/pairs?scope=${scope === 'mcu' ? 'mcu' : 'all'}`)
+}
+
+// { scope, me, them, films, mine, theirs, agreement }: theirs next to
+// `userId`'s, or with `andId`, `userId`'s (me) next to `andId`'s (them).
+export function getComparison(userId, scope, andId = null) {
+  return api(`/picker/compare/${userId}?scope=${scope === 'mcu' ? 'mcu' : 'all'}${andId ? `&and=${andId}` : ''}`)
 }
 
 // Another tab picked first: the page opens the mode again.
@@ -103,4 +111,10 @@ export function undoInFriendRanking(view) {
 }
 export function rankFriendRankingAgain(id) {
   return api(`/picker/friends/${id}/again`, { method: 'POST' })
+}
+
+// Deletes it for everyone if they made it, else takes it off their lists
+// (leaving it): { deleted }.
+export function deleteFriendRanking(id) {
+  return api(`/picker/friends/${id}`, { method: 'DELETE' })
 }

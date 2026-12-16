@@ -11,6 +11,7 @@ import { PLACE_COLOURS } from './pickerText'
 //   byId          the films, by TMDB id
 //   agreement     0 to 100, or null with fewer than 2 films in common
 //   what          the films, in a few words ("shared MCU films")
+//   className     its spacing
 
 function verdict(score) {
   if (score == null) return 'Not enough films in common yet.'
@@ -51,9 +52,9 @@ function Column({ who, order, byId, otherAt }) {
 
 const placesOf = (order) => new Map(order.map((id, i) => [id, i]))
 
-export default function Comparison({ a, b, orderA, orderB, byId, agreement, what = 'shared films' }) {
+export default function Comparison({ a, b, orderA, orderB, byId, agreement, what = 'shared films', className = 'mt-6' }) {
   return (
-    <section className="mt-6">
+    <section className={className}>
       <div className="flex flex-wrap items-center gap-4 rounded-2xl border border-brand-gold/40 bg-brand-gold/[0.07] p-5">
         <span className="font-['Bebas_Neue'] text-6xl leading-none text-brand-gold">{agreement == null ? '–' : `${agreement}%`}</span>
         <div>
