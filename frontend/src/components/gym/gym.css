@@ -549,6 +549,142 @@
   stroke: #1a1300;
 }
 
+/* The pocket lock (PocketLock.jsx): over the whole site, black (next to
+   nothing on most phones' screens), and taking no notice of a touch but a
+   slide along the bottom. */
+.gk.lock {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: calc(20px + env(safe-area-inset-top, 0px)) 24px calc(28px + var(--safe));
+  background: #000;
+  text-align: center;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  overscroll-behavior: none;
+}
+.gk .lock-top {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.gk .lock-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--dim);
+}
+.gk .lock-badge svg,
+.gk .slide .knob svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.gk .lock-mid {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  width: 100%;
+}
+.gk .lock-clock {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(70vw, 42vh, 280px);
+  aspect-ratio: 1;
+}
+.gk .lock-clock svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+.gk .lock-clock circle {
+  fill: none;
+  stroke: rgb(255 255 255 / 0.12);
+  stroke-width: 4;
+}
+.gk .lock-clock .p {
+  stroke: var(--red);
+  stroke-linecap: round;
+}
+.gk .lock-clock.done .p {
+  stroke: var(--gold);
+}
+.gk .lock-what {
+  font-weight: 600;
+  color: var(--dim);
+}
+.gk .lock-time {
+  font: 400 76px/1.05 var(--head);
+  letter-spacing: 0.02em;
+  color: #fff;
+}
+.gk .lock-clock.done .lock-what,
+.gk .lock-clock.done .lock-time {
+  color: var(--gold);
+}
+.gk .lock-next {
+  max-width: 340px;
+  font-size: 18px;
+  color: #fff;
+}
+.gk .slide {
+  position: relative;
+  flex: none;
+  width: 100%;
+  max-width: 360px;
+  height: 64px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: rgb(255 255 255 / 0.07);
+}
+.gk .slide span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding-left: 40px;
+  color: var(--dim);
+  font-weight: 600;
+  pointer-events: none;
+}
+.gk .slide .knob {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: var(--gold);
+  color: #1a1300;
+  touch-action: none;
+  cursor: grab;
+}
+.gk .slide .knob.back {
+  transition: transform 0.25s ease;
+}
+.gk .slide .knob svg {
+  width: 24px;
+  height: 24px;
+  stroke-width: 2.4;
+}
+
 /* Sheets and forms */
 .gk dialog {
   width: 100%;

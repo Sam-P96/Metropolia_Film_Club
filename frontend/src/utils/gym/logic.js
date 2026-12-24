@@ -153,7 +153,7 @@ export function startRest(log, i, j) {
   const e = exerciseOf(log, a.items[i].ex)
   const s = a.items[i].sets[j]
   const prev = a.rest && { ...a.rest, prev: null }
-  a.rest = setsLeft(a) ? { start: Date.now(), dur: s.done < s.r ? e.restFail : e.rest, i, j, rang: false, prev } : null
+  a.rest = setsLeft(a) ? { start: Date.now(), dur: s.done < s.r ? e.restFail : e.rest, i, j, prev } : null
 }
 
 // Back to not done. If this set started the timer, the rest it
@@ -181,10 +181,7 @@ export function tapSet(log, i, j) {
     startRest(log, i, j)
   } else if (s.done > 0) {
     s.done = Math.max(0, s.done - by)
-    if (mine && e) {
-      a.rest.dur = e.restFail
-      if (Date.now() - a.rest.start < a.rest.dur * 1e3) a.rest.rang = false
-    }
+    if (mine && e) a.rest.dur = e.restFail
   } else clearSet(log, i, j)
 }
 
@@ -326,11 +323,11 @@ export function nextSetText(cur) {
 }
 
 // The rest timer while it runs, or how long the workout's been going:
-// { r (the rest), seconds, state ('run', 'done' once it's rung, or '') }.
+// { r (the rest), seconds, state ('run', 'done' once it's run out, or '') }.
 export function timerOf(a, now) {
   const r = a.rest
   const seconds = (now - (r?.start ?? a.start)) / 1e3
-  return { r, seconds, state: r ? (r.rang ? 'done' : 'run') : '' }
+  return { r, seconds, state: r ? (seconds >= r.dur ? 'done' : 'run') : '' }
 }
 
 // ---------- Plates ----------

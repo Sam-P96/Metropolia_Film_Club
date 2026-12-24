@@ -56,13 +56,22 @@ const within = (value, low, high, fallback) => {
   return Number.isFinite(number) ? Math.min(high, Math.max(low, Math.round(number))) : fallback
 }
 
+// A barbell's own weight: the usual 20, 15 and 10kg bars, or any other from
+// 1 to 100kg (an EZ bar, a trap bar, a 45lb bar), to two decimals.
+export const BARS = [20, 15, 10]
+export const BAR_MIN = 1
+export const BAR_MAX = 100
+export const barWeight = (value, fallback = 20) => {
+  const bar = Number(value)
+  return Number.isFinite(bar) && bar >= BAR_MIN && bar <= BAR_MAX ? Math.round(bar * 100) / 100 : fallback
+}
+
 // One exercise as a shared plan has it: what it is, its sets, reps and rest
 // times. Anything odd in it is put right, so a plan always opens.
 export function planExercise(exercise) {
   const type = Object.hasOwn(EXERCISE_TYPES, exercise?.type) ? exercise.type : 'machine'
   const timed = type === 'timed'
   const step = Number(exercise?.step)
-  const bar = Number(exercise?.bar)
   return {
     name: String(exercise?.name ?? '').trim().slice(0, 40) || 'Exercise',
     type,
@@ -71,7 +80,7 @@ export function planExercise(exercise) {
     step: !timed && [0, 1, 2, 2.5, 5].includes(step) ? step : 0,
     rest: within(exercise?.rest, 15, 900, 180),
     restFail: within(exercise?.restFail, 15, 900, 300),
-    bar: type === 'barbell' ? ([20, 15, 10].includes(bar) ? bar : 20) : 0,
+    bar: type === 'barbell' ? barWeight(exercise?.bar) : 0,
   }
 }
 

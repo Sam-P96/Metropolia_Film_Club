@@ -190,6 +190,9 @@ export function ActiveWorkout({ log, view, act }) {
             Warmup
           </button>
         </div>
+        <button type="button" className="ib" onClick={act.lock} aria-label="Lock the screen, for your pocket">
+          <Icon name="lock" />
+        </button>
         <button type="button" className="ib" onClick={act.done} aria-label="Finish workout">
           <Icon name="tick" />
         </button>
@@ -235,7 +238,7 @@ export function Dock({ log, view, now, act }) {
           <span>
             {r ? (
               <>
-                {r.rang ? 'Go! ' : ''}
+                {state === 'done' ? 'Go! ' : ''}
                 {mmss(seconds)}
                 <span>/{mmss(r.dur)}</span>
               </>

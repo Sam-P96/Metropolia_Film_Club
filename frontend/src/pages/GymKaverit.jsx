@@ -34,7 +34,7 @@ import {
   workoutOf,
 } from '../utils/gym/logic'
 import { LIBRARY } from '../utils/gym/search'
-import { ring, wakeAudio } from '../utils/gym/sound'
+import { clearRestBell, onRestBell, ring, setRestBell, wakeAudio } from '../utils/gym/sound'
 import { Icon, Logo } from '../components/gym/GymParts'
 import TodayView from '../components/gym/TodayView'
 import { ActiveWorkout, Dock } from '../components/gym/ActiveWorkout'
@@ -44,6 +44,8 @@ import HistoryView from '../components/gym/HistoryView'
 import { ExerciseSheet, HistorySheet, WorkoutSheet } from '../components/gym/EditSheets'
 import { FinishSheet, LoadSheet, MenuSheet, NoteSheet, SwapSheet, TimerSheet } from '../components/gym/WorkoutSheets'
 import { PlanSheet, ShareSheet } from '../components/gym/ShareSheets'
+import PocketLock from '../components/gym/PocketLock'
+import { enterFullScreen, leaveFullScreen } from '../utils/gym/screen'
 
 // Gym Kaverit, the first Kino Kaverit Extra app: a workout log. Workouts
 // take turns; tap a circle as each set's done and the rest timer starts,
@@ -65,6 +67,20 @@ const START_VIEW = { tab: 'today', inWorkout: false, warm: false, focus: 0, px: 
 // A common exercise from the search, set up as its kind usually is.
 const PRESETS = { dumbbell: { w: 10, step: 2 }, bodyweight: { w: 0 }, timed: { w: 0, reps: 30, rest: 60, restFail: 90 } }
 const EXERCISE_FIELDS = ['id', 'name', 'type', 'sets', 'reps', 'w', 'step', 'rest', 'restFail', 'bar', 'note']
+
+// This browser, for the rest timer's bell: it rings only on the device the
+// workout was last touched on (`rest.by`), the one in their hand, not on a
+// laptop left open on the page with an older copy of the log.
+function thisDevice() {
+  try {
+    let id = localStorage.getItem('gym-kaverit-device')
+    if (!id) localStorage.setItem('gym-kaverit-device', (id = newId()))
+    return id
+  } catch {
+    return 'here'
+  }
+}
+const DEVICE = thisDevice()
 
 function ExtraGate({ onTurnOn, busy, error }) {
   return (
@@ -108,6 +124,8 @@ export default function GymKaverit() {
   const [now, setNow] = useState(() => Date.now())
   const [waiting, setWaiting] = useState([])
   const [gate, setGate] = useState({ busy: false, error: null })
+  // The pocket lock (components/gym/PocketLock.jsx), during a workout.
+  const [locked, setLocked] = useState(false)
   const pushOn = Boolean(user?.push?.enabled && user.push.kinds?.gymRest)
 
   // What the timer reads between renders.
@@ -127,6 +145,7 @@ export default function GymKaverit() {
       const result = fn(l)
       if (result === false) return false
       l.active.last = Date.now()
+      if (l.active.rest) l.active.rest.by = DEVICE
     })
 
   // Plans friends shared, waiting for an answer.
@@ -159,15 +178,14 @@ export default function GymKaverit() {
     setParams({}, { replace: true })
   }, [ready, planParam, setParams])
 
-  // The clock, while a workout's open: the timer, its ring, and ending a
-  // workout left for 8 hours.
+  // The clock, while a workout's open: the timer, and ending a workout left
+  // for 8 hours.
   const working = Boolean(log?.active)
   useEffect(() => {
     if (!working) return
     const tick = () => {
-      const { gym: store, view: shown } = live.current
-      const current = store.log
-      const a = current?.active
+      const store = live.current.gym
+      const a = store.log?.active
       const t = Date.now()
       setNow(t)
       if (!a) return
@@ -181,19 +199,8 @@ export default function GymKaverit() {
         if (ended === 'closed') showToast(`${a.name} closed after 8 hours. Nothing was logged.`)
         setViewState((v) => ({ ...v, inWorkout: false, tab: 'today' }))
         setSheet(null)
-        return
-      }
-      if (a.rest && !a.rest.rang && t - a.rest.start >= a.rest.dur * 1e3) {
-        store.change((l) => {
-          if (!l.active?.rest) return false
-          l.active.rest.rang = true
-        })
-        ring(current.sound)
-        if (t - a.rest.start - a.rest.dur * 1e3 < 6e4 && !document.hidden) {
-          clearTimeout(bannerTimer.current)
-          setBanner(nextSetText(currentSet(current, shown)))
-          bannerTimer.current = setTimeout(() => setBanner(null), 6000)
-        }
+        setLocked(false)
+        leaveFullScreen()
       }
     }
     tick()
@@ -205,19 +212,47 @@ export default function GymKaverit() {
     }
   }, [working, showToast])
 
-  // Rest is over, with the page closed: a push notification from the
-  // server, set whenever the rest timer starts or changes.
+  // When the rest timer runs out: the bell (utils/gym/sound.js), set again
+  // whenever the timer starts, changes or stops. A rest that's already run
+  // out has nothing to ring for. It isn't cleared as the page closes, so it
+  // still rings on the rest of the site.
   const rest = log?.active?.rest
-  const restAt = rest && !rest.rang ? rest.start + rest.dur * 1e3 : null
+  const restAt = rest ? rest.start + rest.dur * 1e3 : null
+  const bellHere = Boolean(restAt) && (rest.by ?? DEVICE) === DEVICE
+  const sound = log?.sound ?? 'bell'
+  useEffect(() => {
+    if (!ready) return
+    if (bellHere) setRestBell(restAt, sound)
+    else clearRestBell()
+  }, [ready, bellHere, restAt, sound])
+
+  // The bell rang: what's next, on the page, if it's in view.
+  useEffect(
+    () =>
+      onRestBell(() => {
+        if (document.hidden) return
+        const { gym: store, view: shown } = live.current
+        if (!store.log?.active) return
+        clearTimeout(bannerTimer.current)
+        setBanner(nextSetText(currentSet(store.log, shown)))
+        bannerTimer.current = setTimeout(() => setBanner(null), 6000)
+      }),
+    []
+  )
+
+  // Rest is over, with the page closed: a push notification from the
+  // server, set whenever the rest timer starts or changes, while it's
+  // still running (one already run out isn't sent again).
   const restBody = restAt ? nextSetText(currentSet(log, view)) : ''
   const sentRest = useRef('')
   useEffect(() => {
     if (!pushOn) return
-    const key = restAt ? `${restAt} ${restBody}` : ''
+    const running = restAt && restAt > Date.now() ? restAt : null
+    const key = running ? `${running} ${restBody}` : ''
     if (key === sentRest.current) return
     const hadOne = sentRest.current
     sentRest.current = key
-    if (restAt) setRestAlert(restAt, restBody).catch(() => {})
+    if (running) setRestAlert(running, restBody).catch(() => {})
     else if (hadOne) setRestAlert(null).catch(() => {})
   }, [pushOn, restAt, restBody])
 
@@ -247,6 +282,7 @@ export default function GymKaverit() {
     // The Workout tab
     start: (id) => {
       wakeAudio()
+      setLocked(false)
       gym.change((l) => startWorkout(l, id))
       setView({ inWorkout: true, warm: false, focus: 0 })
     },
@@ -275,6 +311,17 @@ export default function GymKaverit() {
       }),
 
     // The open workout
+    lock: () => {
+      wakeAudio()
+      enterFullScreen()
+      setSheet(null)
+      setView({ inWorkout: true })
+      setLocked(true)
+    },
+    unlock: () => {
+      setLocked(false)
+      leaveFullScreen()
+    },
     warm: (on) => setView({ warm: on }),
     tapSet: (i, j) => {
       work((l) => tapSet(l, i, j))
@@ -359,7 +406,6 @@ export default function GymKaverit() {
         const r = l.active.rest
         if (!r) return false
         r.dur = Math.max(15, r.dur + by)
-        if (Date.now() - r.start < r.dur * 1e3) r.rang = false
       }),
     setRestTime: (id, key, value) =>
       gym.change((l) => {
@@ -614,7 +660,7 @@ export default function GymKaverit() {
   const savingNote = gym.saving === 'failed' ? 'Not saved yet. Trying again…' : gym.saving === 'saving' || gym.saving === 'waiting' ? 'Saving…' : ''
 
   return (
-    <div className={`gk ${mini ? 'mini' : ''}`} onPointerDownCapture={wakeAudio}>
+    <div className={`gk ${mini ? 'mini' : ''}`} onPointerDownCapture={wakeAudio} onKeyDownCapture={wakeAudio}>
       <div className="wrap">
         {inWorkout ? (
           <ActiveWorkout log={log} view={view} act={act} />
@@ -650,7 +696,7 @@ export default function GymKaverit() {
               <span className="clock">
                 {mini.r ? (
                   <>
-                    {mini.r.rang ? 'Go! ' : ''}
+                    {mini.state === 'done' ? 'Go! ' : ''}
                     {mmss(mini.seconds)}
                     <span>/{mmss(mini.r.dur)}</span>
                   </>
@@ -672,6 +718,8 @@ export default function GymKaverit() {
       )}
 
       {renderSheet()}
+
+      {locked && log.active && <PocketLock log={log} view={view} now={now} onUnlock={act.unlock} />}
 
       {banner && (
         <button type="button" className="push" role="status" onClick={() => setBanner(null)}>

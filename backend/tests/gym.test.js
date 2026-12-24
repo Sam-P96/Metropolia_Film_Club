@@ -150,6 +150,11 @@ describe("Gym Kaverit", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbNa
         ]);
         const odd = planOf({ exercises: [{ id: "a", name: " ", type: "laser", sets: 99, reps: -3, step: 7, rest: "x" }], workouts: [{ id: "w", name: "W", ex: ["a", "missing"] }] }, ["w"]);
         assert.deepEqual(odd[0].ex, [{ name: "Exercise", type: "machine", sets: 10, reps: 1, step: 0, rest: 180, restFail: 300, bar: 0 }], "anything odd is put right");
+
+        const bars = (bar) => planOf({ exercises: [{ id: "a", name: "Curl", type: "barbell", bar }], workouts: [{ id: "w", name: "W", ex: ["a"] }] }, ["w"])[0].ex[0].bar;
+        assert.equal(bars(7.5), 7.5, "a custom bar is kept");
+        assert.equal(bars(20.4117), 20.41, "to two decimals");
+        assert.deepEqual([bars(0), bars(500), bars("heavy")], [20, 20, 20], "a bar that can't be is the usual 20kg");
     });
 
     test("Accepting a plan: their own exercises are used by name, new ones start at the weights they chose, and names don't clash", () => {

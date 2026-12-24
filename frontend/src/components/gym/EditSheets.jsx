@@ -1,4 +1,5 @@
-import { words } from '../../../../shared/gym/plans.js'
+import { useState } from 'react'
+import { BARS, BAR_MAX, BAR_MIN, barWeight, words } from '../../../../shared/gym/plans.js'
 import { TYPES, exerciseOf, liveExercises, mmss, n2, parseKg, planText, usedIn } from '../../utils/gym/logic'
 import { LIBRARY, POPULAR, rank, sameWords } from '../../utils/gym/search'
 import { Chip, Chips, Grip, Icon, Sheet, Sortable, Stepper, WeightPicker } from './GymParts'
@@ -6,6 +7,68 @@ import { Chip, Chips, Grip, Icon, Sheet, Sortable, Stepper, WeightPicker } from 
 // Gym Kaverit's sheets for making and changing things: an exercise, a
 // workout (with the exercise search), and a finished workout in History.
 // Each sheet's draft is `sheet`; `patch` changes it.
+
+// A barbell's weight: 20, 15 or 10kg, or Custom, typed in. Choosing a bar
+// heavier than the exercise's weight brings the weight up to it (a typed
+// one once they're done typing, so "50" put right to "5" leaves it be).
+function BarWeight({ sheet, patch }) {
+  const [custom, setCustom] = useState(() => !BARS.includes(sheet.bar))
+  const [text, setText] = useState(() => n2(sheet.bar))
+  const choose = (bar) => patch({ bar, ...(sheet.w < bar && { w: bar }), error: null })
+  const typed = barWeight(parseKg(text), null)
+
+  return (
+    <div>
+      <Chips label="Bar weight">
+        {BARS.map((x) => (
+          <Chip
+            key={x}
+            className="num"
+            on={!custom && sheet.bar === x}
+            onClick={() => {
+              setCustom(false)
+              setText(n2(x))
+              choose(x)
+            }}
+          >
+            {x}kg
+          </Chip>
+        ))}
+        <Chip on={custom} onClick={() => setCustom(true)}>
+          Custom
+        </Chip>
+      </Chips>
+      {custom && (
+        <div className="row" style={{ marginTop: 10, gap: 10 }}>
+          <input
+            className="in num"
+            style={{ maxWidth: 120 }}
+            inputMode="decimal"
+            autoComplete="off"
+            aria-label="Bar weight in kg"
+            aria-invalid={typed === null}
+            value={text}
+            onChange={(event) => {
+              setText(event.target.value)
+              const bar = barWeight(parseKg(event.target.value), null)
+              if (bar !== null) patch({ bar, error: null })
+            }}
+            onBlur={() => {
+              setText(n2(sheet.bar))
+              if (sheet.w < sheet.bar) patch({ w: sheet.bar })
+            }}
+          />
+          <span className="dim">kg</span>
+          {typed === null && (
+            <span className="sm err">
+              {BAR_MIN} to {BAR_MAX}kg
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
 
 export function ExerciseSheet({ log, sheet, patch, act }) {
   const timed = sheet.type === 'timed'
@@ -16,7 +79,7 @@ export function ExerciseSheet({ log, sheet, patch, act }) {
     if (type === 'timed') changes.reps = 30
     else if (sheet.type === 'timed') changes.reps = 10
     if (type === 'bodyweight') changes.w = 0
-    if (type === 'barbell' && sheet.w < 20) changes.w = 20
+    if (type === 'barbell' && sheet.w < changes.bar) changes.w = changes.bar
     patch(changes)
   }
   const toggleWorkout = (id) => patch({ wos: sheet.wos.includes(id) ? sheet.wos.filter((x) => x !== id) : [...sheet.wos, id] })
@@ -50,7 +113,7 @@ export function ExerciseSheet({ log, sheet, patch, act }) {
       {!timed && (
         <div>
           <span className="lab">{sheet.type === 'bodyweight' ? 'Added weight (0 for none)' : 'Weight'}</span>
-          <WeightPicker key={`${sheet.type} ${sheet.id}`} weight={sheet.w} type={sheet.type} onChange={(w) => patch({ w })} />
+          <WeightPicker key={`${sheet.type} ${sheet.id} ${sheet.bar}`} weight={sheet.w} type={sheet.type} onChange={(w) => patch({ w })} />
         </div>
       )}
       <div className="two">
@@ -66,15 +129,7 @@ export function ExerciseSheet({ log, sheet, patch, act }) {
           ))}
         </Chips>
       )}
-      {sheet.type === 'barbell' && (
-        <Chips label="Bar weight">
-          {[20, 15, 10].map((x) => (
-            <Chip key={x} className="num" on={sheet.bar === x} onClick={() => patch({ bar: x })}>
-              {x}kg
-            </Chip>
-          ))}
-        </Chips>
-      )}
+      {sheet.type === 'barbell' && <BarWeight sheet={sheet} patch={patch} />}
       <Chips label="In these workouts">
         {log.workouts.length ? (
           log.workouts.map((w) => (

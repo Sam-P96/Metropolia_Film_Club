@@ -17,9 +17,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exercises (barbell, dumbbell, machine, bodyweight or timed) and put them
   in workouts, which take turns. During a workout, tap a circle as each set
   is done and the rest timer starts (a longer rest after missed reps); tap
-  again to take a rep off, hold to clear. Warmup sets, plates per side,
-  swapping or skipping an exercise, notes, and reordering by dragging. The
-  timer rings when rest is over, and a workout left for 8 hours ends by
+  again to take a rep off, hold to clear. Warmup sets, plates per side
+  (on a 20, 15 or 10kg bar, or a custom one from 1 to 100kg), swapping or
+  skipping an exercise, notes, and reordering by dragging. The timer
+  rings once, on time, when rest is over, also on the rest of the site
+  if the member has left Gym Kaverit. It never rings late (opening or
+  reloading the page, or unlocking the phone, after a rest ran out), and
+  only on the device the workout was last touched on. The lock button
+  during a workout puts up a pocket lock: the screen stays on (so the
+  bell can ring), full screen where the phone allows it, and a black
+  screen with the rest timer and the next set that ignores every touch
+  but one finger sliding "Slide to unlock" all the way along. It unlocks
+  by itself when the workout ends. A workout left for 8 hours ends by
   itself. Finishing shows the time, sets, total lifted, new personal
   records, and next time's weights (up when every rep was hit, lighter
   after 3 misses in a row), for the member to accept or not. Progress
