@@ -23,10 +23,15 @@ export function getCurrentUserId() {
 }
 
 // Keeps the stored login in step when the member changes a setting it
-// carries, like PVP.
+// carries, like PVP, and tells whatever shows it (hooks/useCurrentUser.js):
+// Kino Kaverit Extra puts Extra in the menu straight away.
+export const CURRENT_USER_EVENT = 'current-user-changed'
+
 export function updateCurrentUser(changes) {
   const user = getCurrentUser()
-  if (user) localStorage.setItem('user', JSON.stringify({ ...user, ...changes }))
+  if (!user) return
+  localStorage.setItem('user', JSON.stringify({ ...user, ...changes }))
+  window.dispatchEvent(new Event(CURRENT_USER_EVENT))
 }
 
 // Logins expire after 3 days, but the stored one stays until it's removed.

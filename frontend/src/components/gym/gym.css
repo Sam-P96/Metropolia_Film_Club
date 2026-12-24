@@ -1,0 +1,1026 @@
+/* Gym Kaverit (pages/GymKaverit.jsx): the site's colours on a background
+   darker than its own, nearly black, as in the prototype
+   (shared/prototype/Kino Kaverit workout prototype.html). Everything is
+   under .gk, so none of it reaches the rest of the site. */
+
+.gk {
+  --red: #c7253e;
+  --gold: #fabc3f;
+  --maroon: #821131;
+  --plum: #2d1b47;
+  --text: #e8e3ed;
+  --dim: #aea4ba;
+  --line: rgb(255 255 255 / 0.12);
+  --card: rgb(45 27 71 / 0.38);
+  --safe: env(safe-area-inset-bottom, 0px);
+  --head: 'Bebas Neue', Impact, 'Arial Narrow', sans-serif;
+  min-height: 100%;
+  color: var(--text);
+  background: linear-gradient(160deg, #050307 0%, #0a0610 50%, #120a1d 100%);
+  font:
+    16px/1.5 ui-sans-serif,
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  overflow-x: clip;
+  -webkit-tap-highlight-color: transparent;
+}
+.gk *,
+.gk *::before,
+.gk *::after {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.gk [hidden] {
+  display: none !important;
+}
+.gk h1,
+.gk h2,
+.gk h3,
+.gk p {
+  margin: 0;
+}
+.gk h1 {
+  font: 400 44px/1 var(--head);
+  letter-spacing: 0.02em;
+  color: #fff;
+}
+.gk h2 {
+  font: 400 26px/1.1 var(--head);
+  letter-spacing: 0.03em;
+  color: #fff;
+}
+.gk h3 {
+  font-size: 17px;
+  font-weight: 600;
+  color: #fff;
+}
+.gk button,
+.gk input,
+.gk select,
+.gk textarea {
+  font: inherit;
+  color: inherit;
+}
+.gk button {
+  cursor: pointer;
+  border: 0;
+  background: none;
+  padding: 0;
+  touch-action: manipulation;
+}
+.gk :focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+.gk .dim {
+  color: var(--dim);
+}
+.gk .sm {
+  font-size: 14px;
+  line-height: 1.45;
+}
+.gk .num {
+  font-variant-numeric: tabular-nums;
+}
+@media (prefers-reduced-motion: reduce) {
+  .gk *,
+  .gk *::before,
+  .gk *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.gk .wrap {
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 0 16px calc(110px + var(--safe));
+}
+.gk.mini .wrap {
+  padding-bottom: calc(170px + var(--safe));
+}
+.gk .top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 0 18px;
+}
+.gk .mark {
+  font: 400 24px/1 var(--head);
+  letter-spacing: 0.06em;
+  color: #fff;
+}
+.gk .mark b {
+  color: var(--gold);
+  font-weight: 400;
+}
+.gk .back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  color: var(--dim);
+  font-size: 14px;
+}
+.gk .back:hover {
+  color: #fff;
+}
+.gk .saving {
+  font-size: 12px;
+  color: var(--dim);
+}
+.gk .saving.bad {
+  color: #ff9dab;
+}
+.gk .stack {
+  display: grid;
+  gap: 14px;
+}
+.gk .card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 16px;
+}
+.gk .row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.gk .sp {
+  justify-content: space-between;
+}
+.gk .grow {
+  flex: 1;
+}
+.gk .btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 18px;
+  border-radius: 99px;
+  font-weight: 650;
+  border: 1px solid rgb(255 255 255 / 0.2);
+  background: rgb(255 255 255 / 0.06);
+  color: #fff;
+  text-align: center;
+  line-height: 1.2;
+}
+.gk .btn.red {
+  background: var(--red);
+  border-color: var(--red);
+}
+.gk .btn.gold {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: #1a1300;
+}
+.gk .btn.wide {
+  width: 100%;
+}
+.gk .btn.bad {
+  border-color: rgb(199 37 62 / 0.7);
+  color: #ff9dab;
+}
+.gk .btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.gk .ib {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--text);
+  flex: none;
+}
+.gk .ib:disabled {
+  opacity: 0.25;
+}
+.gk .ib svg,
+.gk .btn svg,
+.gk .tabs svg,
+.gk .back svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+.gk .li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  text-align: left;
+}
+.gk .li:first-child {
+  border-top: 0;
+}
+.gk .av {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--red);
+  color: #fff;
+  font-weight: 700;
+  font-size: 14px;
+  flex: none;
+  overflow: hidden;
+}
+.gk .av img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* The bottom tabs, and the open workout above them */
+.gk .tabs {
+  position: fixed;
+  z-index: 50;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: #070409;
+  border-top: 1px solid var(--line);
+  padding-bottom: var(--safe);
+}
+.gk .tabs > div {
+  max-width: 520px;
+  margin: auto;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.gk .tabs > div button {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  padding: 10px 0 9px;
+  font-size: 13px;
+  color: var(--dim);
+}
+.gk .tabs [aria-current] {
+  color: var(--gold);
+}
+.gk .tabs .timer {
+  display: flex;
+  width: calc(100% - 24px);
+  max-width: 488px;
+  height: 48px;
+  margin: 8px auto 2px;
+  padding: 0 18px;
+  font-size: 16px;
+  font-weight: 650;
+  color: #fff;
+  gap: 12px;
+}
+.gk .tabs .timer.done {
+  color: #1a1300;
+}
+.gk .tabs .timer .nm {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gk .tabs .timer .clock {
+  flex: none;
+}
+.gk .tabs .timer .clock span {
+  font-weight: 400;
+  opacity: 0.85;
+}
+
+/* Today */
+.gk .hero h1 {
+  font-size: clamp(56px, 17vw, 78px);
+  line-height: 0.9;
+  margin: 4px 0 12px;
+  overflow-wrap: anywhere;
+}
+.gk .pick {
+  padding-block: 6px;
+}
+.gk .pick b {
+  color: #fff;
+}
+.gk .pick [aria-pressed='true'] b {
+  color: var(--gold);
+}
+.gk .dot {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid rgb(255 255 255 / 0.3);
+  flex: none;
+}
+.gk .dot svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: #1a1300;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.gk [aria-pressed='true'] > .dot {
+  background: var(--gold);
+  border-color: var(--gold);
+}
+.gk .plan-card {
+  border-color: rgb(250 188 63 / 0.6);
+}
+
+/* The open workout */
+.gk .bar {
+  position: sticky;
+  top: 0;
+  z-index: 101;
+  margin: 0 -16px 14px;
+  min-height: 73px;
+  padding: 10px 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgb(5 3 7 / 0.97);
+}
+.gk .seg {
+  display: flex;
+  flex: 1;
+  gap: 4px;
+}
+.gk .seg button {
+  flex: 1;
+  min-height: 44px;
+  padding: 4px 8px;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.09);
+  color: var(--dim);
+  font-weight: 600;
+  line-height: 1.2;
+}
+.gk .seg [aria-pressed='true'] {
+  border-radius: 99px;
+  background: var(--text);
+  color: #17101f;
+}
+.gk .sets {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+  max-width: 360px;
+}
+.gk .set {
+  position: relative;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.08);
+  color: var(--dim);
+  font-size: 19px;
+  font-weight: 600;
+  display: grid;
+  place-items: center;
+  transition:
+    transform 0.12s,
+    background 0.15s;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.gk .set:active {
+  transform: scale(0.92);
+}
+.gk .set.now {
+  box-shadow: 0 0 0 3px var(--gold);
+  color: #fff;
+}
+.gk .set.ok {
+  background: var(--red);
+  color: #fff;
+}
+.gk .set.low {
+  background: rgb(130 17 49 / 0.55);
+  box-shadow: inset 0 0 0 2px var(--red);
+  color: #fff;
+}
+.gk .set small {
+  position: absolute;
+  bottom: 12%;
+  font-size: 13px;
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.gk .set.odd {
+  padding-bottom: 12px;
+}
+.gk .load {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  font-weight: 600;
+  color: #fff;
+  white-space: nowrap;
+  flex: none;
+}
+.gk .load svg {
+  width: 18px;
+  height: 18px;
+  fill: currentColor;
+}
+.gk .off {
+  opacity: 0.5;
+}
+.gk .plates {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  height: 76px;
+  flex: none;
+}
+.gk .plates i {
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  font-weight: 700;
+  border-radius: 4px;
+  color: #fff;
+  font-size: 13px;
+}
+.gk .plates .slv {
+  width: 26px;
+  height: 8px;
+  background: linear-gradient(90deg, transparent, #8d8597);
+  border-radius: 0;
+}
+.gk .plates .slv.end {
+  background: #8d8597;
+  border-radius: 0 3px 3px 0;
+}
+.gk .plates .col {
+  width: 5px;
+  height: 30px;
+  background: #8d8597;
+  border-radius: 2px;
+}
+.gk .dock {
+  position: fixed;
+  z-index: 50;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 10px 16px calc(14px + var(--safe));
+  background: linear-gradient(transparent, #050307 40%);
+}
+.gk .timer {
+  max-width: 488px;
+  margin: auto;
+  height: 68px;
+  border-radius: 99px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  background: #33244a;
+  color: #fff;
+  transition: background 0.3s;
+}
+.gk .timer.run {
+  background: var(--red);
+}
+.gk .timer.done {
+  background: var(--gold);
+  color: #1a1300;
+}
+.gk .timer .ib {
+  color: inherit;
+}
+.gk .time {
+  font-size: 22px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}
+.gk .time span span {
+  font-weight: 400;
+  opacity: 0.85;
+}
+/* Not .ring, which is a Tailwind utility (a 1px box-shadow), and 32px
+   though it sits in an .ib like the 22px icons. */
+.gk .ib svg.rest-ring {
+  width: 32px;
+  height: 32px;
+  transform: rotate(-90deg);
+}
+.gk .rest-ring circle {
+  fill: none;
+  stroke: rgb(255 255 255 / 0.35);
+  stroke-width: 3;
+}
+.gk .rest-ring .p {
+  stroke: #fff;
+  stroke-linecap: round;
+}
+.gk .rest-ring rect {
+  fill: currentColor;
+}
+.gk .timer.done .rest-ring circle {
+  stroke: #1a1300;
+}
+
+/* The pocket lock (PocketLock.jsx): over the whole site, black (next to
+   nothing on most phones' screens), and taking no notice of a touch but a
+   slide along the bottom. */
+.gk.lock {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: calc(20px + env(safe-area-inset-top, 0px)) 24px calc(28px + var(--safe));
+  background: #000;
+  text-align: center;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  overscroll-behavior: none;
+}
+.gk .lock-top {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.gk .lock-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--dim);
+}
+.gk .lock-badge svg,
+.gk .slide .knob svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.gk .lock-mid {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  width: 100%;
+}
+.gk .lock-clock {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(70vw, 42vh, 280px);
+  aspect-ratio: 1;
+}
+.gk .lock-clock svg {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+.gk .lock-clock circle {
+  fill: none;
+  stroke: rgb(255 255 255 / 0.12);
+  stroke-width: 4;
+}
+.gk .lock-clock .p {
+  stroke: var(--red);
+  stroke-linecap: round;
+}
+.gk .lock-clock.done .p {
+  stroke: var(--gold);
+}
+.gk .lock-what {
+  font-weight: 600;
+  color: var(--dim);
+}
+.gk .lock-time {
+  font: 400 76px/1.05 var(--head);
+  letter-spacing: 0.02em;
+  color: #fff;
+}
+.gk .lock-clock.done .lock-what,
+.gk .lock-clock.done .lock-time {
+  color: var(--gold);
+}
+.gk .lock-next {
+  max-width: 340px;
+  font-size: 18px;
+  color: #fff;
+}
+.gk .slide {
+  position: relative;
+  flex: none;
+  width: 100%;
+  max-width: 360px;
+  height: 64px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: rgb(255 255 255 / 0.07);
+}
+.gk .slide span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding-left: 40px;
+  color: var(--dim);
+  font-weight: 600;
+  pointer-events: none;
+}
+.gk .slide .knob {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: var(--gold);
+  color: #1a1300;
+  touch-action: none;
+  cursor: grab;
+}
+.gk .slide .knob.back {
+  transition: transform 0.25s ease;
+}
+.gk .slide .knob svg {
+  width: 24px;
+  height: 24px;
+  stroke-width: 2.4;
+}
+
+/* Sheets and forms */
+.gk dialog {
+  width: 100%;
+  max-width: 520px;
+  max-height: 92dvh;
+  margin: auto auto 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: 24px 24px 0 0;
+  background: #130b1d;
+  color: var(--text);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.gk dialog::backdrop {
+  background: rgb(5 2 8 / 0.72);
+}
+.gk dialog[open] {
+  animation: gk-up 0.22s ease-out;
+}
+@keyframes gk-up {
+  from {
+    transform: translateY(40px);
+    opacity: 0;
+  }
+}
+.gk .sheet {
+  padding: 18px 16px calc(20px + var(--safe));
+  display: grid;
+  gap: 16px;
+}
+.gk .sheet > .row:first-child {
+  margin-bottom: -4px;
+}
+.gk label,
+.gk .lab {
+  display: block;
+  font-size: 14px;
+  color: var(--dim);
+  margin-bottom: 6px;
+}
+.gk .in {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  background: rgb(11 7 16 / 0.65);
+  color: #fff;
+  font-size: 16px;
+}
+.gk textarea.in {
+  min-height: 90px;
+  resize: vertical;
+}
+.gk select.in {
+  appearance: auto;
+}
+.gk .big {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  color: var(--dim);
+  font-size: 20px;
+}
+.gk .big input {
+  width: 4.2ch;
+  min-width: 130px;
+  text-align: center;
+  font: 400 68px/1 var(--head);
+  color: #fff;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid var(--line);
+  border-radius: 0;
+  padding: 0;
+}
+.gk .inc {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+.gk .inc button {
+  min-height: 46px;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.08);
+  color: #fff;
+  font-weight: 600;
+  font-size: 14px;
+}
+.gk .inc .up {
+  background: rgb(250 188 63 / 0.16);
+  color: var(--gold);
+}
+.gk .step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-radius: 12px;
+  background: rgb(11 7 16 / 0.65);
+}
+.gk .step b {
+  font-size: 19px;
+  color: #fff;
+  white-space: nowrap;
+}
+.gk .step .ib {
+  font-size: 24px;
+  width: 44px;
+}
+.gk .two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.gk .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.gk .chip {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 99px;
+  border: 1px solid rgb(255 255 255 / 0.18);
+  font-size: 15px;
+}
+.gk .chip[aria-pressed='true'] {
+  background: var(--gold);
+  border-color: var(--gold);
+  color: #1a1300;
+  font-weight: 650;
+}
+.gk .chip.new {
+  border-style: dashed;
+}
+.gk .hs {
+  display: grid;
+  grid-template-columns: 52px 1fr auto 1fr auto;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+}
+.gk .err {
+  color: #ff9dab;
+}
+
+/* Drag to reorder: the grip from the Favourite Film Picker (RankingList.jsx) */
+.gk .grip {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 44px;
+  margin-right: -10px;
+  border-radius: 8px;
+  color: rgb(255 255 255 / 0.45);
+  flex: none;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.gk .grip:hover {
+  background: rgb(255 255 255 / 0.1);
+  color: #fff;
+}
+.gk .grip.held,
+.gk .drag .grip {
+  background: rgb(250 188 63 / 0.2);
+  color: var(--gold);
+  cursor: grabbing;
+}
+.gk .grip svg {
+  pointer-events: none;
+}
+.gk .sorting [data-row] {
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+.gk .sorting {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.gk .sorting .drag {
+  position: relative;
+  z-index: 3;
+  transition: none;
+  background: var(--plum);
+  border-color: transparent;
+  border-radius: 6px;
+  box-shadow:
+    0 0 0 8px var(--plum),
+    0 0 0 9px rgb(250 188 63 / 0.7),
+    0 18px 40px 8px #000a;
+}
+.gk .sorting .drag.card {
+  border-radius: 18px;
+  box-shadow:
+    0 0 0 1px rgb(250 188 63 / 0.7),
+    0 18px 40px #000a;
+}
+.gk .sorting .drag.drop {
+  transition: transform 0.15s ease-out;
+}
+
+/* Progress */
+.gk .stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.gk .stats b {
+  display: block;
+  font: 400 32px/1 var(--head);
+  color: #fff;
+}
+.gk .chart {
+  position: relative;
+  margin-top: 14px;
+}
+.gk .chart svg {
+  display: block;
+  width: 100%;
+  height: 220px;
+  touch-action: pan-y;
+}
+.gk .chart text {
+  fill: var(--dim);
+  font-size: 13px;
+}
+.gk .tip {
+  position: absolute;
+  pointer-events: none;
+  top: 0;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: #0b0710;
+  border: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.gk table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+.gk th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--dim);
+  font-size: 14px;
+}
+.gk td,
+.gk th {
+  padding: 9px 8px 9px 0;
+  border-top: 1px solid var(--line);
+}
+.gk tr:first-child th {
+  border-top: 0;
+}
+.gk td:last-child,
+.gk th:last-child {
+  text-align: right;
+  padding-right: 0;
+}
+.gk .hit {
+  color: var(--gold);
+}
+
+/* Rest is over, and Undo */
+.gk .push {
+  position: fixed;
+  z-index: 130;
+  inset: calc(10px + env(safe-area-inset-top, 0px)) 0 auto;
+  margin: 0 auto;
+  width: calc(100% - 20px);
+  max-width: 480px;
+  padding: 12px 14px;
+  border: 1px solid rgb(255 255 255 / 0.18);
+  border-radius: 20px;
+  background: #2b2036;
+  color: #fff;
+  box-shadow: 0 14px 40px #000a;
+  text-align: left;
+  animation: gk-down 0.3s ease-out;
+}
+@keyframes gk-down {
+  from {
+    transform: translateY(-60px);
+    opacity: 0;
+  }
+}
+.gk .logo {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  background: var(--gold);
+  flex: none;
+}
+.gk .logo svg {
+  width: 22px;
+  height: 22px;
+  fill: #221534;
+}
+.gk .toast {
+  position: fixed;
+  z-index: 130;
+  inset: auto 0 calc(96px + var(--safe));
+  margin: 0 auto;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 8px 6px 18px;
+  min-height: 52px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: #0b0710;
+  color: #fff;
+}
+.gk .toast.plain {
+  padding-right: 18px;
+}
+.gk.mini .toast {
+  bottom: calc(150px + var(--safe));
+}
+.gk .toast button {
+  min-height: 40px;
+  padding: 0 12px;
+  color: var(--gold);
+  font-weight: 700;
+}

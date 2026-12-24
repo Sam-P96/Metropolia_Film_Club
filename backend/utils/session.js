@@ -1,4 +1,5 @@
 const jwt = require("jsonwebtoken");
+const { pushSettings } = require("../../shared/push/kinds.js");
 
 // Logins last 3 days. The frontend logs the member out when the server turns
 // an expired one down (frontend/src/utils/currentUser.js).
@@ -16,6 +17,10 @@ function sessionFor(user) {
         role: user.role,
         pvp: user.pvp ?? false,
         feedBackground: user.feedBackground ?? "default",
+        // Kino Kaverit Extra: whether the menu shows Extra.
+        extra: user.extra ?? false,
+        // Push notifications: whether they're on, and which kinds.
+        push: pushSettings(user.push),
         token: generateToken(user._id),
     };
 }

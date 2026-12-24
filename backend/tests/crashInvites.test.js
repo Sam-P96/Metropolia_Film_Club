@@ -123,7 +123,8 @@ describe("Box Office Crash on Notifications", { skip: !uri ? "set MONGO_TEST_URI
         friends = (await get(host, "/crash/friends")).friends;
         assert.equal(friends.find((friend) => friend._id === idOf(rich)).invited, true);
 
-        assert.deepEqual(await get(rich, "/feed/unread"), { unread: true, games: true }, "the bell blinks red: it's about a game");
+        const { unread, games } = await get(rich, "/feed/unread");
+        assert.deepEqual({ unread, games }, { unread: true, games: true }, "the bell blinks red: it's about a game");
         const invites = (page) => page.items.filter((item) => item.type === "crashInvite");
         const [invite] = invites(await get(rich, "/feed"));
         assert.deepEqual([invite.actors[0]._id, invite.crash], [idOf(host), { room: id, open: true }]);

@@ -1,11 +1,20 @@
 import { useEffect, useState } from 'react'
 import { NOTIFICATIONS_SEEN_EVENT, getUnread } from '../services/feed'
+import { getCurrentUser, updateCurrentUser } from '../utils/currentUser'
 
 // How often the nav asks whether anything new has come in. Each ask is
 // tiny (the server only checks whether there's at least one), and it's
 // skipped while the tab is in the background.
 const CHECK_EVERY_MS = 60 * 1000
 const NOTHING = { unread: false, games: false }
+
+// Settings changed on another device (Kino Kaverit Extra, push
+// notifications) come with each check, so the nav's Extra tab follows.
+function keepSettingsInStep({ extra, push }) {
+  const user = getCurrentUser()
+  if (!user || extra === undefined) return
+  if (user.extra !== extra || JSON.stringify(user.push) !== JSON.stringify(push)) updateCurrentUser({ extra, push })
+}
 
 // Whether the logged-in member has unread notifications, for the bell in
 // the nav: { unread, games } (services/feed.js getUnread). Asked again
@@ -23,7 +32,9 @@ export default function useUnread(enabled, page) {
       if (document.hidden) return
       getUnread()
         .then((data) => {
-          if (!stopped) setState({ unread: Boolean(data.unread), games: Boolean(data.games) })
+          if (stopped) return
+          setState({ unread: Boolean(data.unread), games: Boolean(data.games) })
+          keepSettingsInStep(data)
         })
         .catch(() => {})
     }

@@ -205,6 +205,13 @@ const RUIN_TYPES = ["ruinCashOut", "ruinBigWin", "ruinBest", "ruinRecord"];
 //               (utils/pickerFriends.js). They accept or decline from it.
 const PICKER_TYPES = ["pickerDone", "pickerInvite"];
 
+// Gym Kaverit, the first Kino Kaverit Extra app (utils/gym.js), about the
+// workout plan `gymShare`:
+//   gymShare     `actors[0]`, a friend, shared a workout plan with them. They
+//                accept or decline it in Gym Kaverit.
+//   gymAccepted  `actors[0]` accepted the plan they shared
+const GYM_TYPES = ["gymShare", "gymAccepted"];
+
 // Catflix No Chill's Trade Spell (utils/catflix/trades.js), about `trade`,
 // with `actors[0]` the other member:
 //   tradeOffer     they offered you a card (and points): pinned until you
@@ -273,7 +280,7 @@ const notificationSchema = new Schema({
     recipient: {type: Schema.Types.ObjectId, ref: "User", required: true},
     type: {
         type: String,
-        enum: ["like", "dislike", "review", "trending", "reply", "follow", "event", ...Object.values(EVENT_RSVP_TYPES), "pvp", "cut", "cutReply", "payout", "gift", "scratchWin", "scratchJackpot", "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...FARKLE_TYPES, ...GOMOKU_TYPES, ...POOL_TYPES, ...STEAL_TYPES, ...LOAN_TYPES, ...QUIZ_TYPES, ...ADMIN_TYPES, ...SITE_EVENT_TYPES, ...CRASH_TYPES, ...FORREST_TYPES, ...SERPENT_TYPES, ...RUIN_TYPES, ...PICKER_TYPES, ...TRADE_TYPES, ...CATFLIX_TYPES, ...PACK_AWARD_TYPES, ...KITTY_RACE_TYPES, ...SCRATCH_RUSH_TYPES],
+        enum: ["like", "dislike", "review", "trending", "reply", "follow", "event", ...Object.values(EVENT_RSVP_TYPES), "pvp", "cut", "cutReply", "payout", "gift", "scratchWin", "scratchJackpot", "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...FARKLE_TYPES, ...GOMOKU_TYPES, ...POOL_TYPES, ...STEAL_TYPES, ...LOAN_TYPES, ...QUIZ_TYPES, ...ADMIN_TYPES, ...SITE_EVENT_TYPES, ...CRASH_TYPES, ...FORREST_TYPES, ...SERPENT_TYPES, ...RUIN_TYPES, ...PICKER_TYPES, ...GYM_TYPES, ...TRADE_TYPES, ...CATFLIX_TYPES, ...PACK_AWARD_TYPES, ...KITTY_RACE_TYPES, ...SCRATCH_RUSH_TYPES],
         required: true,
     },
     review: {
@@ -281,7 +288,7 @@ const notificationSchema = new Schema({
         ref: "Review",
         default: null,
         required() {
-            return !["follow", "event", ...Object.values(EVENT_RSVP_TYPES), "pvp", "cut", "cutReply", "payout", "gift", "scratchWin", "scratchJackpot", "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...FARKLE_TYPES, ...GOMOKU_TYPES, ...POOL_TYPES, ...STEAL_TYPES, ...LOAN_TYPES, ...QUIZ_TYPES, ...ADMIN_TYPES, ...SITE_EVENT_TYPES, ...CRASH_TYPES, ...FORREST_TYPES, ...SERPENT_TYPES, ...RUIN_TYPES, ...PICKER_TYPES, ...TRADE_TYPES, ...CATFLIX_TYPES, ...PACK_AWARD_TYPES, ...KITTY_RACE_TYPES, ...SCRATCH_RUSH_TYPES].includes(this.type);
+            return !["follow", "event", ...Object.values(EVENT_RSVP_TYPES), "pvp", "cut", "cutReply", "payout", "gift", "scratchWin", "scratchJackpot", "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...FARKLE_TYPES, ...GOMOKU_TYPES, ...POOL_TYPES, ...STEAL_TYPES, ...LOAN_TYPES, ...QUIZ_TYPES, ...ADMIN_TYPES, ...SITE_EVENT_TYPES, ...CRASH_TYPES, ...FORREST_TYPES, ...SERPENT_TYPES, ...RUIN_TYPES, ...PICKER_TYPES, ...GYM_TYPES, ...TRADE_TYPES, ...CATFLIX_TYPES, ...PACK_AWARD_TYPES, ...KITTY_RACE_TYPES, ...SCRATCH_RUSH_TYPES].includes(this.type);
         },
     },
     match: {type: Schema.Types.ObjectId, ref: "FarkleMatch", default: null},
@@ -330,6 +337,8 @@ const notificationSchema = new Schema({
     },
     // Rank With Friends: the ranking they were invited to.
     pickerGroup: {type: Schema.Types.ObjectId, ref: "PickerGroup"},
+    // Gym Kaverit: the workout plan shared.
+    gymShare: {type: Schema.Types.ObjectId, ref: "GymShare"},
     // Catflix No Chill's Trade Spell: the trade.
     trade: {type: Schema.Types.ObjectId, ref: "CatflixTrade"},
     // Catflix No Chill's Ruin Run: the run.
@@ -408,6 +417,7 @@ notificationSchema.index({pool: 1});
 notificationSchema.index({doubleGame: 1});
 notificationSchema.index({stealAttack: 1});
 notificationSchema.index({race: 1}, {sparse: true});
+notificationSchema.index({gymShare: 1}, {sparse: true});
 // The Notifications page: pinned first, then newest first.
 notificationSchema.index({recipient: 1, pinned: -1, at: -1});
 
@@ -422,6 +432,7 @@ Notification.FORREST_TYPES = FORREST_TYPES;
 Notification.SERPENT_TYPES = SERPENT_TYPES;
 Notification.RUIN_TYPES = RUIN_TYPES;
 Notification.PICKER_TYPES = PICKER_TYPES;
+Notification.GYM_TYPES = GYM_TYPES;
 Notification.TRADE_TYPES = TRADE_TYPES;
 Notification.CATFLIX_TYPES = CATFLIX_TYPES;
 Notification.PACK_AWARD_TYPES = PACK_AWARD_TYPES;

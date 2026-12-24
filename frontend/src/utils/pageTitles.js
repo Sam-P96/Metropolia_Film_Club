@@ -96,6 +96,8 @@ const TITLES = [
   ['/club_events/:eventId/edit', 'Edit Event'],
   ['/club_events/:eventId', 'Event'],
   ['/wallet', 'Wallet'],
+  ['/extra', 'Kino Kaverit Extra'],
+  ['/extra/gym-kaverit', 'Gym Kaverit'],
 ]
 
 // The tab title for `pathname`. An address the site doesn't have (App.jsx

@@ -14,6 +14,7 @@ const DoubleGame = require("../models/doubleGameModel");
 const StealAttack = require("../models/stealAttackModel");
 const StealFlag = require("../models/stealFlagModel");
 const { hasRole, canApproveReset } = require("../middleware/auth");
+const { ownSettings } = require("../utils/serialize");
 const { catchUp, matchViews } = require("../utils/farkle");
 const gomoku = require("../utils/gomoku");
 const PoolMatch = require("../models/poolMatchModel");
@@ -219,6 +220,9 @@ async function hydrate(rows, viewer) {
     // Rank With Friends invitations: each ranking as it is now.
     const inviteRows = rows.filter((row) => row.type === "pickerInvite");
     const inviteBy = inviteRows.length ? await require("../utils/pickerFriends").inviteViews(inviteRows, viewer._id) : new Map();
+    // Gym Kaverit: each workout plan as it is now.
+    const gymRows = rows.filter((row) => Notification.GYM_TYPES.includes(row.type));
+    const gymBy = gymRows.length ? await require("../utils/gym").noticeViews(gymRows) : new Map();
 
     return rows.flatMap((row) => {
         const review = reviewById.get(String(row.review));
@@ -394,6 +398,13 @@ async function hydrate(rows, viewer) {
         // Rank With Friends: `group` { _id, title, films, posters, players,
         // status (theirs: invited, joined or declined), finished }. Gone
         // once the ranking is, or they're no longer in it.
+        // Gym Kaverit: a friend shared a workout plan, or accepted yours.
+        // `plan`: { _id, status (new, accepted or declined), workouts
+        // (their names) }. Gone with the plan.
+        if (Notification.GYM_TYPES.includes(row.type)) {
+            const plan = gymBy.get(String(row._id));
+            return members.length && plan ? [{ _id: row._id, type: row.type, at: row.at, actors: members, plan }] : [];
+        }
         if (row.type === "pickerInvite") {
             const group = inviteBy.get(String(row._id));
             return members.length && group ? [{ _id: row._id, type: row.type, at: row.at, actors: members, group }] : [];
@@ -687,7 +698,9 @@ async function getFeed(req, res) {
     });
 }
 
-// What lights up the bell in the nav: { unread, games }. `unread`: anything
+// What lights up the bell in the nav: { unread, games }, with their own
+// settings that change what the nav shows (extra, push: utils/serialize.js
+// ownSettings), so a change made on another device reaches this one. `unread`: anything
 // new since they last opened Notifications (the bell glows purple).
 // `games`: some of it is about games (it blinks red instead): a game
 // notification, or a Farkle or Infinite Gomoku game that's come round to their turn. For
@@ -732,7 +745,7 @@ async function getUnread(req, res) {
         unread = Boolean(report) || resets.some((request) => request.at > since);
     }
 
-    res.json({ unread, games });
+    res.json({ unread, games, ...ownSettings(viewer) });
 }
 
 // { until }: they've opened Notifications, so everything up to `until` (the

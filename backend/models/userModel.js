@@ -113,6 +113,20 @@ const userSchema = new Schema(
         // while they're in the top 3 on the Critics Leaderboard.
         showRank: { type: Boolean, default: true },
 
+        // Kino Kaverit Extra: the member's extras that aren't about films or
+        // the games, like Gym Kaverit. On puts Extra in the menu, after About
+        // Us. Off hides it again; whatever they saved there is kept.
+        extra: { type: Boolean, default: false },
+
+        // Push notifications to their phone or computer (utils/push.js):
+        // off until they turn them on. `kinds` only has the kinds of
+        // notification they've switched from how they start
+        // (shared/push/kinds.js pushSettings fills in the rest).
+        push: {
+            enabled: { type: Boolean, default: false },
+            kinds: { type: Schema.Types.Mixed, default: undefined },
+        },
+
         // Who can open their Followers and Following lists. Friends (mutual
         // follows) can always open them, but with "nobody" they only see
         // themselves in them.

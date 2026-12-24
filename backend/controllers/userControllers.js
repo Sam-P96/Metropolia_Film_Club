@@ -34,7 +34,8 @@ const { takeBackSteals } = require("../utils/steal/players");
 const { StealError } = require("../games/steal/rules");
 const bcrypt = require("bcryptjs");
 const { sessionFor } = require("../utils/session");
-const { MEMBER_FIELDS, userSummary, userProfile, restrictedProfile } = require("../utils/serialize");
+const { MEMBER_FIELDS, userSummary, userProfile, ownSettings, restrictedProfile } = require("../utils/serialize");
+const { PUSH_KINDS } = require("../../shared/push/kinds.js");
 const { withStanding } = require("../utils/level");
 const { recountDislikes } = require("../utils/pvp");
 const Follow = require("../models/followModel");
@@ -203,9 +204,12 @@ const getUser = async (req, res) => {
     // profile shows.
     const wallet = { pp: user.wallet?.pp ?? 0, ppp: user.wallet?.ppp ?? 0 };
 
+    // Their own settings (Kino Kaverit Extra, push notifications): only to them.
+    const own = req.user && String(req.user._id) === String(user._id) ? ownSettings(user) : {};
+
     res.json(
         visible
-            ? { ...(await withStanding(userProfile(user))), wallet, ...follows, ...staff }
+            ? { ...(await withStanding(userProfile(user))), wallet, ...follows, ...staff, ...own }
             : { ...restrictedProfile(user), ...follows, ...staff }
     );
 }
@@ -395,11 +399,26 @@ function profileChanges(body, me) {
         };
     }
 
-    for (const field of ["pvp", "allowComments", "showRank", "resonance", "resonanceIcon"]) {
+    for (const field of ["pvp", "allowComments", "showRank", "resonance", "resonanceIcon", "extra"]) {
         if (field in body) {
             if (typeof body[field] !== "boolean") return { error: `${field} must be true or false.` };
             set[field] = body[field];
         }
+    }
+
+    // Push notifications: { enabled, kinds: { [kind]: on } }, kinds from
+    // shared/push/kinds.js. Kinds left out start as they do.
+    if ("push" in body) {
+        const push = body.push;
+        if (!push || typeof push !== "object" || typeof push.enabled !== "boolean") return { error: "Push notifications must be on or off." };
+        const kinds = {};
+        for (const kind of PUSH_KINDS) {
+            const on = push.kinds?.[kind.key];
+            if (on === undefined) continue;
+            if (typeof on !== "boolean") return { error: `${kind.label} must be on or off.` };
+            if (on !== kind.on) kinds[kind.key] = on;
+        }
+        set.push = { enabled: push.enabled, kinds };
     }
 
     if ("levelStyle" in body) {
@@ -510,6 +529,7 @@ const updateMe = async (req, res) => {
     res.json({
         ...(await withStanding(userProfile(user))),
         ...(await followState(user, req.user)),
+        ...ownSettings(user),
         // What turning PVP off took back in Steal and Defend, if anything.
         ...(stealTakenBack ? { stealTakenBack } : {}),
     });
@@ -521,7 +541,7 @@ const updateMe = async (req, res) => {
 const exportMe = async (req, res) => {
     const userId = req.user._id;
 
-    const [account, reviews, comments, filmLogs, walletHistory, farkleMatches, scratchCards, doubleOrNothingGames, slotMachine, resonance, stealAndDefend, pokerSeat, loanShark, blackMarket, gomokuGames, gomokuShop, dailyQuiz, poolGames, poolBets, poolShop, crash, forrestBounce, wormholeSerpent, lordGangOrca, catflixNoChill] = await Promise.all([
+    const [account, reviews, comments, filmLogs, walletHistory, farkleMatches, scratchCards, doubleOrNothingGames, slotMachine, resonance, stealAndDefend, pokerSeat, loanShark, blackMarket, gomokuGames, gomokuShop, dailyQuiz, poolGames, poolBets, poolShop, crash, forrestBounce, wormholeSerpent, lordGangOrca, catflixNoChill, gymKaverit, pushDevices] = await Promise.all([
         User.findById(userId).select("-password").lean(),
         Review.find({ user: userId }).lean(),
         Comment.find({ user: userId }).lean(),
@@ -561,6 +581,11 @@ const exportMe = async (req, res) => {
         orcaDataOf(userId),
         // Catflix No Chill: their pet, things, Ruin Runs and Kitty Races.
         catflixDataOf(userId),
+        // Gym Kaverit (Kino Kaverit Extra): their log, and the workout plans
+        // they've shared and been sent.
+        require("../utils/gym").exportGym(userId),
+        // The phones and computers they turned push notifications on in.
+        require("../models/pushSubscriptionModel").find({ user: userId }).select("endpoint device createdAt -_id").lean(),
     ]);
 
     if (!account) {
@@ -591,6 +616,8 @@ const exportMe = async (req, res) => {
         wormholeSerpent,
         lordGangOrca,
         catflixNoChill,
+        gymKaverit,
+        pushDevices,
     });
 }
 
@@ -651,6 +678,8 @@ async function deleteAccount(user) {
     await forgetCatflixPlayer(userId);
     await forgetQuizMember(userId);
     await require("../utils/pickerFriends").forgetPickerFriends(userId);
+    await require("../utils/gym").forgetGym(userId);
+    await require("../utils/push").forgetPush(userId);
     await WalletTx.deleteMany({ user: userId });
     await User.deleteOne({ _id: userId });
 }
