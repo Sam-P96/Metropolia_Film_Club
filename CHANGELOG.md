@@ -8,6 +8,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Kino Kaverit Extra: extra benefits for members that aren't about the
+  films or the games. Edit profile has a Toggle Kino Kaverit Extra switch,
+  off by default. Turned on, the menu gets an Extra tab after About Us
+  (`/extra`), listing the Extra apps.
+- Gym Kaverit (`/extra/gym-kaverit`), the first Extra app: a workout log,
+  made from `shared/prototype/Kino Kaverit workout prototype.html`. Save
+  exercises (barbell, dumbbell, machine, bodyweight or timed) and put them
+  in workouts, which take turns. During a workout, tap a circle as each set
+  is done and the rest timer starts (a longer rest after missed reps); tap
+  again to take a rep off, hold to clear. Warmup sets, plates per side,
+  swapping or skipping an exercise, notes, and reordering by dragging. The
+  timer rings when rest is over, and a workout left for 8 hours ends by
+  itself. Finishing shows the time, sets, total lifted, new personal
+  records, and next time's weights (up when every rep was hit, lighter
+  after 3 misses in a row), for the member to accept or not. Progress
+  charts each exercise (weight, estimated max and volume; reps or the
+  longest hold where there's no weight) with its sessions and records; History lists every workout, to edit or
+  delete. Deleting something can be undone. The whole log is saved to the
+  member's account, a moment after each change, and kept in the browser
+  until it is, so closing the page mid-set loses nothing. Members can
+  share workout plans with friends (mutual follows): the friend gets a
+  notification with View plan, sees the exercises, sets their own starting
+  weights for exercises new to them, and accepts or declines. Accepting
+  adds the workouts to their own, and the sharer is told. The log is in
+  the account's data export, and goes when the account is deleted.
+- Push notifications to members' phones (Edit profile → Push
+  notifications), off by default. Turned on, the browser asks to allow
+  them for this device, with a test notification, and a switch for each
+  kind of notification: likes, replies, follows, events, games and their
+  invitations and turns, payouts and gifts, site events, Gym Kaverit's
+  plans and rest timer, and more, plus All on and All off. Kinds about
+  the member start on; site-wide news starts off. On an iPhone or iPad,
+  the site has to be added to the Home Screen first. The site has a web
+  app manifest and icons for that. Each member's devices are in their
+  data export. The server's keys come from `VAPID_PUBLIC_KEY`,
+  `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT`, or are made once and kept in
+  the database when those aren't set.
 - Box Office Scratch FREE PLAY tickets: a Gamma ticket that costs nothing,
   awarded for attending an event. Box Office Scratch shows it as a gold
   FREE PLAY button above the Gamma ticket, and the card says FREE PLAY.

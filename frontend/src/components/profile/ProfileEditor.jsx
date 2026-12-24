@@ -2,6 +2,7 @@ import SettingRow from './SettingRow'
 import { RESONANCE_SETTINGS } from '../../utils/resonance'
 import PillToggle from '../PillToggle'
 import StealPvpNote from '../steal/StealPvpNote'
+import PushSettings from './PushSettings'
 
 // Match the limits in backend/controllers/userControllers.js.
 const USERNAME_LIMIT = 30
@@ -225,6 +226,22 @@ function ProfileEditor({ draft, onChange, onSave, onCancel }) {
             on={draft.allowComments}
             onChange={(on) => onChange('allowComments', on)}
           />
+        </div>
+
+        <div className="space-y-5 border-t border-white/10 pt-5">
+          {/* Kino Kaverit Extra: Extra in the menu, after About Us (pages/Extra.jsx). */}
+          <SettingRow
+            label="Toggle Kino Kaverit Extra"
+            description={
+              draft.extra
+                ? "Extra is in the menu, after About Us: extra benefits for Kino Kaverit members that aren't about the films or the games. The first is Gym Kaverit, a workout log."
+                : "Extra benefits for Kino Kaverit members that aren't about the films or the games, starting with Gym Kaverit, a workout log. Turn it on to put Extra in the menu."
+            }
+            on={Boolean(draft.extra)}
+            onChange={(on) => onChange('extra', on)}
+          />
+
+          <PushSettings push={draft.push} extra={Boolean(draft.extra)} onChange={(push) => onChange('push', push)} />
         </div>
 
       </div>

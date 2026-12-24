@@ -38,6 +38,8 @@ const EDITABLE_FIELDS = [
   'levelStyle',
   'showRank',
   'favouriteFilms',
+  'extra',
+  'push',
 ]
 
 function formatJoined(isoString) {
@@ -142,8 +144,10 @@ function ProfileView({ profileUser, isOwner, onSaved, onFollowChange }) {
     setSaveError(null)
   }
 
+  // From the draft as it is by then: turning push notifications on waits
+  // for the browser to ask first.
   const handleDraftChange = (field, value) => {
-    setDraft({ ...draft, [field]: value })
+    setDraft((current) => ({ ...current, [field]: value }))
   }
 
   const handleAddFavourite = (film) => {
@@ -177,7 +181,9 @@ function ProfileView({ profileUser, isOwner, onSaved, onFollowChange }) {
       const saved = await updateMe(changes)
       // The like and dislike buttons read PVP from the stored login, and the
       // Notifications page its background before the feed itself has loaded.
-      updateCurrentUser({ pvp: saved.pvp, feedBackground: saved.feedBackground })
+      // The menu shows Extra by it, and Gym Kaverit's rest timer asks for a
+      // push notification by `push`.
+      updateCurrentUser({ pvp: saved.pvp, feedBackground: saved.feedBackground, extra: saved.extra, push: saved.push })
       // The Resonance icons around the site follow both settings.
       if (saved.resonance !== profileUser.resonance || saved.resonanceIcon !== profileUser.resonanceIcon) {
         refreshSoulResonance()

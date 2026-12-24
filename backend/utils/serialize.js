@@ -2,6 +2,7 @@
 // takes a plain object (a .lean() result), never a Mongoose document.
 
 const { cosmeticById } = require("../../shared/cosmetics/catalogue.js");
+const { pushSettings } = require("../../shared/push/kinds.js");
 
 // The fields a review card needs from its author.
 const AUTHOR_FIELDS = "username role memberTitle avatarUrl reviewCardBanner levelStyle pvp allowComments showRank value privacy cosmetics";
@@ -89,6 +90,15 @@ function userProfile(user) {
     };
 }
 
+// Settings only the member themselves sees, on their own profile: Kino
+// Kaverit Extra, and push notifications ({ enabled, kinds }).
+function ownSettings(user) {
+    return {
+        extra: user.extra ?? false,
+        push: pushSettings(user.push),
+    };
+}
+
 // What a private profile shows to everyone but its owner.
 function restrictedProfile(user) {
     return {
@@ -117,6 +127,7 @@ module.exports = {
     cosmeticsOf,
     userSummary,
     userProfile,
+    ownSettings,
     restrictedProfile,
     reviewWithUser,
 };

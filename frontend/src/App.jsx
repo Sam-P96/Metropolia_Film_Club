@@ -1,7 +1,9 @@
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom'
+import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { LOGIN_EXPIRED_EVENT } from './utils/currentUser';
 import { pageTitle } from './utils/pageTitles';
+import { keepPushInStep } from './utils/push';
+import useCurrentUser from './hooks/useCurrentUser';
 import ScrollToTop from './components/ScrollToTop'
 import NavigationBar from './components/NavigationBar'
 import Footer from './components/Footer'
@@ -95,6 +97,8 @@ const DailyQuiz = lazy(() => import("./pages/DailyQuiz"));
 const QuizQuestions = lazy(() => import("./pages/QuizQuestions"));
 const AdminPanel = lazy(() => import("./pages/AdminPanel"));
 const PetForge = lazy(() => import("./pages/PetForge"));
+const Extra = lazy(() => import("./pages/Extra"));
+const GymKaverit = lazy(() => import("./pages/GymKaverit"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 // Infinite Gomoku's developer tool: only in the Vite dev server. A
@@ -126,6 +130,33 @@ function App() {
   useEffect(() => {
     document.title = pageTitle(location.pathname)
   }, [location.pathname])
+
+  // Push notifications (public/sw.js): tapping one with the site open opens
+  // its page here, and one that arrives while you're looking at the site
+  // comes to the page instead, as a "kk-push" event (Gym Kaverit listens).
+  const navigate = useNavigate()
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return
+    const onMessage = (event) => {
+      const data = event.data || {}
+      if (data.type === 'push-open' && typeof data.url === 'string' && data.url.startsWith('/')) navigate(data.url)
+      if (data.type === 'push') window.dispatchEvent(new CustomEvent('kk-push', { detail: data.push || {} }))
+    }
+    navigator.serviceWorker.addEventListener('message', onMessage)
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage)
+  }, [navigate])
+
+  // A browser can renew its push subscription by itself: the server gets
+  // this device's current one each visit.
+  const currentUser = useCurrentUser()
+  const pushOn = isAuthenticated && Boolean(currentUser?.push?.enabled)
+  useEffect(() => {
+    if (pushOn) keepPushInStep()
+  }, [pushOn])
+
+  // Gym Kaverit's tabs sit at the bottom of the screen, where the footer
+  // would be.
+  const footer = !location.pathname.startsWith('/extra/gym-kaverit')
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -412,6 +443,14 @@ function App() {
               element={<EventDetail isAuthenticated={isAuthenticated} />}
             />
             <Route path="/club_events/:eventId/edit" element={<EditEvent />} />
+            {/* Kino Kaverit Extra, for members who turn it on in Edit
+                profile (the server checks): its apps, and Gym Kaverit. */}
+            <Route path="/extra" element={
+              isAuthenticated ? (<Extra />) : (<Navigate to="/login" state={{ from: location.pathname }} />)
+            } />
+            <Route path="/extra/gym-kaverit" element={
+              isAuthenticated ? (<GymKaverit />) : (<Navigate to="/login" state={{ from: location.pathname + location.search }} />)
+            } />
             <Route path="/wallet" element={
               isAuthenticated ? (<Wallet />) : (<Navigate to="/login" state={{ from: '/wallet' }} />)
             } />
@@ -424,7 +463,7 @@ function App() {
       {/* Steal and Defend's "you're being attacked" alert, on any page. */}
       {isAuthenticated && <StealAlert />}
 
-      <Footer />
+      {footer && <Footer />}
     </div>
   )
 }

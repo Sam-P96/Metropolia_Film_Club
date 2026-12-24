@@ -5,6 +5,9 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#0B0710" />
+    <!-- Adding the site to a phone's Home Screen: on an iPhone, push notifications only work from there (public/sw.js). -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
     <!-- link preview: what WhatsApp, Discord and the like show for a shared link. On an event's page the server swaps this block for the event's own (backend/utils/linkPreview.js). -->
     <title>Kino Kaverit</title>
     <meta name="description" content="Kino Kaverit, a student-run film club: screenings and club events, members' film reviews, and games played for points." />

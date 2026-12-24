@@ -4,6 +4,7 @@ import GlobalSearch from './search/GlobalSearch'
 import CoinBalance from './wallet/CoinBalance'
 import useUnread from '../hooks/useUnread'
 import useWallet from '../hooks/useWallet'
+import useCurrentUser from '../hooks/useCurrentUser'
 
 const NAV_LINKS = [
   { to: '/', label: 'Home' },
@@ -12,6 +13,10 @@ const NAV_LINKS = [
   { to: '/games', label: 'Games' },
   { to: '/about', label: 'About Us' },
 ]
+
+// Kino Kaverit Extra (pages/Extra.jsx): after About Us, for members who've
+// turned it on in Edit profile.
+const EXTRA_LINK = { to: '/extra', label: 'Extra' }
 
 // Lucide's bell (lucide.dev, ISC licence: free to use, no attribution
 // required on the page).
@@ -40,6 +45,8 @@ function NavigationBar({ isAuthenticated, setIsAuthenticated }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const wallet = useWallet(isAuthenticated)
   const unread = useUnread(isAuthenticated, location.pathname)
+  const currentUser = useCurrentUser()
+  const links = isAuthenticated && currentUser?.extra ? [...NAV_LINKS, EXTRA_LINK] : NAV_LINKS
 
   // Navigating should always close the panel
   useEffect(() => {
@@ -124,7 +131,7 @@ function NavigationBar({ isAuthenticated, setIsAuthenticated }) {
         </div>
 
         <ul className="hidden gap-7 xl:flex">
-          {NAV_LINKS.map((link) => (
+          {links.map((link) => (
             <li key={link.to}>
               <NavLink to={link.to} className={linkClasses}>
                 {link.label}
@@ -229,7 +236,7 @@ function NavigationBar({ isAuthenticated, setIsAuthenticated }) {
 
         <nav className="flex-1 overflow-y-auto px-3 py-4">
           <ul className="space-y-1">
-            {NAV_LINKS.map((link) => (
+            {links.map((link) => (
               <li key={link.to}>
                 <NavLink to={link.to} className={panelLinkClasses}>
                   {link.label}

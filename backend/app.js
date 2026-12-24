@@ -40,6 +40,8 @@ const adminRouter = require("./routes/adminRouter");
 const petForgeRouter = require("./routes/petForgeRouter");
 const catflixRouter = require("./routes/catflixRouter");
 const firstPlaceRouter = require("./routes/firstPlaceRouter");
+const gymRouter = require("./routes/gymRouter");
+const pushRouter = require("./routes/pushRouter");
 const { refuseGameBans } = require("./middleware/gameBans");
 const { recountDislikes } = require("./utils/pvp");
 const { giveEveryoneAWallet } = require("./utils/wallet");
@@ -99,6 +101,9 @@ app.use("/api/quiz/questions/bulk", express.json({ limit: "5mb" }));
 // Pet Forge's animation uploads (GIFs, up to 5 MB, sent as base64):
 // routes/petForgeRouter.js.
 app.use("/api/pet-forge/assets", express.json({ limit: "8mb" }));
+// Gym Kaverit saves a member's whole log at once, years of workouts
+// (utils/gym.js caps it at 3 MB).
+app.use("/api/extra/gym/log", express.json({ limit: "4mb" }));
 app.use(express.json());
 
 // Logs every request that takes over half a second, with how long it took,
@@ -184,6 +189,12 @@ connected
 
 // Loan Shark: job dislikes coming off again after 48 hours
 // (jobs/loanSweep.js). Its daily work is part of the 12:00 payout.
+// Push notifications: sends new notifications to members who turned them
+// on, and Gym Kaverit's rest timers (utils/push.js).
+connected
+    .then(() => require("./utils/push").startPushDispatch())
+    .catch((error) => console.error("Couldn't start push notifications:", error.message));
+
 connected
     .then(() => startLoanSweep())
     .catch((error) => console.error("Couldn't start the Loan Shark sweep:", error.message));
@@ -315,6 +326,10 @@ app.use("/api/loan-shark", refuseGameBans, loanSharkRouter);
 // The Black Market: cosmetics bought with P-PP (utils/blackMarket.js).
 app.use("/api/black-market", blackMarketRouter);
 app.use("/api/password-resets", passwordResetRouter);
+// Kino Kaverit Extra: Gym Kaverit, for members with Extra on (routes/gymRouter.js).
+app.use("/api/extra/gym", gymRouter);
+// Push notifications: the devices members turned them on in (routes/pushRouter.js).
+app.use("/api/push", pushRouter);
 
 app.get("/api/health", (req, res) => {
     res.json({status: "ok"})

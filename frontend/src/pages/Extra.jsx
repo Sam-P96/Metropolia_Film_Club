@@ -1,0 +1,98 @@
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import useCurrentUser from '../hooks/useCurrentUser'
+import { updateMe } from '../services/users'
+import { updateCurrentUser } from '../utils/currentUser'
+
+// Kino Kaverit Extra, behind "Extra" in the nav for members who turned it on
+// in Edit profile: bonus apps for members that aren't about the films or the
+// games. Gym Kaverit is the first.
+
+const CARD =
+  'group flex h-full flex-col gap-4 rounded-2xl border border-white/10 bg-plum/40 p-6 shadow-xl shadow-black/40 backdrop-blur-md transition-colors hover:border-brand-gold/60'
+
+function Dumbbell() {
+  return (
+    <span className="flex size-12 items-center justify-center rounded-xl bg-[#C7253E] text-white" aria-hidden="true">
+      <svg viewBox="0 0 24 24" className="size-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+        <path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11" />
+      </svg>
+    </span>
+  )
+}
+
+const APPS = [
+  {
+    key: 'gym',
+    to: '/extra/gym-kaverit',
+    logo: <Dumbbell />,
+    title: (
+      <>
+        Gym <span className="text-brand-gold">Kaverit</span>
+      </>
+    ),
+    blurb:
+      'Your workout log. Tap each set as it’s done and the rest timer starts. Weights go up when you hit every rep, Progress charts each exercise, and friends can share their plans.',
+    cta: 'Open Gym Kaverit',
+  },
+]
+
+export default function Extra() {
+  const user = useCurrentUser()
+  const [state, setState] = useState({ busy: false, error: null })
+
+  const turnOn = async () => {
+    setState({ busy: true, error: null })
+    try {
+      const saved = await updateMe({ extra: true })
+      updateCurrentUser({ extra: saved.extra })
+      setState({ busy: false, error: null })
+    } catch (error) {
+      setState({ busy: false, error: error.message })
+    }
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:py-12">
+      <h1 className="text-3xl font-bold text-white">
+        Kino Kaverit <span className="text-brand-gold">Extra</span>
+      </h1>
+      <p className="mt-2 max-w-2xl text-white/60">
+        Extra apps for Kino Kaverit members, not about the films or the games. You can turn Extra off in Edit profile, and the Extra tab goes with it.
+      </p>
+
+      {user?.extra ? (
+        <ul className="mt-8 grid auto-rows-fr gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {APPS.map((app) => (
+            <li key={app.key}>
+              <Link to={app.to} className={CARD}>
+                {app.logo}
+                <h2 className="font-['Bebas_Neue'] text-3xl leading-none tracking-wide text-white">{app.title}</h2>
+                <p className="text-white/70">{app.blurb}</p>
+                <span className="mt-auto font-semibold text-brand-gold transition-colors group-hover:text-white">{app.cta} →</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="mt-8 max-w-xl rounded-2xl border border-white/10 bg-plum/40 p-6">
+          <p className="text-white/80">Kino Kaverit Extra is off for you. Turn it on to get the Extra tab and its apps.</p>
+          {state.error && <p className="mt-3 text-sm text-red-300">{state.error}</p>}
+          <div className="mt-4 flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={turnOn}
+              disabled={state.busy}
+              className="rounded-lg bg-brand-gold px-4 py-2 font-semibold text-black transition-opacity hover:opacity-90 disabled:opacity-60"
+            >
+              {state.busy ? 'Turning on…' : 'Turn on Kino Kaverit Extra'}
+            </button>
+            <Link to="/account" className="rounded-lg border border-white/20 px-4 py-2 font-semibold text-white transition-colors hover:border-brand-gold/60">
+              Edit profile
+            </Link>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

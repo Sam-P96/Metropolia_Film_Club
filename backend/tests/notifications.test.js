@@ -67,7 +67,11 @@ describe("unread notifications", { skip: !uri ? "set MONGO_TEST_URI to run these
         });
         return { status: response.status, body: await response.json().catch(() => null) };
     }
-    const unread = async (user) => (await call(user, "GET", "/unread")).body;
+    // The bell's part of the answer (it also carries their own settings).
+    const unread = async (user) => {
+        const { unread: any, games } = (await call(user, "GET", "/unread")).body;
+        return { unread: any, games };
+    };
     // Opens their Notifications page, as the page does: load it, then mark it seen.
     async function openPage(user) {
         const page = (await call(user, "GET", "/")).body;
