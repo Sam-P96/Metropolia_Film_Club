@@ -1,5 +1,6 @@
 import { useRef } from 'react'
 import { anyLogged, currentSet, exerciseOf, loadFor, loadText, mmss, n2, pastOf, planText, timerOf } from '../../utils/gym/logic'
+import { buzz, quiet } from '../../utils/gym/haptics'
 import { Grip, Icon, Sortable } from './GymParts'
 
 // The workout they're doing: a card per exercise with its sets as circles,
@@ -66,11 +67,7 @@ function SetButton({ s, j, it, now: isNow, odd, warm, onTap, onClear }) {
           t: setTimeout(() => {
             hold.current = null
             held.current = true
-            try {
-              navigator.vibrate?.(25)
-            } catch {
-              // No buzz here.
-            }
+            buzz('clear')
             onClear()
           }, CLEAR_MS),
         }
@@ -84,14 +81,18 @@ function SetButton({ s, j, it, now: isNow, odd, warm, onTap, onClear }) {
       onKeyDown={(event) => {
         if (!warm && ['Delete', 'Backspace'].includes(event.key)) {
           event.preventDefault()
+          buzz('clear')
           onClear()
         }
       }}
       onClick={() => {
         if (held.current) {
           held.current = false
+          quiet()
           return
         }
+        // Logged, a rep (or 5 seconds) off, or cleared after none.
+        buzz(s.done == null ? 'set' : s.done > 0 || warm ? 'less' : 'clear')
         onTap()
       }}
     >

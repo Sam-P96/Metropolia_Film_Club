@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { INC, n2, parseKg } from '../../utils/gym/logic'
+import { buzz } from '../../utils/gym/haptics'
 
 // Gym Kaverit's small parts (pages/GymKaverit.jsx): icons, sheets, steppers,
 // the weight picker and the drag-to-reorder list.
@@ -29,6 +30,12 @@ const PATHS = {
     </>
   ),
   next: <path d="M5 12h14M13 6l6 6-6 6" />,
+  gear: (
+    <>
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+    </>
+  ),
 }
 
 export function Icon({ name }) {
@@ -249,11 +256,7 @@ export function Sortable({ onMove, className = '', style, children }) {
       d.on = true
       list.classList.add('sorting')
       d.row.classList.add('drag')
-      try {
-        navigator.vibrate?.(12)
-      } catch {
-        // No buzz here.
-      }
+      buzz('lift')
       frame()
     }
 
@@ -277,6 +280,7 @@ export function Sortable({ onMove, className = '', style, children }) {
         if (j > from && me.b + dy > mid) to = j
         if (j < from && me.a + dy < mid) to = Math.min(to, j)
       })
+      if (to !== d.to) buzz('tick')
       d.to = to
       d.row.style.transform = `translateY(${dy}px)`
       d.rows.forEach((row, j) => {
@@ -297,6 +301,7 @@ export function Sortable({ onMove, className = '', style, children }) {
       d.on = false
       const { box, from, row } = d
       const to = cancel ? from : d.to
+      buzz('drop')
       row.classList.add('drop')
       row.style.transform = `translateY(${to > from ? box[to].b - box[from].b : box[to].a - box[from].a}px)`
       if (cancel) d.rows.forEach((other, j) => j !== from && (other.style.transform = ''))

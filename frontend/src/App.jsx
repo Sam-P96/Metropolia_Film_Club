@@ -134,13 +134,18 @@ function App() {
   // Push notifications (public/sw.js): tapping one with the site open opens
   // its page here, and one that arrives while you're looking at the site
   // comes to the page instead, as a "kk-push" event (Gym Kaverit listens).
+  // A listener that cancels it has it covered; one with a reply port (Gym
+  // Kaverit's rest timer) hears whether one did, and shows if not.
   const navigate = useNavigate()
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return
     const onMessage = (event) => {
       const data = event.data || {}
       if (data.type === 'push-open' && typeof data.url === 'string' && data.url.startsWith('/')) navigate(data.url)
-      if (data.type === 'push') window.dispatchEvent(new CustomEvent('kk-push', { detail: data.push || {} }))
+      if (data.type === 'push') {
+        const covered = !window.dispatchEvent(new CustomEvent('kk-push', { detail: data.push || {}, cancelable: true }))
+        event.ports?.[0]?.postMessage({ covered })
+      }
     }
     navigator.serviceWorker.addEventListener('message', onMessage)
     return () => navigator.serviceWorker.removeEventListener('message', onMessage)

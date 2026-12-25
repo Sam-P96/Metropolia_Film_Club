@@ -115,11 +115,12 @@ describe("Gym Kaverit", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbNa
         assert.equal(again.body.rev, 1);
         assert.equal(again.body.data.exercises.length, 4, "with the newer log");
 
-        const changed = { ...sampleLog(), sound: "beep", active: { wid: "u1", items: [], rest: null, meta: {} } };
+        const changed = { ...sampleLog(), sound: "beep", restBuzz: false, haptics: false, active: { wid: "u1", items: [], rest: null, meta: {} } };
         assert.deepEqual((await call(lifter, "PUT", "/extra/gym/log", { rev: 1, data: changed })).body, { rev: 2 });
         const read = (await call(lifter, "GET", "/extra/gym/log")).body;
         assert.equal(read.rev, 2);
         assert.equal(read.data.sound, "beep");
+        assert.deepEqual([read.data.restBuzz, read.data.haptics], [false, false], "the bell's buzz and taps' buzz, turned off, stay off");
         assert.deepEqual(read.data.active.meta, {}, "empty objects stay");
 
         assert.equal((await call(lifter, "PUT", "/extra/gym/log", { rev: 2, data: { exercises: [] } })).status, 400, "every list is there");

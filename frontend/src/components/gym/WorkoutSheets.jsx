@@ -1,5 +1,6 @@
 import { currentSet, exerciseOf, liveExercises, mmss, planText, setsLeft, usedIn } from '../../utils/gym/logic'
 import { Icon, Segments, Sheet, Stepper, WeightPicker } from './GymParts'
+import { GymSettings } from './SettingsSheet'
 
 // Gym Kaverit's sheets during a workout: an exercise's weight, sets and
 // reps; its menu (swap, note, skip); the rest timer; and finishing.
@@ -101,7 +102,7 @@ export function NoteSheet({ log, sheet, patch, act }) {
   )
 }
 
-export function TimerSheet({ log, view, pushOn, act }) {
+export function TimerSheet({ log, view, push, act }) {
   const cur = currentSet(log, view)
   const e = cur && exerciseOf(log, cur.it.ex)
   const rest = log.active.rest
@@ -126,23 +127,7 @@ export function TimerSheet({ log, view, pushOn, act }) {
           </div>
         </div>
       )}
-      <div>
-        <span className="lab">Ring</span>
-        <Segments
-          options={[
-            ['bell', 'Bell'],
-            ['beep', 'Beeps'],
-            ['off', 'Silent'],
-          ]}
-          value={log.sound}
-          onChange={act.setSound}
-        />
-      </div>
-      <p className="dim sm">
-        {pushOn
-          ? "This page rings while it's open. When it isn't, a push notification tells you rest is over."
-          : 'This page can only ring while it’s open. To hear when rest is over with it closed, turn on push notifications (and Gym Kaverit’s rest timer) in Edit profile.'}
-      </p>
+      <GymSettings log={log} push={push} act={act} />
     </Sheet>
   )
 }

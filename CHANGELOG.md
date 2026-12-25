@@ -28,8 +28,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   bell can ring), full screen where the phone allows it, and a black
   screen with the rest timer and the next set that ignores every touch
   but one finger sliding "Slide to unlock" all the way along. It unlocks
-  by itself when the workout ends. A workout left for 8 hours ends by
-  itself. Finishing shows the time, sets, total lifted, new personal
+  by itself when the workout ends. Everything buzzes on Android phones (a
+  tick on iPhones that allow it): a light tap for every button, and its
+  own feel for logging a set, taking a rep off, clearing a set, dragging a
+  row, locking and unlocking, and finishing. The bell buzzes too, long
+  enough to feel through a pocket. Settings (the gear at the top, and the
+  rest timer's sheet) turn the haptics and the bell's buzz off separately,
+  and turn on rest notifications in one tap. The rest notification shows
+  whenever Gym Kaverit isn't the page in front (another tab, YouTube, the
+  phone locked), even if another Kino Kaverit tab is, and only stays away
+  when the page in front rang for that rest itself. A workout left for 8
+  hours ends by itself. Finishing shows the time, sets, total lifted, new personal
   records, and next time's weights (up when every rep was hit, lighter
   after 3 misses in a row), for the member to accept or not. Progress
   charts each exercise (weight, estimated max and volume; reps or the
