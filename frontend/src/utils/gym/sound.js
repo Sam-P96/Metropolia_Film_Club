@@ -1,5 +1,8 @@
+import { buzz } from '../extra/haptics'
+
 // Gym Kaverit's rest timer ring: a bell or beeps, made on the spot with the
-// Web Audio API (no sound files), and a buzz on phones that can.
+// Web Audio API (no sound files), and a buzz on phones that can (unless the
+// member turned the bell's buzz off: the log's `restBuzz`).
 
 let audio = null
 
@@ -43,12 +46,11 @@ function play(kind) {
 // How long a sleeping sound may take to wake and still be worth playing.
 const WAKE_MS = 1000
 
-export function ring(kind = 'bell') {
-  try {
-    navigator.vibrate?.([300, 120, 300, 120, 300])
-  } catch {
-    // Not every phone can buzz.
-  }
+// The bell's buzz: long enough to feel through a pocket.
+const BELL_BUZZ = [300, 120, 300, 120, 300]
+
+export function ring(kind = 'bell', shake = true) {
+  if (shake) buzz(BELL_BUZZ, { always: true })
   if (kind === 'off' || !audio) return
   if (audio.state === 'running') return play(kind)
   // Asleep (a phone suspends it when it locks, or another app takes the
@@ -79,28 +81,47 @@ const LATE_MS = 2500
 
 let bell = null
 let listener = null
+// The end of the last rest it rang for.
+let rang = null
 
 function goOff() {
-  const { at, kind } = bell
+  const { at, kind, shake } = bell
   bell = null
   if (Date.now() - at > LATE_MS) return
-  ring(kind)
+  rang = at
+  ring(kind, shake)
   listener?.(at)
 }
 
-// Rings `kind` at `at` (ms), in place of any other bell. One for a moment
-// that's already gone does nothing: that rest has run out.
-export function setRestBell(at, kind) {
-  if (bell && bell.at === at && bell.kind === kind) return
+// Rings `kind` at `at` (ms), in place of any other bell, buzzing too if
+// `shake`. One for a moment that's already gone does nothing: that rest has
+// run out.
+export function setRestBell(at, kind, shake = true) {
+  if (bell && bell.at === at && bell.kind === kind && bell.shake === shake) return
   clearRestBell()
   const wait = at - Date.now()
   if (wait <= 0) return
-  bell = { at, kind, timer: setTimeout(goOff, wait) }
+  bell = { at, kind, shake, timer: setTimeout(goOff, wait) }
 }
 
 export function clearRestBell() {
   if (bell) clearTimeout(bell.timer)
   bell = null
+}
+
+// The rest timer's push notification (public/sw.js) comes to the page in
+// front instead of showing, if that page says it has it: this one, if it's
+// in view and rang for that rest, or is about to (the server's clock can be
+// a moment ahead). Otherwise it shows, and buzzes, as a notification: on
+// another tab, in another app, with the phone locked.
+const SAME_REST_MS = 1500
+const mine = (at, end) => end != null && Math.abs(end - at) < SAME_REST_MS
+if (typeof window !== 'undefined') {
+  window.addEventListener('kk-push', (event) => {
+    const at = Number(event.detail?.at)
+    if (event.detail?.kind !== 'gymRest' || !Number.isFinite(at) || document.hidden) return
+    if (mine(at, rang) || mine(at, bell?.at)) event.preventDefault()
+  })
 }
 
 // `fn(at)` hears each bell as it rings (the page's "Rest is over" banner).

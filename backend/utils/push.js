@@ -214,7 +214,8 @@ async function dispatchOnce(now = new Date()) {
 // ---------- Gym Kaverit's rest timer ----------
 
 // Sends every rest alert that's due (utils/gym.js setRestAlert), each once
-// whichever server gets to it first.
+// whichever server gets to it first. `at`, when the rest ran out, tells the
+// page in front whether it rang for that rest already (frontend/public/sw.js).
 async function sendDueRestAlerts(now = new Date()) {
     const due = await GymLog.find({ "restAlert.at": { $lte: now } }).select("user restAlert").lean();
     let sent = 0;
@@ -224,7 +225,7 @@ async function sendDueRestAlerts(now = new Date()) {
         sent += await sendKind(
             log.user,
             "gymRest",
-            { title: "Rest is over", body: log.restAlert.body || "Time for your next set", url: "/extra/gym-kaverit", tag: "gym-rest" },
+            { title: "Rest is over", body: log.restAlert.body || "Time for your next set", url: "/extra/gym-kaverit", tag: "gym-rest", at: log.restAlert.at.getTime() },
             { ttl: 60, urgency: "high" }
         );
     }

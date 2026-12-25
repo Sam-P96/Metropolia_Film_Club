@@ -14,6 +14,8 @@ export const EXERCISE_TYPES = {
 
 // What a member's log holds before they've saved anything.
 //   sound      what the rest timer rings with: bell, beep or off
+//   restBuzz   whether the phone buzzes too when it rings
+//   haptics    whether taps buzz (frontend/src/utils/gym/haptics.js)
 //   next       the workout that's up next (an id in `workouts`)
 //   active     the workout they're doing now, or null
 //   sum        the summary of the one they just finished, until they close it
@@ -24,7 +26,7 @@ export const EXERCISE_TYPES = {
 //   history    finished workouts: { id, wid, name, start, end, items: [{ ex,
 //              name, type, bar, note, sets: [{ w, r, done }] }] }
 export function emptyLog() {
-  return { v: 1, sound: 'bell', next: null, active: null, sum: null, exercises: [], workouts: [], history: [] }
+  return { v: 1, sound: 'bell', restBuzz: true, haptics: true, next: null, active: null, sum: null, exercises: [], workouts: [], history: [] }
 }
 
 // Ids for exercises, workouts and finished workouts. The count keeps ones

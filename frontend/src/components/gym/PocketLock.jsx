@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { buzz } from '../../utils/extra/haptics'
 import { currentSet, mmss, nextSetText, timerOf } from '../../utils/gym/logic'
 import { canKeepScreenOn, keepScreenOn } from '../../utils/gym/screen'
 import { Icon } from './GymParts'
@@ -54,7 +55,9 @@ function SlideToUnlock({ onUnlock }) {
   const open = (room) => {
     drag.current = null
     setPos({ x: room, room, moving: true })
-    opening.current ??= setTimeout(onUnlock, OPEN_AFTER_MS)
+    if (opening.current) return
+    buzz('unlock')
+    opening.current = setTimeout(onUnlock, OPEN_AFTER_MS)
   }
 
   return (
@@ -75,12 +78,19 @@ function SlideToUnlock({ onUnlock }) {
           event.preventDefault()
           event.currentTarget.setPointerCapture(event.pointerId)
           const room = roomNow()
-          drag.current = { id: event.pointerId, from: event.clientX, room }
+          drag.current = { id: event.pointerId, from: event.clientX, room, far: false }
           setPos({ x: 0, room, moving: true })
+          buzz('tick')
         }}
         onPointerMove={(event) => {
           const d = drag.current
-          if (d && event.pointerId === d.id) setPos({ x: along(event, d), room: d.room, moving: true })
+          if (!d || event.pointerId !== d.id) return
+          const x = along(event, d)
+          // A tick as it gets far enough to open (letting go then opens it).
+          const far = x >= d.room * UNLOCK_AT
+          if (far && !d.far) buzz('tick')
+          d.far = far
+          setPos({ x, room: d.room, moving: true })
         }}
         onPointerUp={(event) => {
           const d = drag.current
@@ -90,13 +100,13 @@ function SlideToUnlock({ onUnlock }) {
         }}
         onPointerCancel={back}
         onKeyDown={(event) => {
-          if (event.key === 'End') return onUnlock()
+          if (event.key === 'End') return open(roomNow())
           if (event.key === 'Home' || event.key === 'ArrowLeft' || event.key === 'ArrowDown') return back()
           if (event.key !== 'ArrowRight' && event.key !== 'ArrowUp') return
           event.preventDefault()
           const room = roomNow()
           const x = Math.min(room, pos.x + room * 0.34)
-          if (x >= room * UNLOCK_AT) onUnlock()
+          if (x >= room * UNLOCK_AT) open(room)
           else setPos({ x, room, moving: false })
         }}
       >

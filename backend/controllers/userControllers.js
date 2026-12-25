@@ -541,7 +541,7 @@ const updateMe = async (req, res) => {
 const exportMe = async (req, res) => {
     const userId = req.user._id;
 
-    const [account, reviews, comments, filmLogs, walletHistory, farkleMatches, scratchCards, doubleOrNothingGames, slotMachine, resonance, stealAndDefend, pokerSeat, loanShark, blackMarket, gomokuGames, gomokuShop, dailyQuiz, poolGames, poolBets, poolShop, crash, forrestBounce, wormholeSerpent, lordGangOrca, catflixNoChill, gymKaverit, pushDevices] = await Promise.all([
+    const [account, reviews, comments, filmLogs, walletHistory, farkleMatches, scratchCards, doubleOrNothingGames, slotMachine, resonance, stealAndDefend, pokerSeat, loanShark, blackMarket, gomokuGames, gomokuShop, dailyQuiz, poolGames, poolBets, poolShop, crash, forrestBounce, wormholeSerpent, lordGangOrca, catflixNoChill, gymKaverit, macroLogKaverit, pushDevices] = await Promise.all([
         User.findById(userId).select("-password").lean(),
         Review.find({ user: userId }).lean(),
         Comment.find({ user: userId }).lean(),
@@ -584,6 +584,8 @@ const exportMe = async (req, res) => {
         // Gym Kaverit (Kino Kaverit Extra): their log, and the workout plans
         // they've shared and been sent.
         require("../utils/gym").exportGym(userId),
+        // Macro Log Kaverit (Kino Kaverit Extra): their log and food diary.
+        require("../utils/macro").exportMacro(userId),
         // The phones and computers they turned push notifications on in.
         require("../models/pushSubscriptionModel").find({ user: userId }).select("endpoint device createdAt -_id").lean(),
     ]);
@@ -617,6 +619,7 @@ const exportMe = async (req, res) => {
         lordGangOrca,
         catflixNoChill,
         gymKaverit,
+        macroLogKaverit,
         pushDevices,
     });
 }
@@ -679,6 +682,7 @@ async function deleteAccount(user) {
     await forgetQuizMember(userId);
     await require("../utils/pickerFriends").forgetPickerFriends(userId);
     await require("../utils/gym").forgetGym(userId);
+    await require("../utils/macro").forgetMacro(userId);
     await require("../utils/push").forgetPush(userId);
     await WalletTx.deleteMany({ user: userId });
     await User.deleteOne({ _id: userId });

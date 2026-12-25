@@ -98,6 +98,8 @@ const TITLES = [
   ['/wallet', 'Wallet'],
   ['/extra', 'Kino Kaverit Extra'],
   ['/extra/gym-kaverit', 'Gym Kaverit'],
+  // Its page says Page Not Found to anyone who can't use it.
+  ['/extra/macro-log-kaverit', 'Macro Log Kaverit'],
 ]
 
 // The tab title for `pathname`. An address the site doesn't have (App.jsx

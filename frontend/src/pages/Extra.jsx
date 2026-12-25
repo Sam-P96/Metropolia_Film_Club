@@ -1,12 +1,16 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
+import MacroAccessPanel from '../components/extra/MacroAccessPanel'
+import MacroLogo from '../components/extra/MacroLogo'
 import useCurrentUser from '../hooks/useCurrentUser'
 import { updateMe } from '../services/users'
 import { updateCurrentUser } from '../utils/currentUser'
 
 // Kino Kaverit Extra, behind "Extra" in the nav for members who turned it on
 // in Edit profile: bonus apps for members that aren't about the films or the
-// games. Gym Kaverit is the first.
+// games. Gym Kaverit is the first. Macro Log Kaverit is only for admins and
+// the members they invite: only they see its card, and admins get Users &
+// Invite (?users opens it) to say who can use it.
 
 const CARD =
   'group flex h-full flex-col gap-4 rounded-2xl border border-white/10 bg-plum/40 p-6 shadow-xl shadow-black/40 backdrop-blur-md transition-colors hover:border-brand-gold/60'
@@ -19,6 +23,19 @@ function Dumbbell() {
       </svg>
     </span>
   )
+}
+
+const MACRO = {
+  key: 'macro',
+  to: '/extra/macro-log-kaverit',
+  logo: <MacroLogo />,
+  title: (
+    <>
+      Macro Log <span className="text-brand-gold">Kaverit</span>
+    </>
+  ),
+  blurb: 'Your food diary. Log what you eat against a goal of calories, carbs, fat and protein, save your own foods, meals and recipes, and chart your weight. Invite only.',
+  cta: 'Open Macro Log Kaverit',
 }
 
 const APPS = [
@@ -40,6 +57,21 @@ const APPS = [
 export default function Extra() {
   const user = useCurrentUser()
   const [state, setState] = useState({ busy: false, error: null })
+  const [params, setParams] = useSearchParams()
+  const admin = user?.role === 'admin'
+  const macro = admin ? 'admin' : user?.macro
+  const apps = macro === 'admin' || macro === 'member' ? [...APPS, MACRO] : APPS
+  const showUsers = admin && params.has('users')
+  const setUsers = (open) =>
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current)
+        if (open) next.set('users', '1')
+        else next.delete('users')
+        return next
+      },
+      { replace: true }
+    )
 
   const turnOn = async () => {
     setState({ busy: true, error: null })
@@ -54,16 +86,44 @@ export default function Extra() {
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:py-12">
-      <h1 className="text-3xl font-bold text-white">
-        Kino Kaverit <span className="text-brand-gold">Extra</span>
-      </h1>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-3xl font-bold text-white">
+          Kino Kaverit <span className="text-brand-gold">Extra</span>
+        </h1>
+        {admin && (
+          <button
+            type="button"
+            onClick={() => setUsers(true)}
+            className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/20 px-4 font-semibold text-white transition-colors hover:border-brand-gold/60"
+          >
+            <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <circle cx="9" cy="8" r="3.5" />
+              <path d="M2.5 20a6.5 6.5 0 0 1 13 0M19 8v6M16 11h6" />
+            </svg>
+            Users &amp; Invite
+          </button>
+        )}
+      </div>
       <p className="mt-2 max-w-2xl text-white/60">
         Extra apps for Kino Kaverit members, not about the films or the games. You can turn Extra off in Edit profile, and the Extra tab goes with it.
       </p>
 
+      {macro === 'invited' && (
+        <Link
+          to="/extra/macro-log-kaverit"
+          className="mt-8 flex max-w-xl items-center gap-4 rounded-2xl border border-brand-gold/50 bg-plum/40 p-5 transition-colors hover:border-brand-gold"
+        >
+          <MacroLogo />
+          <span className="min-w-0">
+            <span className="block font-semibold text-white">You&apos;re invited to Macro Log Kaverit</span>
+            <span className="block text-sm text-white/60">A food diary, invite only. Open it to accept or decline.</span>
+          </span>
+        </Link>
+      )}
+
       {user?.extra ? (
         <ul className="mt-8 grid auto-rows-fr gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {APPS.map((app) => (
+          {apps.map((app) => (
             <li key={app.key}>
               <Link to={app.to} className={CARD}>
                 {app.logo}
@@ -93,6 +153,8 @@ export default function Extra() {
           </div>
         </div>
       )}
+
+      {showUsers && <MacroAccessPanel onClose={() => setUsers(false)} />}
     </div>
   )
 }

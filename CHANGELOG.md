@@ -28,8 +28,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   bell can ring), full screen where the phone allows it, and a black
   screen with the rest timer and the next set that ignores every touch
   but one finger sliding "Slide to unlock" all the way along. It unlocks
-  by itself when the workout ends. A workout left for 8 hours ends by
-  itself. Finishing shows the time, sets, total lifted, new personal
+  by itself when the workout ends. Everything buzzes on Android phones (a
+  tick on iPhones that allow it): a light tap for every button, and its
+  own feel for logging a set, taking a rep off, clearing a set, dragging a
+  row, locking and unlocking, and finishing. The bell buzzes too, long
+  enough to feel through a pocket. Settings (the gear at the top, and the
+  rest timer's sheet) turn the haptics and the bell's buzz off separately,
+  and turn on rest notifications in one tap. The rest notification shows
+  whenever Gym Kaverit isn't the page in front (another tab, YouTube, the
+  phone locked), even if another Kino Kaverit tab is, and only stays away
+  when the page in front rang for that rest itself. A workout left for 8
+  hours ends by itself. Finishing shows the time, sets, total lifted, new personal
   records, and next time's weights (up when every rep was hit, lighter
   after 3 misses in a row), for the member to accept or not. Progress
   charts each exercise (weight, estimated max and volume; reps or the
@@ -42,12 +51,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   weights for exercises new to them, and accepts or declines. Accepting
   adds the workouts to their own, and the sharer is told. The log is in
   the account's data export, and goes when the account is deleted.
+- Macro Log Kaverit (`/extra/macro-log-kaverit`), a food diary in Kino
+  Kaverit Extra, made from `shared/prototype/Macro Log Kaverit
+  prototype.html`, with a logo of a fork and knife on blue. It is only for
+  admins and the members they invite: for anyone else its card isn't on
+  the Extra page and its address says Page not found. Admins get a Users
+  & Invite button on the Extra page (also in the app's Settings),
+  listing everyone who can use it and everyone invited, with a search to
+  invite members, and Remove or Call off invite. An invited member gets
+  a notification with Accept and Decline (the app's page asks too).
+  Accepting turns Kino Kaverit Extra on for them and opens the app;
+  declining keeps the invitation, to accept later; the admin who asked
+  hears when they accept. Someone whose access is taken away keeps their
+  log, to download or delete. On the first visit, members agree to
+  what's saved (18 or older). Log food in four meals a day against a
+  daily goal of calories and a carbs, fat and protein split, typed or
+  worked out (Mifflin-St Jeor, never below 1,200 kcal); each day keeps
+  the goal it had. Search finds 60 basic foods (in English or Finnish,
+  with small typos allowed; rounded sample values for now), the member's
+  own foods, meals and recipes, and the ones others chose to share.
+  Amounts go in grams or portions on a calculator (so half a portion is
+  "1 ÷ 2"), or with + for the usual amount; quick add takes just the
+  calories. Foods are typed from the label (calories worked out from the
+  grams), meals log several foods at once, recipes count by the serving.
+  Copy a meal or the day before, save a meal from the diary, undo
+  removals. Progress charts calories against the goal, the average
+  macros and weight over 7, 30 or 90 days. Settings has 8 themes (Kino
+  Kaverit's own colours to start with; Ocean, Ember, Forest, Earth,
+  Lagoon, Rose and Slate), haptic feedback with an off switch, and
+  Download or Delete my data. The log and each day's diary are saved to
+  the account a moment after each change, and kept in the browser until
+  they are. They're in the account's data export, and go when the
+  account is deleted.
 - Push notifications to members' phones (Edit profile → Push
   notifications), off by default. Turned on, the browser asks to allow
   them for this device, with a test notification, and a switch for each
   kind of notification: likes, replies, follows, events, games and their
   invitations and turns, payouts and gifts, site events, Gym Kaverit's
-  plans and rest timer, and more, plus All on and All off. Kinds about
+  plans and rest timer, Macro Log Kaverit's invitations, and more, plus All on and All off. Kinds about
   the member start on; site-wide news starts off. On an iPhone or iPad,
   the site has to be added to the Home Screen first. The site has a web
   app manifest and icons for that. Each member's devices are in their

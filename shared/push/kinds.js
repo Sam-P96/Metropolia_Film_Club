@@ -76,6 +76,7 @@ export const PUSH_KINDS = [
 
   { key: 'gymPlans', section: 'extra', label: 'Gym Kaverit: workout plans friends share with you, and plans of yours they accept', on: true, types: ['gymShare', 'gymAccepted'] },
   { key: 'gymRest', section: 'extra', label: "Gym Kaverit: rest is over, when the page isn't open", on: true, types: [] },
+  { key: 'macro', section: 'extra', label: 'Macro Log Kaverit: invitations, and members accepting yours', on: true, types: ['macroInvite', 'macroJoined'] },
 ]
 
 const KIND_OF_TYPE = new Map(PUSH_KINDS.flatMap((kind) => kind.types.map((type) => [type, kind.key])))

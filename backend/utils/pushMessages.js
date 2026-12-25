@@ -103,6 +103,8 @@ const MESSAGES = {
 
     gymShare: (row, a) => ({ title: "Gym Kaverit", body: `${a} shared a workout plan with you`, url: `/extra/gym-kaverit?plan=${row.gymShare}` }),
     gymAccepted: (row, a) => ({ title: "Gym Kaverit", body: `${a} accepted your workout plan`, url: "/extra/gym-kaverit" }),
+    macroInvite: (row, a) => ({ title: "Macro Log Kaverit", body: `${a} invited you to Macro Log Kaverit`, url: "/extra/macro-log-kaverit" }),
+    macroJoined: (row, a) => ({ title: "Macro Log Kaverit", body: `${a} accepted your invitation to Macro Log Kaverit`, url: "/extra" }),
 };
 
 // { title, body, url, tag } for `row`, or null for a kind that's never pushed.

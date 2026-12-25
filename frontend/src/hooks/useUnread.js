@@ -9,11 +9,12 @@ const CHECK_EVERY_MS = 60 * 1000
 const NOTHING = { unread: false, games: false }
 
 // Settings changed on another device (Kino Kaverit Extra, push
-// notifications) come with each check, so the nav's Extra tab follows.
-function keepSettingsInStep({ extra, push }) {
+// notifications, and whether they can use Macro Log Kaverit) come with each
+// check, so the nav's Extra tab and the Extra page follow.
+function keepSettingsInStep({ extra, push, macro = null }) {
   const user = getCurrentUser()
   if (!user || extra === undefined) return
-  if (user.extra !== extra || JSON.stringify(user.push) !== JSON.stringify(push)) updateCurrentUser({ extra, push })
+  if (user.extra !== extra || JSON.stringify(user.push) !== JSON.stringify(push) || (user.macro ?? null) !== macro) updateCurrentUser({ extra, push, macro })
 }
 
 // Whether the logged-in member has unread notifications, for the bell in

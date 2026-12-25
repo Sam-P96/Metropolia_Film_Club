@@ -2,11 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import '../components/gym/gym.css'
 import { newId } from '../../../shared/gym/plans.js'
+import { pushSettings } from '../../../shared/push/kinds.js'
 import useCurrentUser from '../hooks/useCurrentUser'
 import useGymLog from '../hooks/useGymLog'
 import { updateMe } from '../services/users'
 import { acceptPlan, declinePlan, getWaitingPlans, setRestAlert, sharePlan } from '../services/gym'
 import { updateCurrentUser } from '../utils/currentUser'
+import { pushHere, pushSupport, turnOnPushHere } from '../utils/push'
 import {
   IDLE_MS,
   anyLogged,
@@ -35,6 +37,7 @@ import {
 } from '../utils/gym/logic'
 import { LIBRARY } from '../utils/gym/search'
 import { clearRestBell, onRestBell, ring, setRestBell, wakeAudio } from '../utils/gym/sound'
+import { buzz, buzzTap, setHaptics } from '../utils/extra/haptics'
 import { Icon, Logo } from '../components/gym/GymParts'
 import TodayView from '../components/gym/TodayView'
 import { ActiveWorkout, Dock } from '../components/gym/ActiveWorkout'
@@ -45,6 +48,7 @@ import { ExerciseSheet, HistorySheet, WorkoutSheet } from '../components/gym/Edi
 import { FinishSheet, LoadSheet, MenuSheet, NoteSheet, SwapSheet, TimerSheet } from '../components/gym/WorkoutSheets'
 import { PlanSheet, ShareSheet } from '../components/gym/ShareSheets'
 import PocketLock from '../components/gym/PocketLock'
+import SettingsSheet from '../components/gym/SettingsSheet'
 import { enterFullScreen, leaveFullScreen } from '../utils/gym/screen'
 
 // Gym Kaverit, the first Kino Kaverit Extra app: a workout log. Workouts
@@ -127,6 +131,15 @@ export default function GymKaverit() {
   // The pocket lock (components/gym/PocketLock.jsx), during a workout.
   const [locked, setLocked] = useState(false)
   const pushOn = Boolean(user?.push?.enabled && user.push.kinds?.gymRest)
+  // Whether this device gets push notifications: undefined until known.
+  const [pushHereNow, setPushHereNow] = useState(undefined)
+  const [pushAsk, setPushAsk] = useState({ busy: false, error: null })
+  useEffect(() => {
+    pushHere()
+      .then((subscription) => setPushHereNow(Boolean(subscription)))
+      .catch(() => setPushHereNow(false))
+  }, [])
+  const restPush = { on: pushOn, here: pushHereNow, support: pushSupport(), ...pushAsk }
 
   // What the timer reads between renders.
   const live = useRef({ gym, view })
@@ -220,11 +233,18 @@ export default function GymKaverit() {
   const restAt = rest ? rest.start + rest.dur * 1e3 : null
   const bellHere = Boolean(restAt) && (rest.by ?? DEVICE) === DEVICE
   const sound = log?.sound ?? 'bell'
+  const restBuzz = log?.restBuzz !== false
   useEffect(() => {
     if (!ready) return
-    if (bellHere) setRestBell(restAt, sound)
+    if (bellHere) setRestBell(restAt, sound, restBuzz)
     else clearRestBell()
-  }, [ready, bellHere, restAt, sound])
+  }, [ready, bellHere, restAt, sound, restBuzz])
+
+  // Taps' buzz (utils/gym/haptics.js), unless they turned it off.
+  const haptics = log?.haptics !== false
+  useEffect(() => {
+    setHaptics(haptics)
+  }, [haptics])
 
   // The bell rang: what's next, on the page, if it's in view.
   useEffect(
@@ -312,6 +332,7 @@ export default function GymKaverit() {
 
     // The open workout
     lock: () => {
+      buzz('lock')
       wakeAudio()
       enterFullScreen()
       setSheet(null)
@@ -397,6 +418,7 @@ export default function GymKaverit() {
       setSheet(null)
     },
     timerSettings: () => open({ k: 'timer' }),
+    settings: () => open({ k: 'settings' }),
     stopRest: () =>
       work((l) => {
         l.active.rest = null
@@ -416,7 +438,36 @@ export default function GymKaverit() {
         l.sound = sound
       })
       wakeAudio()
-      ring(sound)
+      ring(sound, restBuzz)
+    },
+    setRestBuzz: (on) => {
+      gym.change((l) => {
+        l.restBuzz = on
+      })
+      if (on) buzz([300, 120, 300], { always: true })
+    },
+    setHaptics: (on) => {
+      gym.change((l) => {
+        l.haptics = on
+      })
+      setHaptics(on)
+      if (on) buzz('set')
+    },
+    // Push notifications on, for this device and Gym Kaverit's rest timer
+    // (the rest stay as they were in Edit profile).
+    turnOnRestPush: async () => {
+      setPushAsk({ busy: true, error: null })
+      try {
+        await turnOnPushHere()
+        setPushHereNow(true)
+        const settings = pushSettings(user?.push)
+        const next = { ...settings, enabled: true, kinds: { ...settings.kinds, gymRest: true } }
+        const saved = await updateMe({ push: next })
+        updateCurrentUser({ push: saved.push ?? next })
+        setPushAsk({ busy: false, error: null })
+      } catch (error) {
+        setPushAsk({ busy: false, error: error.message })
+      }
     },
     done: () => {
       const a = log.active
@@ -424,6 +475,7 @@ export default function GymKaverit() {
       else act.finish()
     },
     finish: () => {
+      buzz('done')
       gym.change((l) => finishWorkout(l))
       setView({ inWorkout: false, tab: 'today' })
       setSheet(null)
@@ -646,12 +698,13 @@ export default function GymKaverit() {
     if (sheet.k === 'hist') return <HistorySheet key={key} {...sheetProps} />
     if (sheet.k === 'share') return <ShareSheet key={key} {...sheetProps} />
     if (sheet.k === 'plan') return <PlanSheet key={key} {...sheetProps} />
+    if (sheet.k === 'settings') return <SettingsSheet key={key} {...sheetProps} push={restPush} />
     if (!log.active) return null
     if (sheet.k === 'load') return <LoadSheet key={key} {...sheetProps} />
     if (sheet.k === 'menu') return <MenuSheet key={key} {...sheetProps} />
     if (sheet.k === 'swap') return <SwapSheet key={key} {...sheetProps} />
     if (sheet.k === 'note') return <NoteSheet key={key} {...sheetProps} />
-    if (sheet.k === 'timer') return <TimerSheet key={key} {...sheetProps} view={view} pushOn={pushOn} />
+    if (sheet.k === 'timer') return <TimerSheet key={key} {...sheetProps} view={view} push={restPush} />
     if (sheet.k === 'end') return <FinishSheet key={key} {...sheetProps} />
     return null
   }
@@ -660,7 +713,7 @@ export default function GymKaverit() {
   const savingNote = gym.saving === 'failed' ? 'Not saved yet. Trying again…' : gym.saving === 'saving' || gym.saving === 'waiting' ? 'Saving…' : ''
 
   return (
-    <div className={`gk ${mini ? 'mini' : ''}`} onPointerDownCapture={wakeAudio} onKeyDownCapture={wakeAudio}>
+    <div className={`gk ${mini ? 'mini' : ''}`} onPointerDownCapture={wakeAudio} onKeyDownCapture={wakeAudio} onClick={buzzTap}>
       <div className="wrap">
         {inWorkout ? (
           <ActiveWorkout log={log} view={view} act={act} />
@@ -674,8 +727,13 @@ export default function GymKaverit() {
               <span className="mark">
                 Gym <b>Kaverit</b>
               </span>
-              <span className={`saving ${gym.saving === 'failed' ? 'bad' : ''}`} role="status">
-                {savingNote}
+              <span className="row" style={{ gap: 2 }}>
+                <span className={`saving ${gym.saving === 'failed' ? 'bad' : ''}`} role="status">
+                  {savingNote}
+                </span>
+                <button type="button" className="ib" onClick={act.settings} aria-label="Gym Kaverit settings">
+                  <Icon name="gear" />
+                </button>
               </span>
             </header>
             {view.tab === 'today' && <TodayView log={log} now={now} waiting={waiting} act={act} />}

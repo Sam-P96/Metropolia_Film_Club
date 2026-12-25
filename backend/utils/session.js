@@ -21,6 +21,8 @@ function sessionFor(user) {
         extra: user.extra ?? false,
         // Push notifications: whether they're on, and which kinds.
         push: pushSettings(user.push),
+        // Macro Log Kaverit: admin, member, invited or null (utils/macro.js).
+        macro: require("./macro").macroSettingOf(user),
         token: generateToken(user._id),
     };
 }

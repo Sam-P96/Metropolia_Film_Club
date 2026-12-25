@@ -53,11 +53,13 @@ describe("Push notifications", { skip: !uri ? "set MONGO_TEST_URI to run these" 
     };
     const device = (user, name = "phone") => push.subscribe(user._id, { subscription: { endpoint: `https://push.test.invalid/${user._id}/${name}`, keys: { p256dh: "key", auth: "auth" } }, device: name });
     // A look from a few seconds ahead, so the newest notifications count
-    // without waiting for them to settle. Then the sender is put back to
-    // now, so the next ones made count too.
+    // without waiting for them to settle. Then the sender is put back to the
+    // newest one it's seen (not to now: one made in that same millisecond
+    // wouldn't count), so the next ones made count too.
     const look = async () => {
         const sentNow = await push.dispatchOnce(new Date(Date.now() + 5000));
-        await PushConfig.updateOne({ _id: "dispatch" }, { $set: { since: new Date() } });
+        const newest = await Notification.findOne().sort({ at: -1 }).select("at").lean();
+        await PushConfig.updateOne({ _id: "dispatch" }, { $set: { since: newest?.at ?? new Date() } });
         return sentNow;
     };
 
@@ -188,13 +190,16 @@ describe("Push notifications", { skip: !uri ? "set MONGO_TEST_URI to run these" 
         await device(lifter);
         await device(quiet);
         const gym = require("../utils/gym");
-        await gym.setRestAlert(lifter._id, { at: Date.now() + 1000, body: "Squat, set 2 of 5. 5 reps at 80kg" });
+        const restEnds = Date.now() + 1000;
+        await gym.setRestAlert(lifter._id, { at: restEnds, body: "Squat, set 2 of 5. 5 reps at 80kg" });
         await gym.setRestAlert(quiet._id, { at: Date.now() + 1000, body: "Plank" });
 
         assert.equal(await push.sendDueRestAlerts(), 0, "not yet");
         const later = new Date(Date.now() + 2000);
         assert.equal(await push.sendDueRestAlerts(later), 1);
         assert.deepEqual(sent.map((push) => [push.message.title, push.message.body, push.message.tag, push.options.urgency, push.options.TTL]), [["Rest is over", "Squat, set 2 of 5. 5 reps at 80kg", "gym-rest", "high", 60]]);
+        assert.equal(sent[0].message.at, restEnds, "when that rest ran out, for the page to tell it's the one it rang for");
+        assert.equal(sent[0].message.kind, "gymRest");
         assert.equal(await push.sendDueRestAlerts(later), 0, "once");
         assert.equal((await GymLog.findOne({ user: quiet._id }).lean()).restAlert, null, "the one switched off is cleared too");
 
