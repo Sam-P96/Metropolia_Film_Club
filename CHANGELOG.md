@@ -53,8 +53,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the account's data export, and goes when the account is deleted.
 - Macro Log Kaverit (`/extra/macro-log-kaverit`), a food diary in Kino
   Kaverit Extra, made from `shared/prototype/Macro Log Kaverit
-  prototype.html`, with a logo of a dumbbell made of chicken (a bone for
-  the bar, fried drumsticks for the weights) on green. It is only for
+  prototype.html`, with a logo of a fork and knife on blue. It is only for
   admins and the members they invite: for anyone else its card isn't on
   the Extra page and its address says Page not found. Admins get a Users
   & Invite button on the Extra page (also in the app's Settings),
