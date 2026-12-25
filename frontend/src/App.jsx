@@ -99,6 +99,7 @@ const AdminPanel = lazy(() => import("./pages/AdminPanel"));
 const PetForge = lazy(() => import("./pages/PetForge"));
 const Extra = lazy(() => import("./pages/Extra"));
 const GymKaverit = lazy(() => import("./pages/GymKaverit"));
+const MacroLogKaverit = lazy(() => import("./pages/MacroLogKaverit"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 // Infinite Gomoku's developer tool: only in the Vite dev server. A
@@ -159,9 +160,9 @@ function App() {
     if (pushOn) keepPushInStep()
   }, [pushOn])
 
-  // Gym Kaverit's tabs sit at the bottom of the screen, where the footer
-  // would be.
-  const footer = !location.pathname.startsWith('/extra/gym-kaverit')
+  // Gym Kaverit's and Macro Log Kaverit's tabs sit at the bottom of the
+  // screen, where the footer would be.
+  const footer = !['/extra/gym-kaverit', '/extra/macro-log-kaverit'].some((path) => location.pathname.startsWith(path))
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -449,12 +450,17 @@ function App() {
             />
             <Route path="/club_events/:eventId/edit" element={<EditEvent />} />
             {/* Kino Kaverit Extra, for members who turn it on in Edit
-                profile (the server checks): its apps, and Gym Kaverit. */}
+                profile (the server checks): its apps, Gym Kaverit, and
+                Macro Log Kaverit, only for admins and the members they
+                invite. */}
             <Route path="/extra" element={
               isAuthenticated ? (<Extra />) : (<Navigate to="/login" state={{ from: location.pathname }} />)
             } />
             <Route path="/extra/gym-kaverit" element={
               isAuthenticated ? (<GymKaverit />) : (<Navigate to="/login" state={{ from: location.pathname + location.search }} />)
+            } />
+            <Route path="/extra/macro-log-kaverit" element={
+              isAuthenticated ? (<MacroLogKaverit />) : (<Navigate to="/login" state={{ from: location.pathname }} />)
             } />
             <Route path="/wallet" element={
               isAuthenticated ? (<Wallet />) : (<Navigate to="/login" state={{ from: '/wallet' }} />)

@@ -118,6 +118,24 @@ const userSchema = new Schema(
         // Us. Off hides it again; whatever they saved there is kept.
         extra: { type: Boolean, default: false },
 
+        // Macro Log Kaverit (utils/macro.js), an Extra app only admins and
+        // the members they invite can use. Admins always can; anyone else
+        // has this: `status` invited (waiting for their answer), declined,
+        // or member (they accepted). `by` is the admin who invited them,
+        // `at` when. Taking their access away takes this away.
+        macro: {
+            type: new Schema(
+                {
+                    status: { type: String, enum: ["invited", "declined", "member"], required: true },
+                    by: { type: Schema.Types.ObjectId, ref: "User", default: null },
+                    at: { type: Date, default: Date.now },
+                    joinedAt: { type: Date, default: null },
+                },
+                { _id: false }
+            ),
+            default: undefined,
+        },
+
         // Push notifications to their phone or computer (utils/push.js):
         // off until they turn them on. `kinds` only has the kinds of
         // notification they've switched from how they start
@@ -260,5 +278,8 @@ const userSchema = new Schema(
     },
     { timestamps: { createdAt: "joinedAt", updatedAt: "updatedAt" } }
 );
+
+// Who can use Macro Log Kaverit, for its admins' list.
+userSchema.index({ "macro.status": 1 }, { sparse: true });
 
 module.exports = mongoose.model("User", userSchema);

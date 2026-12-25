@@ -41,6 +41,7 @@ const petForgeRouter = require("./routes/petForgeRouter");
 const catflixRouter = require("./routes/catflixRouter");
 const firstPlaceRouter = require("./routes/firstPlaceRouter");
 const gymRouter = require("./routes/gymRouter");
+const macroRouter = require("./routes/macroRouter");
 const pushRouter = require("./routes/pushRouter");
 const { refuseGameBans } = require("./middleware/gameBans");
 const { recountDislikes } = require("./utils/pvp");
@@ -104,6 +105,11 @@ app.use("/api/pet-forge/assets", express.json({ limit: "8mb" }));
 // Gym Kaverit saves a member's whole log at once, years of workouts
 // (utils/gym.js caps it at 3 MB).
 app.use("/api/extra/gym/log", express.json({ limit: "4mb" }));
+// Macro Log Kaverit saves a member's log (their foods, meals, recipes and
+// weights) whole, and a day of their diary at a time (utils/macro.js caps
+// them at 2 MB and 256 KB).
+app.use("/api/extra/macro/log", express.json({ limit: "3mb" }));
+app.use("/api/extra/macro/days", express.json({ limit: "512kb" }));
 app.use(express.json());
 
 // Logs every request that takes over half a second, with how long it took,
@@ -328,6 +334,8 @@ app.use("/api/black-market", blackMarketRouter);
 app.use("/api/password-resets", passwordResetRouter);
 // Kino Kaverit Extra: Gym Kaverit, for members with Extra on (routes/gymRouter.js).
 app.use("/api/extra/gym", gymRouter);
+// Macro Log Kaverit, only for admins and the members they invite (routes/macroRouter.js).
+app.use("/api/extra/macro", macroRouter);
 // Push notifications: the devices members turned them on in (routes/pushRouter.js).
 app.use("/api/push", pushRouter);
 

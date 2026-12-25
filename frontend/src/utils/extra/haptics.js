@@ -1,8 +1,11 @@
-// Gym Kaverit's haptic feedback: a light buzz for every tap, and a pattern of
-// its own for the moments that matter (a set logged, a rep taken off, a set
-// cleared, a row picked up and put down, a workout finished, the pocket lock
-// opening). Members can turn it off (the log's `haptics`, Settings). The rest
-// timer's bell has its own buzz (sound.js), with its own switch.
+// Haptic feedback for the Kino Kaverit Extra apps: a light buzz for every
+// tap, and a pattern of its own for the moments that matter. Gym Kaverit's:
+// a set logged, a rep taken off, a set cleared, a row picked up and put
+// down, a workout finished, the pocket lock opening (the rest timer's bell
+// has its own buzz, sound.js, with its own switch). Macro Log Kaverit's:
+// food added to the diary, something saved, removed or deleted, and a
+// number it won't take. Members turn it off in each app's settings (its
+// log's `haptics`): the app sets it as it opens.
 //
 // Phones that can buzz for a page (navigator.vibrate: Android's Chrome,
 // Firefox, Samsung Internet) get the patterns. Safari has no way for a page
@@ -24,6 +27,10 @@ const PATTERNS = {
   done: [30, 70, 30, 70, 80],
   lock: [20, 60, 20],
   unlock: [14, 40, 34],
+  add: 22,
+  save: [16, 50, 24],
+  remove: 40,
+  warn: [40, 60, 40],
 }
 
 let on = true
@@ -83,7 +90,7 @@ export function quiet() {
 // not typing in a box.
 const TAPPABLE = 'button, a[href], [role="button"], [role="tab"], [role="switch"], [role="slider"], [role="option"], input[type="checkbox"], input[type="radio"], select, summary'
 
-// Gym Kaverit's own clicks (the page's onClick): a tap's buzz, unless what
+// An Extra app's own clicks (its page's onClick): a tap's buzz, unless what
 // was tapped buzzed already in its own way.
 export function buzzTap(event) {
   if (performance.now() - last < TAP_AFTER_MS) return

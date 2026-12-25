@@ -22,6 +22,7 @@ import SerpentNotice from '../serpent/SerpentNotice'
 import PickerNotice from '../picker/PickerNotice'
 import PickerInviteNotice from '../picker/PickerInviteNotice'
 import GymShareNotice from './GymShareNotice'
+import MacroInviteNotice from './MacroInviteNotice'
 import RuinNotice from '../catflix/RuinNotice'
 import TradeNotice from '../catflix/TradeNotice'
 import CatflixNotice from '../catflix/CatflixNotice'
@@ -1051,6 +1052,7 @@ function FeedItem({ item, light = false, onCutDeleted }) {
   if (item.type === 'pickerDone') return <PickerNotice item={item} />
   if (item.type === 'pickerInvite') return <PickerInviteNotice item={item} />
   if (item.type === 'gymShare' || item.type === 'gymAccepted') return <GymShareNotice item={item} />
+  if (item.type === 'macroInvite' || item.type === 'macroJoined') return <MacroInviteNotice item={item} />
   if (item.type.startsWith('ruin')) return <RuinNotice item={item} />
   if (item.type.startsWith('trade')) return <TradeNotice item={item} />
   if (item.type.startsWith('catflix')) return <CatflixNotice item={item} />

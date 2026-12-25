@@ -212,6 +212,12 @@ const PICKER_TYPES = ["pickerDone", "pickerInvite"];
 //   gymAccepted  `actors[0]` accepted the plan they shared
 const GYM_TYPES = ["gymShare", "gymAccepted"];
 
+// Macro Log Kaverit, the invite-only Extra app (utils/macro.js):
+//   macroInvite  `actors[0]`, an admin, invited them to it. They accept or
+//                decline from it; accepting turns Extra on for them.
+//   macroJoined  `actors[0]` accepted their invitation
+const MACRO_TYPES = ["macroInvite", "macroJoined"];
+
 // Catflix No Chill's Trade Spell (utils/catflix/trades.js), about `trade`,
 // with `actors[0]` the other member:
 //   tradeOffer     they offered you a card (and points): pinned until you
@@ -280,7 +286,7 @@ const notificationSchema = new Schema({
     recipient: {type: Schema.Types.ObjectId, ref: "User", required: true},
     type: {
         type: String,
-        enum: ["like", "dislike", "review", "trending", "reply", "follow", "event", ...Object.values(EVENT_RSVP_TYPES), "pvp", "cut", "cutReply", "payout", "gift", "scratchWin", "scratchJackpot", "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...FARKLE_TYPES, ...GOMOKU_TYPES, ...POOL_TYPES, ...STEAL_TYPES, ...LOAN_TYPES, ...QUIZ_TYPES, ...ADMIN_TYPES, ...SITE_EVENT_TYPES, ...CRASH_TYPES, ...FORREST_TYPES, ...SERPENT_TYPES, ...RUIN_TYPES, ...PICKER_TYPES, ...GYM_TYPES, ...TRADE_TYPES, ...CATFLIX_TYPES, ...PACK_AWARD_TYPES, ...KITTY_RACE_TYPES, ...SCRATCH_RUSH_TYPES],
+        enum: ["like", "dislike", "review", "trending", "reply", "follow", "event", ...Object.values(EVENT_RSVP_TYPES), "pvp", "cut", "cutReply", "payout", "gift", "scratchWin", "scratchJackpot", "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...FARKLE_TYPES, ...GOMOKU_TYPES, ...POOL_TYPES, ...STEAL_TYPES, ...LOAN_TYPES, ...QUIZ_TYPES, ...ADMIN_TYPES, ...SITE_EVENT_TYPES, ...CRASH_TYPES, ...FORREST_TYPES, ...SERPENT_TYPES, ...RUIN_TYPES, ...PICKER_TYPES, ...GYM_TYPES, ...MACRO_TYPES, ...TRADE_TYPES, ...CATFLIX_TYPES, ...PACK_AWARD_TYPES, ...KITTY_RACE_TYPES, ...SCRATCH_RUSH_TYPES],
         required: true,
     },
     review: {
@@ -288,7 +294,7 @@ const notificationSchema = new Schema({
         ref: "Review",
         default: null,
         required() {
-            return !["follow", "event", ...Object.values(EVENT_RSVP_TYPES), "pvp", "cut", "cutReply", "payout", "gift", "scratchWin", "scratchJackpot", "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...FARKLE_TYPES, ...GOMOKU_TYPES, ...POOL_TYPES, ...STEAL_TYPES, ...LOAN_TYPES, ...QUIZ_TYPES, ...ADMIN_TYPES, ...SITE_EVENT_TYPES, ...CRASH_TYPES, ...FORREST_TYPES, ...SERPENT_TYPES, ...RUIN_TYPES, ...PICKER_TYPES, ...GYM_TYPES, ...TRADE_TYPES, ...CATFLIX_TYPES, ...PACK_AWARD_TYPES, ...KITTY_RACE_TYPES, ...SCRATCH_RUSH_TYPES].includes(this.type);
+            return !["follow", "event", ...Object.values(EVENT_RSVP_TYPES), "pvp", "cut", "cutReply", "payout", "gift", "scratchWin", "scratchJackpot", "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...FARKLE_TYPES, ...GOMOKU_TYPES, ...POOL_TYPES, ...STEAL_TYPES, ...LOAN_TYPES, ...QUIZ_TYPES, ...ADMIN_TYPES, ...SITE_EVENT_TYPES, ...CRASH_TYPES, ...FORREST_TYPES, ...SERPENT_TYPES, ...RUIN_TYPES, ...PICKER_TYPES, ...GYM_TYPES, ...MACRO_TYPES, ...TRADE_TYPES, ...CATFLIX_TYPES, ...PACK_AWARD_TYPES, ...KITTY_RACE_TYPES, ...SCRATCH_RUSH_TYPES].includes(this.type);
         },
     },
     match: {type: Schema.Types.ObjectId, ref: "FarkleMatch", default: null},
@@ -433,6 +439,7 @@ Notification.SERPENT_TYPES = SERPENT_TYPES;
 Notification.RUIN_TYPES = RUIN_TYPES;
 Notification.PICKER_TYPES = PICKER_TYPES;
 Notification.GYM_TYPES = GYM_TYPES;
+Notification.MACRO_TYPES = MACRO_TYPES;
 Notification.TRADE_TYPES = TRADE_TYPES;
 Notification.CATFLIX_TYPES = CATFLIX_TYPES;
 Notification.PACK_AWARD_TYPES = PACK_AWARD_TYPES;

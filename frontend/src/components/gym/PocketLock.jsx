@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { buzz } from '../../utils/gym/haptics'
+import { buzz } from '../../utils/extra/haptics'
 import { currentSet, mmss, nextSetText, timerOf } from '../../utils/gym/logic'
 import { canKeepScreenOn, keepScreenOn } from '../../utils/gym/screen'
 import { Icon } from './GymParts'

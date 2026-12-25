@@ -1,4 +1,4 @@
-import { buzz } from './haptics'
+import { buzz } from '../extra/haptics'
 
 // Gym Kaverit's rest timer ring: a bell or beeps, made on the spot with the
 // Web Audio API (no sound files), and a buzz on phones that can (unless the

@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { anyLogged, currentSet, exerciseOf, loadFor, loadText, mmss, n2, pastOf, planText, timerOf } from '../../utils/gym/logic'
-import { buzz, quiet } from '../../utils/gym/haptics'
+import { buzz, quiet } from '../../utils/extra/haptics'
 import { Grip, Icon, Sortable } from './GymParts'
 
 // The workout they're doing: a card per exercise with its sets as circles,

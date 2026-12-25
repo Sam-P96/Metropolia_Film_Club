@@ -28,8 +28,9 @@ export const POPULAR = ['Bench Press', 'Squat', 'Deadlift', 'Overhead Press', 'B
 
 export const sameWords = (a, b) => words(a).join(' ') === words(b).join(' ')
 
-// One typo apart: a letter missing, extra, wrong or two swapped.
-function oneOff(a, b) {
+// One typo apart: a letter missing, extra, wrong or two swapped. Macro Log
+// Kaverit's food search uses it too (utils/macro/search.js).
+export function oneOff(a, b) {
   if (Math.abs(a.length - b.length) > 1) return false
   let i = 0
   while (i < a.length && a[i] === b[i]) i++

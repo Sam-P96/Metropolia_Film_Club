@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { INC, n2, parseKg } from '../../utils/gym/logic'
-import { buzz } from '../../utils/gym/haptics'
+import { buzz } from '../../utils/extra/haptics'
 
 // Gym Kaverit's small parts (pages/GymKaverit.jsx): icons, sheets, steppers,
 // the weight picker and the drag-to-reorder list.

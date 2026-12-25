@@ -91,11 +91,14 @@ function userProfile(user) {
 }
 
 // Settings only the member themselves sees, on their own profile: Kino
-// Kaverit Extra, and push notifications ({ enabled, kinds }).
+// Kaverit Extra, push notifications ({ enabled, kinds }), and whether they
+// can use Macro Log Kaverit (utils/macro.js macroSettingOf).
 function ownSettings(user) {
     return {
         extra: user.extra ?? false,
         push: pushSettings(user.push),
+        // Macro Log Kaverit: admin, member, invited or null (utils/macro.js).
+        macro: require("./macro").macroSettingOf(user),
     };
 }
 

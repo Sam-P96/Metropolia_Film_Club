@@ -37,7 +37,7 @@ import {
 } from '../utils/gym/logic'
 import { LIBRARY } from '../utils/gym/search'
 import { clearRestBell, onRestBell, ring, setRestBell, wakeAudio } from '../utils/gym/sound'
-import { buzz, buzzTap, setHaptics } from '../utils/gym/haptics'
+import { buzz, buzzTap, setHaptics } from '../utils/extra/haptics'
 import { Icon, Logo } from '../components/gym/GymParts'
 import TodayView from '../components/gym/TodayView'
 import { ActiveWorkout, Dock } from '../components/gym/ActiveWorkout'

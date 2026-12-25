@@ -405,6 +405,14 @@ async function hydrate(rows, viewer) {
             const plan = gymBy.get(String(row._id));
             return members.length && plan ? [{ _id: row._id, type: row.type, at: row.at, actors: members, plan }] : [];
         }
+        // Macro Log Kaverit: an admin invited them (`macro`: their
+        // invitation as it is now, { status: invited, declined or member };
+        // gone once it's called off), or someone accepted theirs.
+        if (row.type === "macroInvite") {
+            const macro = require("../utils/macro").inviteView(viewer);
+            return members.length && macro ? [{ _id: row._id, type: row.type, at: row.at, actors: members, macro }] : [];
+        }
+        if (row.type === "macroJoined") return members.length ? [{ _id: row._id, type: row.type, at: row.at, actors: members }] : [];
         if (row.type === "pickerInvite") {
             const group = inviteBy.get(String(row._id));
             return members.length && group ? [{ _id: row._id, type: row.type, at: row.at, actors: members, group }] : [];
@@ -699,8 +707,8 @@ async function getFeed(req, res) {
 }
 
 // What lights up the bell in the nav: { unread, games }, with their own
-// settings that change what the nav shows (extra, push: utils/serialize.js
-// ownSettings), so a change made on another device reaches this one. `unread`: anything
+// settings that change what the nav shows (extra, push, macro:
+// utils/serialize.js ownSettings), so a change made on another device reaches this one. `unread`: anything
 // new since they last opened Notifications (the bell glows purple).
 // `games`: some of it is about games (it blinks red instead): a game
 // notification, or a Farkle or Infinite Gomoku game that's come round to their turn. For
