@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import MacroAccessPanel from '../components/extra/MacroAccessPanel'
+import MacroLogo from '../components/extra/MacroLogo'
 import useCurrentUser from '../hooks/useCurrentUser'
 import { updateMe } from '../services/users'
 import { updateCurrentUser } from '../utils/currentUser'
@@ -24,22 +25,10 @@ function Dumbbell() {
   )
 }
 
-function Plate() {
-  return (
-    <span className="flex size-12 items-center justify-center rounded-xl bg-brand-gold text-[#1a1300]" aria-hidden="true">
-      <svg viewBox="0 0 24 24" className="size-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="13" cy="12" r="6.5" />
-        <circle cx="13" cy="12" r="3" />
-        <path d="M3 3.5v6a1.5 1.5 0 0 0 3 0v-6M4.5 3.5v17" />
-      </svg>
-    </span>
-  )
-}
-
 const MACRO = {
   key: 'macro',
   to: '/extra/macro-log-kaverit',
-  logo: <Plate />,
+  logo: <MacroLogo />,
   title: (
     <>
       Macro Log <span className="text-brand-gold">Kaverit</span>
@@ -124,7 +113,7 @@ export default function Extra() {
           to="/extra/macro-log-kaverit"
           className="mt-8 flex max-w-xl items-center gap-4 rounded-2xl border border-brand-gold/50 bg-plum/40 p-5 transition-colors hover:border-brand-gold"
         >
-          <Plate />
+          <MacroLogo />
           <span className="min-w-0">
             <span className="block font-semibold text-white">You&apos;re invited to Macro Log Kaverit</span>
             <span className="block text-sm text-white/60">A food diary, invite only. Open it to accept or decline.</span>

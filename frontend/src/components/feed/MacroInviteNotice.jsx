@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import MacroLogo from '../extra/MacroLogo'
 import MemberAvatar from '../profile/MemberAvatar'
 import { acceptMacroInvite, declineMacroInvite } from '../../services/macro'
 import { updateCurrentUser } from '../../utils/currentUser'
@@ -15,17 +16,6 @@ const BUTTON = 'inline-flex min-h-11 items-center rounded-xl bg-brand-gold px-4 
 const QUIET =
   'inline-flex min-h-11 items-center rounded-xl border border-white/25 px-4 font-semibold text-white transition hover:border-brand-gold/60 hover:text-brand-gold disabled:opacity-50'
 const APP = '/extra/macro-log-kaverit'
-
-function Plate() {
-  return (
-    <span className="flex size-6 items-center justify-center rounded-md bg-brand-gold text-[#1a1300]" aria-hidden="true">
-      <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-        <circle cx="13" cy="12" r="6.5" />
-        <path d="M3 3.5v6a1.5 1.5 0 0 0 3 0v-6M4.5 3.5v17" />
-      </svg>
-    </span>
-  )
-}
 
 export default function MacroInviteNotice({ item }) {
   const navigate = useNavigate()
@@ -62,7 +52,7 @@ export default function MacroInviteNotice({ item }) {
   return (
     <article className="relative overflow-hidden rounded-2xl border-2 border-brand-gold/50 bg-[linear-gradient(150deg,#2a1d06_0%,#1a1024_55%,#14151d_100%)] p-5 shadow-xl shadow-black/40 sm:p-6">
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <Plate />
+        <MacroLogo size="sm" />
         <h2 className="font-['Bebas_Neue'] text-xl tracking-[0.15em] text-brand-gold">Kino Kaverit Extra: Macro Log Kaverit</h2>
         <span className="text-xs text-white/50">{timeAgo(item.at)}</span>
       </div>

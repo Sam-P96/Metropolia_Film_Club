@@ -53,31 +53,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the account's data export, and goes when the account is deleted.
 - Macro Log Kaverit (`/extra/macro-log-kaverit`), a food diary in Kino
   Kaverit Extra, made from `shared/prototype/Macro Log Kaverit
-  prototype.html`. It is only for admins and the members they invite:
-  for anyone else its card isn't on the Extra page and its address says
-  Page not found. Admins get a Users & Invite button on the Extra page
-  (also in the app's Settings), listing everyone who can use it and
-  everyone invited, with a search to invite members, and Remove or Call
-  off invite. An invited member gets a notification with Accept and
-  Decline (the app's page asks too). Accepting turns Kino Kaverit Extra
-  on for them and opens the app; declining keeps the invitation, to
-  accept later; the admin who asked hears when they accept. Someone whose
-  access is taken away keeps their log, to download or delete. On the
-  first visit, members agree to what's saved (18 or older). Log food in
-  four meals a day against a daily goal of calories and a carbs, fat and
-  protein split, typed or worked out (Mifflin-St Jeor, never below 1,200
-  kcal); each day keeps the goal it had. Search finds 60 basic foods (in
-  English or Finnish, with small typos allowed; rounded sample values for
-  now), the member's own foods, meals and recipes, and the ones others
-  chose to share. Amounts go in grams or portions on a calculator (so
-  half a portion is "1 ÷ 2"), or with + for the usual amount; quick add
-  takes just the calories. Foods are typed from the label (calories
-  worked out from the grams), meals log several foods at once, recipes
-  count by the serving. Copy a meal or the day before, save a meal from
-  the diary, undo removals. Progress charts calories against the goal,
-  the average macros and weight over 7, 30 or 90 days. Settings has 8
-  themes (Kino Kaverit's own colours to start with; Ocean, Ember, Forest,
-  Earth, Lagoon, Rose and Slate), haptic feedback with an off switch, and
+  prototype.html`, with a logo of a dumbbell made of chicken (a bone for
+  the bar, fried drumsticks for the weights) on green. It is only for
+  admins and the members they invite: for anyone else its card isn't on
+  the Extra page and its address says Page not found. Admins get a Users
+  & Invite button on the Extra page (also in the app's Settings),
+  listing everyone who can use it and everyone invited, with a search to
+  invite members, and Remove or Call off invite. An invited member gets
+  a notification with Accept and Decline (the app's page asks too).
+  Accepting turns Kino Kaverit Extra on for them and opens the app;
+  declining keeps the invitation, to accept later; the admin who asked
+  hears when they accept. Someone whose access is taken away keeps their
+  log, to download or delete. On the first visit, members agree to
+  what's saved (18 or older). Log food in four meals a day against a
+  daily goal of calories and a carbs, fat and protein split, typed or
+  worked out (Mifflin-St Jeor, never below 1,200 kcal); each day keeps
+  the goal it had. Search finds 60 basic foods (in English or Finnish,
+  with small typos allowed; rounded sample values for now), the member's
+  own foods, meals and recipes, and the ones others chose to share.
+  Amounts go in grams or portions on a calculator (so half a portion is
+  "1 ÷ 2"), or with + for the usual amount; quick add takes just the
+  calories. Foods are typed from the label (calories worked out from the
+  grams), meals log several foods at once, recipes count by the serving.
+  Copy a meal or the day before, save a meal from the diary, undo
+  removals. Progress charts calories against the goal, the average
+  macros and weight over 7, 30 or 90 days. Settings has 8 themes (Kino
+  Kaverit's own colours to start with; Ocean, Ember, Forest, Earth,
+  Lagoon, Rose and Slate), haptic feedback with an off switch, and
   Download or Delete my data. The log and each day's diary are saved to
   the account a moment after each change, and kept in the browser until
   they are. They're in the account's data export, and go when the
