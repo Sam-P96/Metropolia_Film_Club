@@ -12,7 +12,8 @@ const assert = require("node:assert/strict");
 
 process.env.SECRET ??= "catflix-test-secret";
 const { caughtUp, HOUR } = require("../utils/catflix/pets");
-const { CATFLIX, weatherFor, weatherSlot, rollRarity, exploreStartMap, coinMapsFor, coinSpotFor, praiseCounts } = require("../../shared/catflix/rules.js");
+const { helsinkiDay } = require("../utils/wallet");
+const { CATFLIX, weatherFor, weatherSlot, rollRarity, exploreStartMap, coinMapsFor, coinSpotFor } = require("../../shared/catflix/rules.js");
 
 // A pet as the database has it, at `t0`, never hungry and never pooping
 // unless a test says otherwise.
@@ -107,15 +108,6 @@ describe("time and weather (no database)", () => {
 
 const uri = process.env.MONGO_TEST_URI;
 const dbName = uri ? new URL(uri).pathname.slice(1) : "";
-
-describe("praise wearing off (no database)", () => {
-    test("1 praise for each +1 up to the 10th, then twice as many every 10 praises", () => {
-        const counted = [];
-        for (let n = 1; n <= 100; n++) if (praiseCounts(n)) counted.push(n);
-        assert.deepEqual(counted, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16, 18, 20, 24, 28, 34, 44]);
-        assert.equal(praiseCounts(0), false);
-    });
-});
 
 describe("Catflix No Chill", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbName.endsWith("_test") ? "MONGO_TEST_URI's database must end in _test" : false }, () => {
     const mongoose = require("mongoose");
@@ -241,28 +233,40 @@ describe("Catflix No Chill", { skip: !uri ? "set MONGO_TEST_URI to run these" : 
         assert.deepEqual([praised.meters.happiness, praised.meters.confidence, praised.love], [61, 51, loveBefore + 2], "then praise: +2 love and happiness, -1 confidence");
         const praisedAgain = (await call(owner, "POST", "/care", { petId: pet._id, kind: "praise" })).body.pet;
         assert.equal(praisedAgain.meters.happiness, 62, "praise alone: +1 happiness");
-        // Then it wears off: +1 for each of the first 10 praises of the day,
-        // then 1 for every 2 (the 12th and 14th).
+        // Every plain praise is +1, never wearing off...
         const praiseHappiness = [];
-        for (let i = 2; i <= 14; i++) praiseHappiness.push((await call(owner, "POST", "/care", { petId: pet._id, kind: "praise" })).body.pet.meters.happiness);
-        assert.deepEqual(praiseHappiness, [63, 64, 65, 66, 67, 68, 69, 70, 71, 71, 72, 72, 73], "+1 each up to the 10th, then every 2nd");
-        await CatflixPet.updateOne({ _id: pet._id }, { $set: { "praises.day": "2000-01-01" } });
-        assert.equal((await call(owner, "POST", "/care", { petId: pet._id, kind: "praise" })).body.pet.meters.happiness, 74, "a new day (from 00:00): +1 again on the first");
-        // Counted under an older curve today (or before curves were kept):
-        // the new curve starts the count over.
-        for (const old of [CATFLIX.care.praiseCurve - 1, null]) {
-            await CatflixPet.updateOne({ _id: pet._id }, { $set: { "praises.count": 40, "praises.curve": old } });
-            const before = (await CatflixPet.findById(pet._id).lean()).meters.happiness;
-            const after = (await call(owner, "POST", "/care", { petId: pet._id, kind: "praise" })).body.pet;
-            assert.equal(after.meters.happiness, before + 1, "a new curve: +1 again on the first");
-            assert.deepEqual([(await CatflixPet.findById(pet._id).lean()).praises.count, (await CatflixPet.findById(pet._id).lean()).praises.curve], [1, CATFLIX.care.praiseCurve]);
-        }
+        for (let i = 0; i < 13; i++) praiseHappiness.push((await call(owner, "POST", "/care", { petId: pet._id, kind: "praise" })).body.pet.meters.happiness);
+        assert.deepEqual(praiseHappiness, [63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75], "+1 every time");
+        const praiseToday = async () => (await CatflixPlayer.findOne({ user: owner._id }).lean()).praised;
+        assert.deepEqual(await praiseToday(), { day: helsinkiDay(new Date()), count: 14 }, "14 plain praises counted today (not the scold-then-praise)");
+        // ...up to 50 happiness a day from each player.
+        await CatflixPlayer.updateOne({ user: owner._id }, { $set: { "praised.count": 49 } });
+        assert.equal((await call(owner, "POST", "/care", { petId: pet._id, kind: "praise" })).body.pet.meters.happiness, 76, "the 50th");
+        const capped = await call(owner, "POST", "/care", { petId: pet._id, kind: "praise" });
+        assert.equal(capped.status, 429);
+        assert.match(capped.body.error, /given 50 happiness in praise today: more from 00:00/);
+        assert.deepEqual([(await meters(pet)).happiness, (await praiseToday()).count], [76, 50], "nothing past the 50th");
+        // A scold then praise isn't plain praise: it still works.
+        await call(owner, "POST", "/care", { petId: pet._id, kind: "scold" });
+        assert.equal((await call(owner, "POST", "/care", { petId: pet._id, kind: "praise" })).body.pet.meters.happiness, 77, "-1, then +2");
+        // A new day (from 00:00): 50 more.
+        await CatflixPlayer.updateOne({ user: owner._id }, { $set: { "praised.day": "2000-01-01" } });
+        assert.equal((await call(owner, "POST", "/care", { petId: pet._id, kind: "praise" })).body.pet.meters.happiness, 78, "a new day: +1 again");
+        assert.deepEqual(await praiseToday(), { day: helsinkiDay(new Date()), count: 1 });
+        // A pet at 100 can't get happier: that praise isn't counted.
+        await setPet(pet, { "meters.happiness": 100 });
+        assert.equal((await call(owner, "POST", "/care", { petId: pet._id, kind: "praise" })).body.pet.meters.happiness, 100);
+        assert.equal((await praiseToday()).count, 1, "not counted");
         for (let i = 0; i < 4; i++) assert.equal((await call(owner, "POST", "/care", { petId: pet._id, kind: "brush" })).status, 200, "your own pet: no limit");
     });
 
     test("Play Dates: care as often as you like, but scolding once an hour; love for you grows only while they're unhappy", async () => {
         const [owner, visitor] = [await member(), await member({ pp: 500 })];
         const pet = await withPet(owner, { happiness: 70 });
+        // Praise comes out of the praiser's own 50 a day, whoever's pet it is.
+        await CatflixPlayer.updateOne({ user: visitor._id }, { $set: { praised: { day: helsinkiDay(new Date()), count: 50 } } }, { upsert: true });
+        assert.equal((await call(visitor, "POST", "/care", { petId: pet._id, kind: "praise" })).status, 429, "the visitor's used up");
+        assert.equal((await call(owner, "POST", "/care", { petId: pet._id, kind: "praise" })).body.pet.meters.happiness, 71, "the owner's isn't");
         const brushed = await call(visitor, "POST", "/care", { petId: pet._id, kind: "brush" });
         assert.equal(brushed.body.pet.loveForMe, 0, "happy: no love for a visitor");
         assert.equal((await call(visitor, "POST", "/care", { petId: pet._id, kind: "brush" })).status, 200, "brushing again: no limit");
@@ -292,15 +296,15 @@ describe("Catflix No Chill", { skip: !uri ? "set MONGO_TEST_URI to run these" : 
         return call(user, "POST", "/toy/knock", { petId: pet._id, ball });
     };
 
-    test("toys: four balls at 1,000 / 2,000 / 3,000 / 10,000 PP lasting 10 / 20 / 30 / 100 knocks; one of each at a time", async () => {
+    test("toys: four balls at 1,000 / 2,000 / 3,000 / 10,000 PP lasting 100 / 200 / 300 / 1,000 knocks; one of each at a time", async () => {
         const { CATFLIX } = require("../../shared/catflix/rules.js");
         assert.deepEqual(
             Object.entries(CATFLIX.toys.balls).map(([kind, ball]) => [kind, ball.price, ball.durability]),
-            [["beach", 1000, 10], ["soccer", 2000, 20], ["basketball", 3000, 30], ["yarn", 10000, 100]]
+            [["beach", 1000, 100], ["soccer", 2000, 200], ["basketball", 3000, 300], ["yarn", 10000, 1000]]
         );
         const buyer = await member({ pp: 5000, ppp: 20000 });
         const bought = await call(buyer, "POST", "/shop/buy", { item: "ball", kind: "beach" });
-        assert.deepEqual(bought.body.player.balls, { beach: 10, soccer: null, basketball: null, yarn: null });
+        assert.deepEqual(bought.body.player.balls, { beach: 100, soccer: null, basketball: null, yarn: null });
         assert.deepEqual(await walletOf(buyer), { pp: 4000, ppp: 20000 }, "1,000, PP first");
         const again = await call(buyer, "POST", "/shop/buy", { item: "ball", kind: "beach" });
         assert.equal(again.status, 409);
@@ -323,13 +327,16 @@ describe("Catflix No Chill", { skip: !uri ? "set MONGO_TEST_URI to run these" : 
         await call(owner, "POST", "/shop/buy", { item: "ball", kind: "beach" });
 
         const first = await knock(owner, pet, "beach");
-        assert.deepEqual([first.body.pet.meters.happiness, first.body.left, first.body.player.balls.beach], [45, 9, 9]);
+        assert.deepEqual([first.body.pet.meters.happiness, first.body.left, first.body.player.balls.beach], [45, 99, 99]);
         for (let i = 0; i < 8; i++) await knock(owner, pet, "beach");
         assert.equal((await meters(pet)).happiness, 85);
+        // No daily cap: knock on to its last.
+        await CatflixPlayer.updateOne({ user: owner._id }, { $set: { "balls.beach": 1 } });
+        await setPet(pet, { "meters.happiness": 20 });
         const last = await knock(owner, pet, "beach");
-        assert.deepEqual([last.body.left, last.body.player.balls.beach, last.body.pet.meters.happiness], [0, null, 90], "the tenth: worn out");
+        assert.deepEqual([last.body.left, last.body.player.balls.beach, last.body.pet.meters.happiness], [0, null, 25], "the hundredth: worn out");
         assert.equal((await knock(owner, pet, "beach")).status, 409, "gone");
-        assert.equal((await call(owner, "POST", "/shop/buy", { item: "ball", kind: "beach" })).body.player.balls.beach, 10, "another, once it's worn out");
+        assert.equal((await call(owner, "POST", "/shop/buy", { item: "ball", kind: "beach" })).body.player.balls.beach, 100, "another, once it's worn out");
         await setPet(pet, { "meters.happiness": 98 });
         assert.equal((await knock(owner, pet, "beach")).body.pet.meters.happiness, 100, "never past 100");
     });
@@ -352,9 +359,9 @@ describe("Catflix No Chill", { skip: !uri ? "set MONGO_TEST_URI to run these" : 
         assert.equal((await knock(visitor, theirs, "soccer")).body.pet.loveForMe, 2, "+1 again on the next knock");
         assert.equal((await CatflixPet.findById(theirs._id).lean()).loveBy[String(visitor._id)], 2);
         assert.equal((await CatflixPet.findById(theirs._id).lean()).loveBy[String(owner._id)], undefined, "its owner's love is its own meter");
-        assert.equal((await CatflixPlayer.findOne({ user: visitor._id }).lean()).balls.soccer, 17);
+        assert.equal((await CatflixPlayer.findOne({ user: visitor._id }).lean()).balls.soccer, 197);
         assert.equal((await knock(visitor, { _id: new mongoose.Types.ObjectId() }, "soccer")).status, 404);
-        assert.equal((await CatflixPlayer.findOne({ user: visitor._id }).lean()).balls.soccer, 17, "no knock used");
+        assert.equal((await CatflixPlayer.findOne({ user: visitor._id }).lean()).balls.soccer, 197, "no knock used");
     });
 
     test("the Room Room: Play and Pet as often as you like, Bully once an hour, for each pet", async () => {

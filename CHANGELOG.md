@@ -201,6 +201,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   next time).
 
 ### Changed
+- Catflix No Chill's praise is a flat +1 happiness every time, with no
+  wearing off through the day, up to 50 happiness a day from each player
+  (whichever pets they praise, from 00:00 Helsinki). A praise that can't
+  make the pet happier (it's at 100) doesn't count, and a scold then
+  praise still works past the 50.
+- Catflix No Chill's balls last ten times as long: 100 knocks for the
+  Beach ball, 200 for the Soccer ball, 300 for the Basketball and 1,000
+  for the Yarn ball. Toys now work in Explore too: 🎾 Toy under the map
+  picks one of your balls and the next tap drops it, and the cats there
+  knock it about (walk yours over to knock it too). In the Pet room,
+  visitors' cats play with your ball as well. Every knock is +5 happiness
+  for the cat that made it, with no daily cap, and someone else's cat
+  loves you 1 more.
+- Box Office Scratch's jackpots grow by 1% a day (from 00:00 Helsinki,
+  rounded down), and none goes past 3,000,000 P-PP: Standard, Premium and
+  VIP can all be at it at once. Tickets and feeds only top a pool up to
+  the cap. How to Play says so.
 - Kino Poker has no most to buy in for: anything from 20 up to everything
   you have. The biggest buy-in at the table sets the stakes: up to 300 the
   blinds are 1/2 and each bot sits down with 150, and past it the blinds

@@ -61,23 +61,23 @@ export const CATFLIX = {
 
   // Pet food: a bag is 3 servings, and nobody holds more than 100.
   food: { price: 3, servings: 3, max: 100 },
-  // Toys: balls to drop in a pet room, your own pet's or the one you're
-  // visiting on a Play Date. The pets there knock them about: each knock is
-  // +`happiness` happiness for the pet that knocked it, and uses up 1 of the
-  // ball's `durability` (the knocks it lasts); a worn-out ball is gone. One
-  // of each kind at a time: another can be bought once it's worn out. The
-  // server counts at most one knock a player every `knockEveryMs`
-  // (backend/utils/catflix/toys.js).
+  // Toys: balls to drop in a pet room (your own pet's, or the one you're
+  // visiting on a Play Date) or on an Explore map. Any cat there knocks them
+  // about: each knock is +`happiness` happiness for the cat that knocked it,
+  // with no daily cap, and uses up 1 of the ball's `durability` (the knocks
+  // it lasts); a worn-out ball is gone. One of each kind at a time: another
+  // can be bought once it's worn out. The server counts at most one knock a
+  // player every `knockEveryMs` (backend/utils/catflix/toys.js).
   toys: {
     happiness: 5,
-    // A knock by someone else's pet (on a Play Date): its love for you goes up this much.
+    // A knock by someone else's pet (on a Play Date, a visitor's in your room, or in Explore): its love for you goes up this much.
     loveForVisitor: 1,
     knockEveryMs: 1000,
     balls: {
-      beach: { name: 'Beach ball', price: 1000, durability: 10 },
-      soccer: { name: 'Soccer ball', price: 2000, durability: 20 },
-      basketball: { name: 'Basketball', price: 3000, durability: 30 },
-      yarn: { name: 'Yarn ball', price: 10000, durability: 100 },
+      beach: { name: 'Beach ball', price: 1000, durability: 100 },
+      soccer: { name: 'Soccer ball', price: 2000, durability: 200 },
+      basketball: { name: 'Basketball', price: 3000, durability: 300 },
+      yarn: { name: 'Yarn ball', price: 10000, durability: 1000 },
     },
   },
 
@@ -113,19 +113,16 @@ export const CATFLIX = {
   love: { ownerBelow: 50, othersBelow: 25, othersEarnBelow: 50 },
 
   // Care, by the owner or on a Play Date. A praise within `comboMinutes` of
-  // a scold by the same player is a scold-then-praise. Plain praise wears
-  // off through the day: each of a pet's first 10 praises (by anyone) is +1
-  // happiness, then it takes 2 praises for each +1, and twice as many again
-  // every 10 praises after that (`praiseDoubleEvery`). It starts over at
-  // 00:00 Helsinki (praiseCounts), and for every pet at once when
-  // `praiseCurve` goes up: raise it whenever the curve changes.
+  // a scold by the same player is a scold-then-praise. A plain praise is +1
+  // happiness, for up to `praisePerDay` happiness a day from each player
+  // (whichever pets they praise), from 00:00 Helsinki. A praise that can't
+  // make the pet any happier (it's at 100) doesn't count.
   care: {
     feed: { hunger: 34, love: 1 },
     brush: { happiness: 1, love: 1 },
     scoop: { love: 1 },
     praise: { happiness: 1 },
-    praiseDoubleEvery: 10,
-    praiseCurve: 2,
+    praisePerDay: 50,
     scoldThenPraise: { love: 2, happiness: 2, confidence: -1 },
     scold: { confidence: 2, happiness: -1 },
     comboMinutes: 10,
@@ -267,25 +264,6 @@ export const CATFLIX = {
     // The house cats' names.
     houseCats: ['Mochi', 'Tofu', 'Nori', 'Miso', 'Yuzu', 'Taro', 'Kiki', 'Momo', 'Sushi', 'Boba', 'Udon', 'Kuro', 'Shiro', 'Sora', 'Hana', 'Kinako'],
   },
-}
-
-// Whether the `n`th plain praise of a pet today (1 the first) makes it
-// happier. The 1st to 10th each do; from the 11th it takes 2 praises for
-// each +1, from the 21st 4, from the 31st 8, and so on, doubling every
-// `praiseDoubleEvery` praises. What's left over carries on, so the 12th,
-// 14th... 20th count, then the 24th, 28th, 34th, 44th...
-export function praiseCounts(n) {
-  return n >= 1 && Math.floor(praiseWorth(n)) > Math.floor(praiseWorth(n - 1))
-}
-
-// How much happiness the first `n` plain praises of the day add up to,
-// halves and quarters included: each praise is worth 1, halving every
-// `praiseDoubleEvery` praises. Exact, since every part is a power of 2.
-function praiseWorth(n) {
-  const every = CATFLIX.care.praiseDoubleEvery
-  let total = 0
-  for (let i = 1; i <= n; i++) total += 1 / 2 ** Math.floor((i - 1) / every)
-  return total
 }
 
 // What a Kitty Race win pays, times the bet, with `members` members racing.

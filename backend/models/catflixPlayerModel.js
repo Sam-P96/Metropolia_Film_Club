@@ -63,6 +63,13 @@ const catflixPlayerSchema = new Schema(
             day: { type: String, default: null },
             taken: { type: [String], default: [] },
         },
+        // The happiness their plain praise has given pets (theirs or
+        // anyone's) on `day`, the Helsinki date: at most
+        // shared/catflix/rules.js care.praisePerDay (utils/catflix/pets.js).
+        praised: {
+            day: { type: String, default: null },
+            count: { type: Number, default: 0 },
+        },
         // Their best Ruin Run, in metres (utils/catflix/ruinRun.js).
         runBest: { type: Number, default: 0 },
     },

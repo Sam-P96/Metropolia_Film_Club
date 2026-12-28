@@ -100,22 +100,67 @@ async function jackpotView() {
     return { amounts, recent: recent.slice(0, RECENT_JACKPOTS) };
 }
 
+// A pool after `amount` more P-PP, as an update pipeline's expression: no
+// further than SCRATCH.jackpotMax. One somehow over the cap already is left
+// as it is, never cut down.
+const cappedAdd = (current, amount) => ({ $max: [current, { $min: [SCRATCH.jackpotMax, { $add: [current, amount] }] }] });
+
 // `amount` P-PP into `type`'s pool, in one atomic step (starting from the
-// seed if there's no pool yet), and every page showing the game hears the
-// new amount.
+// seed if there's no pool yet), up to SCRATCH.jackpotMax, and every page
+// showing the game hears the new amount.
 async function addToPool(type, amount) {
     const { jackpotSeed } = ticketType(type);
     const pool = await Jackpot.collection.findOneAndUpdate(
         { _id: jackpotId(type) },
         [{
             $set: {
-                amount: { $add: [{ $ifNull: ["$amount", jackpotSeed] }, amount] },
+                amount: cappedAdd({ $ifNull: ["$amount", jackpotSeed] }, amount),
                 recent: { $ifNull: ["$recent", []] },
             },
         }],
         { upsert: true, returnDocument: "after" }
     );
     announceJackpot(type, pool.amount);
+}
+
+// "2026-12-28" (a helsinkiDay) as a count of days, to count the days
+// between two.
+const dayNumber = (day) => Math.round(Date.parse(`${day}T00:00:00Z`) / (24 * 60 * 60 * 1000));
+
+// The most days of growth one call catches up on.
+const MAX_GROWTH_DAYS = 366;
+
+// The jackpots' daily growth (SCRATCH.jackpotGrowth): once a Helsinki day,
+// from 00:00, each pool grows by 1% of itself, rounded down, a day at a
+// time for any days missed (the server was off), never past
+// SCRATCH.jackpotMax. A pool keeps the day it last grew (`grewOn`); one
+// without it starts counting that day. Run often (jobs/scratchSweep.js):
+// any run after the first on a day changes nothing. Resolves to the pools
+// that grew, { type: amount }.
+async function growJackpots(now = new Date()) {
+    await seedJackpots();
+    const today = helsinkiDay(now);
+    const per10000 = Math.round(SCRATCH.jackpotGrowth * 10000);
+    const grew = {};
+    for (const type of POOL_TYPES) {
+        const pool = await Jackpot.findOne({ _id: jackpotId(type), grewOn: { $ne: today } }).lean();
+        if (!pool) continue;
+        const days = pool.grewOn ? Math.min(MAX_GROWTH_DAYS, Math.max(0, dayNumber(today) - dayNumber(pool.grewOn))) : 0;
+        let grown = pool.amount;
+        for (let day = 0; day < days && grown < SCRATCH.jackpotMax; day++) grown += Math.floor((grown * per10000) / 10000);
+        // Added to the pool as it is by then (tickets go on adding to it), and
+        // only by this run: another that got there first leaves it be.
+        const after = await Jackpot.collection.findOneAndUpdate(
+            { _id: pool._id, grewOn: pool.grewOn ?? null },
+            [{ $set: { amount: cappedAdd("$amount", Math.max(0, grown - pool.amount)), grewOn: today } }],
+            { returnDocument: "after" }
+        );
+        if (after && after.amount !== pool.amount) {
+            grew[type] = after.amount;
+            announceJackpot(type, after.amount);
+        }
+    }
+    return grew;
 }
 
 // A `type` ticket was sold for `price`: its share goes into that type's
@@ -902,6 +947,7 @@ module.exports = {
     jackpotView,
     hoursView,
     addToJackpot,
+    growJackpots,
     splitFeed,
     feedJackpots,
     claimJackpot,
