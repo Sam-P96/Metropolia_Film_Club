@@ -50,7 +50,7 @@ const { CATFLIX } = require("../../shared/catflix/rules.js");
 //   POST /explore/coin { map }  picks up that coin: { pp, points }
 //   POST /room/act   { targetId, action }   play, pet or bully
 //   POST /shop/buy   { item, kind | aura | style }   (a ball: { item: "ball", kind })
-//   POST /toy/knock  { petId, ball }   a pet in the room knocked your ball
+//   POST /toy/knock  { petId, ball }   a cat in the room or Explore knocked your ball
 //                               about: +5 happiness for it, a knock off the
 //                               ball (utils/catflix/toys.js): { pet, player, left }
 //   GET  /cards/all             the All Spell Cards page: { popularity, favourites, cards, wearing }

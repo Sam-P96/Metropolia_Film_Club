@@ -260,6 +260,7 @@ export default function HowToPlay({ jackpots = null, viewType, hours = null, dou
               <p className="text-xs text-white/50">
                 Each star ticket has its own jackpot, which starts at{' '}
                 {list(TYPES.map((type, i) => `${type.jackpotSeed}${i === 0 ? ' P-PP' : ''} for ${type.name} (+${type.jackpotContribution} a ticket)`))}.
+                Each one also grows by {SCRATCH.jackpotGrowth * 100}% a day, and none goes past {format(SCRATCH.jackpotMax)} P-PP.
                 One star card in {SCRATCH.goldenTicketOneIn} hides a Golden Ticket, whatever the ticket. Every card is sealed when you buy it, and
                 Reveal card lets you check the seal. Points can&apos;t be bought or cashed out.
               </p>

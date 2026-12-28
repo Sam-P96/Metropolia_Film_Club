@@ -45,6 +45,14 @@ export const SCRATCH = {
   // `jackpotContribution`).
   jackpotShare: 0.9,
 
+  // Every jackpot pool also grows by `jackpotGrowth` of itself a day (1%,
+  // rounded down to a whole point), from 00:00 Helsinki, and none grows past
+  // `jackpotMax` P-PP: tickets, feeds and growth that would take a pool
+  // further only take it to the cap, so all three can be at it at once
+  // (backend/utils/scratch.js growJackpots, addToPool).
+  jackpotGrowth: 0.01,
+  jackpotMax: 3000000,
+
   // How points shared between the three jackpot pools are split: what's fed
   // in from elsewhere on the site (backend/config/jackpotFeed.js), and what
   // a Gamma ticket feeds in. Adds up to 1.

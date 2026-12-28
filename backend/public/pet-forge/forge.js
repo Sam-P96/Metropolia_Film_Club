@@ -335,7 +335,7 @@ async function roomLive(){
   // Opening Explore, the server picks the map (the School half the time; a sad cat, the graveyard mostly); then the one picked.
   const d=await cfx('/room?map='+(RM.picked?encodeURIComponent(RM.room):'')).catch(e=>{toast(e.message);return null;});if(!d)return;
   if(!RM.picked||d.map!==RM.room){RM.room=d.map;[...$('roomSeg').children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===RM.room));}RM.picked=true;
-  LV.room=d;RM.weather=d.weather[RM.room]||'sunny';RM.drops=[];RM.splashes=[];syncRoomWx();roomSync();
+  LV.room=d;RM.weather=d.weather[RM.room]||'sunny';RM.drops=[];RM.splashes=[];R.balls=[];R.toyArmed=null;renderRoomToys();syncRoomWx();roomSync();
 }
 // Explore's coin (shared/catflix/rules.js coins): on 3 maps a day, the same spot for everyone; tap it for half your daily PP.
 function roomCoin(){const c=LIVE&&LV.room&&LV.room.map===RM.room?LV.room.coin:null;if(!c)return null;const F=ROOM.floor;
@@ -798,7 +798,8 @@ const ROOM={
   maxCats:12, defaultCats:6, emoteMs:2800
 };
 const GUEST_NAMES=['Biscuit','Pepper','Miso','Tofu','Nori','Clove','Juniper','Pixel','Mochi','Sesame','Waffle','Bean'];
-const R={cats:[],mine:null,count:ROOM.defaultCats,bg:null,bgOk:false,canvas:null,ctx:null,s:1,menu:null,marks:[],running:false,last:0,building:0,guests:[]};
+const R={cats:[],mine:null,count:ROOM.defaultCats,bg:null,bgOk:false,canvas:null,ctx:null,s:1,menu:null,marks:[],running:false,last:0,building:0,guests:[],
+  balls:[],toyArmed:null,knockQuiet:0};   // toys on the map (roomBallChase), and the ball picked to drop with the next tap
 try{const n=+localStorage.getItem('forge.roomCount');if(n>=1&&n<=ROOM.maxCats)R.count=n;}catch(e){}
 
 const lerp=(a,b,t)=>a+(b-a)*t;
@@ -846,6 +847,8 @@ class RoomCat{
     if(this.until&&now>=this.until){this.until=0;this.hop=0;
       if(this.then){const f=this.then;this.then=null;f();}          // chained step (e.g. Play: happy, then jump)
       else{this.setState('idle');this.lock=false;this.aiAt=now+rnd(1500,4000);}}
+    // a ball on the map: the others go and knock it about; yours knocks it when you walk it over (roomBallChase)
+    if(R.balls.length&&!this.lock&&!this.until&&!this.task&&roomBallChase(this,now))return;
     // simple wandering for everyone except your pet
     if(this!==R.mine&&!this.lock&&!this.until&&this.tx===null&&now>=this.aiAt){
       if(Math.random()<.6){const p=randFloor();const nx=this.x+(p.x-this.x)*.6,ny=this.y+(p.y-this.y)*.6;this.walkTo(nx,ny);}
@@ -960,7 +963,9 @@ function roomDraw(now){
   // shadows + your ring first so sprites sit on top
   for(const c of order){const b=c.box();g.save();g.globalAlpha=Math.max(.12,.32-b.lift/(60*b.P)*.2);g.fillStyle='#000';g.beginPath();g.ellipse(c.x,c.y+b.P*.5,b.w*.3,b.P*2,0,0,Math.PI*2);g.fill();g.restore();
     if(c===R.mine){g.save();g.strokeStyle='#ffb35c';g.globalAlpha=.85;g.lineWidth=2.5;g.beginPath();g.ellipse(c.x,c.y+b.P*.5,b.w*.36,b.P*2.6,0,0,Math.PI*2);g.stroke();g.restore();}}
-  for(const c of order){const b=c.box(),A=b.A,f=A.frames[c.cur]||A.frames[0];const cr=c.form.crop;
+  const balls=[...R.balls].sort((a,b)=>a.y-b.y);let bi=0;   // the toys, among the pets by depth
+  for(const c of order){while(bi<balls.length&&balls[bi].y<=c.y)roomDrawBall(g,balls[bi++]);
+    const b=c.box(),A=b.A,f=A.frames[c.cur]||A.frames[0];const cr=c.form.crop;
     const ak=c.guest?'':auraForSkin(c.id);
     if(ak){if(!c._fx||c._fx.kind!==ak)c._fx=newAuraFx(ak);const M=c._fx.M,cv=auraRender(c._fx,f,cr,c.face!==c.artFaces(),now,R.dt||16,topPad(c));   // pet + aura, scaled like the sprite
       g.imageSmoothingEnabled=false;g.drawImage(cv,Math.round(b.x-M*b.P-(c.face!==c.artFaces()?2*nudgeOf(c.form)*b.P:0)),Math.round(b.y-M*b.P),Math.round(cv.width*b.P),Math.round(cv.height*b.P));c._box=b;continue;}
@@ -968,6 +973,7 @@ function roomDraw(now){
     if(c.face!==c.artFaces()){g.translate(c.x*2,0);g.scale(-1,1);}
     g.drawImage(f,cr.x,cr.y,cr.w,cr.h,Math.round(b.x),Math.round(b.y),Math.round(b.w),Math.round(b.h));g.restore();
     c._box=b;}
+  while(bi<balls.length)roomDrawBall(g,balls[bi++]);
   if(RM.cur.meta.front){g.imageSmoothingEnabled=false;g.drawImage(RM.cur.meta.front,0,0,RMAP.S*RMAP.K,RMAP.S*RMAP.K);}   // foreground layer in front of the pets
   roomFx(g,now,R.dt||16,'weather');   // rain / lightning over the pets
   // names and emote bubbles on top of everything
@@ -990,7 +996,7 @@ function topPad(c){ // first non-empty row of the crop, so labels sit right abov
 function roundRect(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();}
 function roomLoop(t){
   if(!R.running)return;const dt=Math.min(100,t-(R.last||t));R.last=t;R.dt=dt;
-  for(const c of R.cats)c.update(dt,t);roomDraw(t);positionMenu();requestAnimationFrame(roomLoop);
+  for(const c of R.cats)c.update(dt,t);for(const b of R.balls)roomBallStep(b,dt);roomDraw(t);positionMenu();requestAnimationFrame(roomLoop);
 }
 function roomStart(){if(R.running)return;R.running=true;R.last=0;roomSize();requestAnimationFrame(roomLoop);}
 function roomStop(){R.running=false;closeMenu();}
@@ -1407,6 +1413,7 @@ function catAt(p){ // pixel-accurate: topmost (front-most) pet whose visible pix
 }
 R.canvas.addEventListener('pointerdown',e=>{
   const c=R.coinAt;if(c){const p=toWorld(e);if(Math.hypot(p.x-c.x,p.y-(c.y-c.r))<c.r*1.8){takeCoin();return;}}
+  if(R.toyArmed){closeMenu();roomDropToy(toWorld(e));return;}   // 🎾 Toy: a ball picked, to drop where they tap
   if(!R.mine)return;const p=toWorld(e);const hit=catAt(p);
   if(hit&&hit!==R.mine){openMenu(hit);return;}
   closeMenu();if(hit===R.mine){R.mine.emote(R.mine.state==='walk'?'idle':R.mine.state,900,'✨');return;}
@@ -3318,7 +3325,7 @@ const playerDocs=new Map();
 const ME=()=>{const d=playerDocs.get('me')||{};return {pp:Number.isFinite(d.pp)?d.pp:GACHA.startPP,cards:{...(d.cards||{})},packs:{single:0,triple:0,blackGold:0,rainbow:0,whiteGold:0,glitch:0,...(d.packs||{})},pending:d.pending||null,auras:{...(d.auras||{})},profile:{...(d.profile||{})},egg:d.egg||null,food:Number.isFinite(d.food)?d.food:0,balls:{...(d.balls||{})},cheats:{tnt:0,banana:0,...(d.cheats||{})}};};
 const fmtPP=n=>Math.round(n).toLocaleString('en-US');
 function savePlayer(p){if(LIVE){LV.egg=p.egg||null;try{localStorage.setItem('catflix.egg',JSON.stringify(LV.egg));}catch(_){}return Promise.resolve();}return writeDoc('player','me',{pp:p.pp,cards:p.cards,packs:p.packs,pending:p.pending||null,auras:p.auras||{},profile:p.profile||{},egg:p.egg||null,food:p.food||0,balls:p.balls||{},cheats:p.cheats||{},updatedAt:Date.now()});}
-function onPlayerChange(){renderShop();renderDeckPanel();renderProfile();renderPetAura();eggSync();renderToyPicker();const fb=$('petTools').querySelector('[data-v=food]');if(fb)fb.textContent=`🍖 Food ×${ME().food}`;}
+function onPlayerChange(){renderShop();renderDeckPanel();renderProfile();renderPetAura();eggSync();renderToyPicker();renderRoomToys();const fb=$('petTools').querySelector('[data-v=food]');if(fb)fb.textContent=`🍖 Food ×${ME().food}`;}
 
 // which cards are in your Spell Deck: every card you pulled, plus whatever your pet is already wearing
 function deckCards(){const owned=ME().cards,p=PR.id&&petDocs.get(PR.id);
@@ -3412,8 +3419,8 @@ function startGlitch(){if(!REDUCED_MOTION&&!glitchRAF)glitchRAF=requestAnimation
 // else's pet gives (a Play Date), as the server has them. `i`: its picker emoji.
 // Pet food: a bag's price in PP and its servings (shared/catflix/rules.js food; in the game the server charges it).
 const FOOD={price:3,servings:3};
-const TOYS={happiness:5,loveForVisitor:1,balls:{beach:{l:'Beach ball',i:'🏐',price:1000,dur:10},soccer:{l:'Soccer ball',i:'⚽',price:2000,dur:20},
-  basketball:{l:'Basketball',i:'🏀',price:3000,dur:30},yarn:{l:'Yarn ball',i:'🧶',price:10000,dur:100}}};
+const TOYS={happiness:5,loveForVisitor:1,balls:{beach:{l:'Beach ball',i:'🏐',price:1000,dur:100},soccer:{l:'Soccer ball',i:'⚽',price:2000,dur:200},
+  basketball:{l:'Basketball',i:'🏀',price:3000,dur:300},yarn:{l:'Yarn ball',i:'🧶',price:10000,dur:1000}}};
 // Each ball as 7×7 pixel art, with a second frame for rolling.
 const BALL_ART={
   beach:{pal:{r:'#e8453c',w:'#ffffff',b:'#3a7bd5',y:'#ffd23f',g:'#4cbb5e'},frames:[
@@ -3905,10 +3912,10 @@ async function visitFed(now){ // the host just finished food you put down
   try{await writeDoc(col,v.hostId,{...d,loveBy:{...(d.loveBy||{}),me:love}});}catch(_){}
   petBubble('love',1400);visitUi();toast(`${v.name} loves you a little more (♥ ${love})`);
 }
-// A companion cat in the room: `B` is PR.buddy (yours on a Play Date) or one of PR.guests (a visitor's in your room,
-// which doesn't play with your toys: they're yours).
+// A companion cat in the room: `B` is PR.buddy (yours on a Play Date) or one of PR.guests (a visitor's in your room).
+// Both play with your toys too, the knocks counting for them.
 function buddyStep(dt,now,B=PR.buddy){if(!B||!B.actor)return;const a=B.actor;a.step(dt);
-  const chasing=!B.guest&&ballChase(B,now,a.form.crop.w,'buddy');   // your pet plays with the ball too
+  const chasing=ballChase(B,now,a.form.crop.w,B.guest?a.id:PR.id);
   if(B.target){const t=B.target,dx=t.x-B.pos.x,dy=t.y-B.pos.y,d=Math.hypot(dx,dy),step=.02*dt;if(Math.abs(dx)>.5)B.face=dx>0?1:-1;
     if(d<=step){B.pos.x=t.x;B.pos.y=t.y;B.target=null;a.setState('idle');}else{B.pos.x+=dx/d*step;B.pos.y+=dy/d*step;if(a.state!=='walk')a.setState('walk');}}
   else if(!chasing&&now>=B.wanderAt){B.wanderAt=now+rnd(4000,9000);if(Math.random()<.6){   // hang out near the host
@@ -4096,17 +4103,19 @@ function renderToyPicker(){const el=$('petToySel');if(!el)return;const me=ME(),o
 $('petToySel').onclick=e=>{const b=e.target.closest('button[data-v]');if(!b)return;const k=b.dataset.v,out=ballOut(k);
   if(out)takeBackToy(out);PR.toyKind=k;renderToyPicker();};
 function takeBackToy(b){const at=PR.items.indexOf(b);if(at<0)return;PR.items.splice(at,1);
-  for(const S of [PR,PR.buddy])if(S&&S.target&&S.target.ball===b)S.target=null;   // nobody's after it any more
+  for(const S of [PR,PR.buddy,...PR.guests.values()])if(S&&S.target&&S.target.ball===b)S.target=null;   // nobody's after it any more
   petSparkle(b.x,b.y-4-(b.z||0),['#ffffff','#fff3b0']);}
 // Drops the picked ball where they tapped: on the floor, or from up high onto it. You have one of each, so one
-// already out moves here instead. The pets go for it a moment later.
+// already out moves here instead (from Explore too). The pets go for it a moment later.
 function placeToy(x,y){
   const me=ME(),owned=Object.keys(TOYS.balls).filter(k=>me.balls[k]>0),kind=owned.includes(PR.toyKind)?PR.toyKind:owned[0];
   if(!kind){toast('No toys yet — buy a ball in the Shop');return;}
   const old=PR.items.find(i=>i.type==='ball'&&i.kind===kind);if(old)PR.items.splice(PR.items.indexOf(old),1);
+  const there=R.balls.find(b=>b.kind===kind);if(there)roomBallGone(there,false);
   const high=y<FLOOR.wallY,fy=high?Math.round(rnd(96,112)):Math.max(FLOOR.y0+2,Math.min(FLOOR.y1,y));
   PR.items.push({type:'ball',kind,x:Math.max(FLOOR.x0,Math.min(FLOOR.x1,x)),y:fy,z:high?fy-y:8,vx:0,vy:0,vz:0,roll:0,dir:1,id:Math.random()});
-  const now=performance.now();PR.ballAt=now+rnd(400,1200);if(PR.buddy)PR.buddy.ballAt=now+rnd(1500,3000);renderToyPicker();}
+  const now=performance.now();PR.ballAt=now+rnd(400,1200);if(PR.buddy)PR.buddy.ballAt=now+rnd(1500,3000);
+  for(const G of PR.guests.values())G.ballAt=now+rnd(1500,4000);renderToyPicker();}
 // A ball's step: it falls and bounces, rolls to a stop, and bounces off the room's edges.
 function ballStep(b,dt){
   if(b.z>0||b.vz!==0){b.vz-=.00035*dt;b.z+=b.vz*dt;if(b.z<=0){b.z=0;b.vz=b.vz<-.025?-b.vz*.45:0;}}
@@ -4114,22 +4123,22 @@ function ballStep(b,dt){
   b.x+=b.vx*dt;b.y+=b.vy*dt;b.roll+=(Math.abs(b.vx)+Math.abs(b.vy))*dt;if(b.vx)b.dir=b.vx<0?-1:1;
   if(b.x<FLOOR.x0){b.x=FLOOR.x0;b.vx=Math.abs(b.vx)*.6;}else if(b.x>FLOOR.x1){b.x=FLOOR.x1;b.vx=-Math.abs(b.vx)*.6;}
   if(b.y<FLOOR.y0+2){b.y=FLOOR.y0+2;b.vy=Math.abs(b.vy)*.6;}else if(b.y>FLOOR.y1){b.y=FLOOR.y1;b.vy=-Math.abs(b.vy)*.6;}}
-// A pet going for a ball (`S`: PR, the pet whose room it is, or PR.buddy, yours on a Play Date): when it's time, it sets
-// off for the nearest, follows it as it rolls, and knocks it on reaching it, then rests a few seconds. Returns whether
-// it's after one.
-function ballChase(S,now,cw,who){
+// A pet going for a ball (`S`: PR, the pet whose room it is, PR.buddy, yours on a Play Date, or one of PR.guests, a
+// visitor's in your room; `petId`: whose the knocks are): when it's time, it sets off for the nearest, follows it as it
+// rolls, and knocks it on reaching it, then rests a few seconds. Returns whether it's after one.
+function ballChase(S,now,cw,petId){
   const balls=PR.items.filter(i=>i.type==='ball');
   if(!balls.length||now<(S.ballAt||0)){if(S.target&&S.target.ball)S.target=null;return false;}
   const near=balls.reduce((m,i)=>Math.hypot(i.x-S.pos.x,i.y-S.pos.y)<Math.hypot(m.x-S.pos.x,m.y-S.pos.y)?i:m);
   const b=S.target&&S.target.ball&&balls.includes(S.target.ball)?S.target.ball:near,reach=cw*.42+2,dx=b.x-S.pos.x;
-  if(Math.abs(dx)<=reach+1&&Math.abs(b.y-S.pos.y)<=5&&(b.z||0)<4){S.target=null;S.ballAt=now+rnd(2500,6500);kickBall(b,dx>=0?1:-1,S,who);return true;}
+  if(Math.abs(dx)<=reach+1&&Math.abs(b.y-S.pos.y)<=5&&(b.z||0)<4){S.target=null;S.ballAt=now+rnd(2500,6500);kickBall(b,dx>=0?1:-1,S,petId);return true;}
   S.target={x:Math.max(FLOOR.x0,Math.min(FLOOR.x1,b.x-(dx>=0?1:-1)*(reach-1))),y:b.y,ball:b};return true;}
 // A knock: the ball flies off the way the pet faced, a heart over the pet, and it counts (knockCount). At most one a
 // second (the server counts no more), so two pets after the same ball take turns.
-function kickBall(b,dir,S,who){const now=performance.now();if(now<(PR.knockQuiet||0))return;PR.knockQuiet=now+1200;
+function kickBall(b,dir,S,petId){const now=performance.now();if(now<(PR.knockQuiet||0))return;PR.knockQuiet=now+1200;
   b.vx=dir*rnd(.035,.06);b.vy=rnd(-.02,.02);b.vz=rnd(.05,.075);b.z=Math.max(b.z||0,.5);b.dir=dir;
   S.face=dir;petPix('heart',S.pos.x,S.pos.y-20,800);petSparkle(b.x,b.y-4,['#ffffff','#fff3b0']);
-  const petId=who==='buddy'?PR.id:(PR.visit?PR.visit.hostId:PR.id);if(petId)knockCount(b,petId);}
+  if(petId)knockCount(b,petId);}
 // A knock counted: +5 happiness for the pet that made it and a knock off the ball (the server decides, in the game).
 // Worn out, the ball goes.
 async function knockCount(b,petId){
@@ -4145,6 +4154,86 @@ async function knockCount(b,petId){
   if(left<=0)ballWornOut(b);}
 function ballWornOut(b){const at=PR.items.indexOf(b);if(at<0)return;PR.items.splice(at,1);
   petSparkle(b.x,b.y-4,Object.values(BALL_ART[b.kind].pal));petPix('sparkle',b.x,b.y-6,700);toast(`Your ${TOYS.balls[b.kind].l} wore out`);renderToyPicker();}
+
+// ---- Toys in Explore: 🎾 Toy under the map picks one of your balls, the next tap drops it, and the cats there knock it
+// about: every other cat goes for it, and yours knocks it when you walk it over. Each knock counts for the cat that made
+// it, whoever's it is (the server's /toy/knock, as in the pet room). A ball is in one place at a time: dropped here, it
+// leaves the pet room, and the other way round. The map's balls go when a new set of pets comes in (roomLive). Drawn and
+// moved in the map's own pixels: one of the ball's art pixels is as big as a cat's where it is (pxAt). ----
+function roomDropToy(p){const kind=R.toyArmed;R.toyArmed=null;
+  if(!(ME().balls[kind]>0)){renderRoomToys();toast('No toys yet: buy a ball in the Shop');return;}
+  const old=R.balls.find(b=>b.kind===kind);if(old)roomBallGone(old,false);   // one of each: it moves here
+  const inRoom=ballOut(kind);if(inRoom)takeBackToy(inRoom);                // out in the pet room: it comes here
+  const q=clampFloor(p.x,p.y),P=pxAt(q.y),now=performance.now();
+  R.balls.push({kind,x:q.x,y:q.y,z:Math.min(400,Math.max(8*P,q.y-p.y)),vx:0,vy:0,vz:0,roll:0,dir:1});   // tapped up high: it drops from there
+  for(const c of R.cats)if(c!==R.mine)c.ballAt=now+rnd(500,4000);   // the cats notice it one by one
+  R.marks.push({x:q.x,y:q.y,t:now});renderRoomToys();renderToyPicker();}
+// A ball gone from the map: taken back, moved, or worn out (`worn`: tell them).
+function roomBallGone(b,worn){const at=R.balls.indexOf(b);if(at<0)return;R.balls.splice(at,1);for(const c of R.cats)if(c.chasing===b)c.chasing=null;
+  if(worn)toast(`Your ${TOYS.balls[b.kind].l} wore out`);renderRoomToys();}
+// A ball's step: it falls and bounces, rolls to a stop, and bounces off the floor's edges.
+function roomBallStep(b,dt){const P=pxAt(b.y),F=ROOM.floor;
+  if(b.z>0||b.vz!==0){b.vz-=.00035*P*dt;b.z+=b.vz*dt;if(b.z<=0){b.z=0;b.vz=b.vz<-.025*P?-b.vz*.45:0;}}
+  const f=Math.pow(b.z>0?.9995:.997,dt);b.vx*=f;b.vy*=f;if(Math.hypot(b.vx,b.vy)<.002*P){b.vx=0;b.vy=0;}
+  b.x+=b.vx*dt;b.y+=b.vy*dt;b.roll+=(Math.abs(b.vx)+Math.abs(b.vy))*dt/P;if(b.vx)b.dir=b.vx<0?-1:1;
+  if(b.x<F.left){b.x=F.left;b.vx=Math.abs(b.vx)*.6;}else if(b.x>F.right){b.x=F.right;b.vx=-Math.abs(b.vx)*.6;}
+  if(b.y<F.back){b.y=F.back;b.vy=Math.abs(b.vy)*.6;}else if(b.y>F.front){b.y=F.front;b.vy=-Math.abs(b.vy)*.6;}}
+// A ball on the map, its shadow under it (smaller while it's in the air), its frame changing as it rolls.
+function roomDrawBall(g,b){const A=BALL_ART[b.kind];if(!A)return;const P=pxAt(b.y),z=b.z||0,high=z>4*P;
+  g.save();g.globalAlpha=high?.15:.3;g.fillStyle='#000';g.beginPath();g.ellipse(b.x,b.y,(high?2.5:3.5)*P,1.1*P,0,0,Math.PI*2);g.fill();g.restore();
+  const rows=A.frames[Math.floor((b.roll||0)/3)%2],flip=(b.dir||1)<0,x0=b.x-3.5*P,y0=b.y-7*P-z;
+  const px=(i,j,c)=>{const x=Math.round(x0+i*P),y=Math.round(y0+j*P);g.fillStyle=c;g.fillRect(x,y,Math.round(x0+(i+1)*P)-x,Math.round(y0+(j+1)*P)-y);};
+  for(let j=0;j<7;j++)for(let i=0;i<7;i++){const c=A.pal[rows[j][flip?6-i:i]];if(c)px(i,j,c);}
+  if(b.kind==='yarn'){const t=flip?1:-1;for(const [i,j] of [[3+t*4,5],[3+t*5,6],[3+t*6,6]])px(i,j,A.pal.d);}}   // its loose end trails
+// A cat and the balls on the map (RoomCat.update, while it's free): every cat but yours, when it's time, sets off for the
+// nearest, follows it as it rolls, knocks it on reaching it, and rests a few seconds; yours knocks one it's walked up
+// to. Returns whether the cat's busy with a ball (so it doesn't wander off).
+function roomBallChase(c,now){
+  const P=pxAt(c.y),reach=c.form.crop.w*P*.42+3*P,touching=b=>Math.abs(b.x-c.x)<=reach+P&&Math.abs(b.y-c.y)<=8*P&&(b.z||0)<4*P;
+  const near=R.balls.reduce((m,b)=>Math.hypot(b.x-c.x,b.y-c.y)<Math.hypot(m.x-c.x,m.y-c.y)?b:m);
+  if(c===R.mine){if(now>=(c.ballAt||0)&&touching(near)&&roomKick(near,near.x>=c.x?1:-1,c,now))c.ballAt=now+900;return false;}
+  if(now<(c.ballAt||0)){c.chasing=null;return false;}
+  const b=c.chasing&&R.balls.includes(c.chasing)?c.chasing:near;
+  if(touching(b)){c.chasing=null;c.tx=null;c.setState('idle');c.ballAt=now+rnd(2500,6500);c.aiAt=now+rnd(1500,4000);roomKick(b,b.x>=c.x?1:-1,c,now);return true;}
+  const side=b.x>=c.x?1:-1,q=clampFloor(b.x-side*(reach-P),b.y);
+  c.chasing=b;c.tx=q.x;c.ty=q.y;if(c.state!=='walk')c.setState('walk');return true;}
+// A knock: the ball flies off the way the cat faced, a heart over the cat, and it counts (roomKnockCount). At most one a
+// second (the server counts no more), so cats after the same ball take turns. Returns whether it happened.
+function roomKick(b,dir,c,now){if(now<R.knockQuiet)return false;R.knockQuiet=now+1200;const P=pxAt(b.y);
+  b.vx=dir*rnd(.035,.06)*P*2.2;b.vy=rnd(-.02,.02)*P*2.2;b.vz=rnd(.05,.075)*P;b.z=Math.max(b.z||0,.5*P);b.dir=dir;
+  c.face=dir;c.bubble={e:'💗',t0:now,ms:900};roomKnockCount(b,c);return true;}
+// A knock counted: +5 happiness for the cat that made it (and someone else's loves you a little more) and a knock off
+// the ball, the server deciding in the game. Worn out, the ball goes. In Pet Forge's sandbox, the knock comes off the
+// ball, and a pet wearing that cat's form gets the happiness.
+async function roomKnockCount(b,c){
+  if(LIVE){try{const r=await cfx('/toy/knock',{method:'POST',body:{petId:c.id,ball:b.kind}});livePet(r.pet);liveApply({player:r.player});
+      c.low=lowMood(r.pet&&r.pet.meters);if(r.left<=0)roomBallGone(b,true);}
+    catch(e){if(e.status===409)roomBallGone(b,true);}   // gone already (worn out elsewhere); too soon (429): just not counted
+    return;}
+  const me=ME(),left=(me.balls[b.kind]||0)-1;me.balls[b.kind]=left>0?left:null;savePlayer(me).catch(()=>{});
+  const pet=[...petDocs.entries()].find(([,p])=>p.skinId===c.id);
+  if(pet){const [id,p]=pet,st=p.stats||{};writeDoc('pets',id,{...p,stats:{...st,happiness:Math.min(100,(st.happiness??50)+TOYS.happiness)}}).catch(()=>{});}
+  if(left<=0)roomBallGone(b,true);}
+// 🎾 Toy: its button under the map ("tap the map" once a ball's picked: tap it again to put the ball away), and its
+// window: your balls, each with its knocks left, "on the map" on one that's out (tap it to take it back).
+const roomToyBox=livePop($('room'),'roomToyPop','Toys'),roomToyPop=roomToyBox.parentElement;roomToyPop.hidden=true;
+roomToyBox.innerHTML=`<div class="head"><h3>🎾 Toys</h3><button class="btn" type="button" id="roomToyClose" aria-label="Close">✕</button></div>
+  <p class="note">Pick a ball, then tap the map to drop it. The cats here knock it about: +${TOYS.happiness} happiness for a cat every knock, as many as you like, until the ball wears out (and someone else’s cat loves you ${TOYS.loveForVisitor} more each time). Walk your cat over to knock it too.</p>
+  <div class="seg" id="roomToySel" aria-label="Which ball"></div>`;
+function renderRoomToys(){const me=ME(),owned=Object.keys(TOYS.balls).filter(k=>me.balls[k]>0);
+  for(const b of R.balls.filter(i=>!owned.includes(i.kind)))roomBallGone(b,false);   // worn out somewhere else
+  if(R.toyArmed&&!owned.includes(R.toyArmed))R.toyArmed=null;
+  const btn=$('roomToyBtn');if(btn){btn.textContent=R.toyArmed?`${TOYS.balls[R.toyArmed].i} Tap the map`:'🎾 Toy';btn.setAttribute('aria-pressed',String(!!R.toyArmed));}
+  const sel=$('roomToySel');if(!sel)return;
+  sel.innerHTML=owned.length?owned.map(k=>{const out=R.balls.some(b=>b.kind===k);
+    return `<button type="button" data-v="${k}" class="${out?'out':''}">${TOYS.balls[k].i} ${TOYS.balls[k].l} · ${me.balls[k]}${out?' · on the map: take it back':''}</button>`;}).join('')
+    :'<button type="button" disabled>No toys yet: buy a ball in the Shop</button>';}
+$('roomToyBtn').onclick=()=>{if(R.toyArmed){R.toyArmed=null;renderRoomToys();return;}renderRoomToys();roomToyPop.hidden=false;};
+roomToyPop.addEventListener('click',e=>{if(e.target===roomToyPop||e.target.closest('#roomToyClose')){roomToyPop.hidden=true;return;}
+  const b=e.target.closest('#roomToySel button[data-v]');if(!b)return;const k=b.dataset.v,out=R.balls.find(i=>i.kind===k);roomToyPop.hidden=true;
+  if(out){roomBallGone(out,false);toast(`${TOYS.balls[k].l} taken back`);return;}
+  R.toyArmed=k;renderRoomToys();toast(`Tap the map to drop your ${TOYS.balls[k].l}`);});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')roomToyPop.hidden=true;});
 $('petPraise').onclick=async()=>{if(!PR.actor)return;if(LIVE&&!(await liveCare('praise')))return;petBubble('star',1400);const b=PR.box;if(b)petSparkle(b.cx,b.top,['#ffe066','#fff6c0']);};
 $('petScold').onclick=async()=>{const p=petDocs.get(PR.id);if(!PR.actor||!p)return;if(LIVE&&!(await liveCare('scold')))return;petBubble('anger',1200);
   const hap=(p.stats&&p.stats.happiness)??50;PR.pending=null;petReact(hap>=PET.happyHigh?'sad':'angry',350);};
@@ -4201,7 +4290,7 @@ function petStep(dt,now){
   if(foods.length){const it=foods.reduce((m,i)=>Math.hypot(i.x-PR.pos.x,i.y-PR.pos.y)<Math.hypot(m.x-PR.pos.x,m.y-PR.pos.y)?i:m);
     const side=PR.pos.x<it.x?-1:1;let tx=it.x+side*(cw*.42+2);if(tx<FLOOR.x0||tx>FLOOR.x1)tx=it.x-side*(cw*.42+2);
     PR.target={x:Math.max(FLOOR.x0,Math.min(FLOOR.x1,tx)),y:it.y,food:it};}
-  else if(ballChase(PR,now,cw,'host')){}   // a ball in the room: go and knock it about
+  else if(ballChase(PR,now,cw,PR.visit?PR.visit.hostId:PR.id)){}   // a ball in the room: go and knock it about
   else if(!PR.target||PR.target.food||PR.target.ball){if(PR.target&&(PR.target.food||PR.target.ball))PR.target=null;
     if(now>=PR.wanderAt){PR.wanderAt=now+rnd(5000,11000);if(Math.random()<.55)PR.target={x:rnd(FLOOR.x0+10,FLOOR.x1-10),y:rnd(FLOOR.y0+2,FLOOR.y1-2)};}}
   if(PR.target){const t=PR.target,dx=t.x-PR.pos.x,dy=t.y-PR.pos.y,d=Math.hypot(dx,dy),step=.022*dt;

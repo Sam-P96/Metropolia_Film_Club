@@ -7,7 +7,7 @@ const Follow = require("../../models/followModel");
 const User = require("../../models/userModel");
 const { MEMBER_FIELDS, userSummary } = require("../serialize");
 const { helsinkiDay, playDay } = require("../wallet");
-const { CATFLIX, praiseCounts, coinMapsFor, coinSpotFor, exploreStartMap, weatherFor, weatherSlot } = require("../../../shared/catflix/rules.js");
+const { CATFLIX, coinMapsFor, coinSpotFor, exploreStartMap, weatherFor, weatherSlot } = require("../../../shared/catflix/rules.js");
 
 // Catflix No Chill's pets (shared/catflix/rules.js has the numbers): hatching
 // the free egg, a pet's meters catching up with time, care by its owner or on
@@ -90,7 +90,6 @@ async function changePet(filter, change, now = new Date()) {
             fullUntil: merged.fullUntil,
             feeds: merged.feeds,
             lastScold: merged.lastScold,
-            praises: merged.praises,
             roomStyle: merged.roomStyle,
             aura: merged.aura,
             skinId: merged.skinId,
@@ -223,10 +222,25 @@ function withLove(pet, actorId, amount) {
     return { loveBy };
 }
 
+// A plain praise's +1 happiness comes out of the praiser's allowance for
+// the (Helsinki) day, care.praisePerDay, kept on their player (`praised`).
+// Resolves to whether there was any left, taking one if so.
+async function claimPraise(actorId, day) {
+    await CatflixPlayer.updateOne({ user: actorId }, { $setOnInsert: { user: actorId } }, { upsert: true });
+    // A new day: yesterday's praise forgotten.
+    await CatflixPlayer.updateOne({ user: actorId, "praised.day": { $ne: day } }, { $set: { praised: { day, count: 0 } } });
+    const claimed = await CatflixPlayer.updateOne({ user: actorId, "praised.day": day, "praised.count": { $lt: CATFLIX.care.praisePerDay } }, { $inc: { "praised.count": 1 } });
+    return claimed.modifiedCount === 1;
+}
+
+// Gives a praise taken back (it didn't make the pet happier after all).
+const releasePraise = (actorId, day) => CatflixPlayer.updateOne({ user: actorId, "praised.day": day, "praised.count": { $gt: 0 } }, { $inc: { "praised.count": -1 } });
+
 // One kind of care for `petId` by `actorId`: feed (uses a serving of their
 // food), brush, scoop (a poop), praise or scold. Their own pet as often as
-// they like; anyone else's on a Play Date too, but scolding once an hour. Resolves
-// to the pet as it is now.
+// they like; anyone else's on a Play Date too, but scolding once an hour.
+// Plain praise: +1 happiness each, up to care.praisePerDay a day from each
+// player. Resolves to the pet as it is now.
 async function care(actorId, petId, kind, now = new Date()) {
     if (!CARE.includes(kind)) throw new CatflixError("That isn't a way to care for a pet.");
     if (!mongoose.isValidObjectId(petId)) throw new CatflixError("That pet doesn't exist.", 404);
@@ -236,14 +250,21 @@ async function care(actorId, petId, kind, now = new Date()) {
     const limited = !mine && CATFLIX.limitedActions.includes(kind);
     if (limited) await claimAction(actorId, petId, kind, now);
     let fed = false;
+    // A praise: the day, whether its allowance had one left (taken), and
+    // whether it went on +1 happiness (used).
+    let praise = null;
     try {
+        if (kind === "praise") {
+            const day = helsinkiDay(now);
+            praise = { day, taken: await claimPraise(actorId, day), used: false };
+        }
         if (kind === "feed") {
             const player = await CatflixPlayer.findOneAndUpdate({ user: actorId, food: { $gte: 1 } }, { $inc: { food: -1 } });
             if (!player) throw new CatflixError("You have no pet food: buy some in the shop.");
             fed = true;
         }
         const { care: rules, hunger } = CATFLIX;
-        return await changePet(
+        const cared = await changePet(
             { _id: petId },
             (current) => {
                 const meters = { ...current.meters };
@@ -268,18 +289,16 @@ async function care(actorId, petId, kind, now = new Date()) {
                 }
                 // Praise: after a scold by the same player, within comboMinutes,
                 // it's a scold-then-praise.
+                praise.used = false;
                 const combo = current.lastScold?.by && String(current.lastScold.by) === String(actorId) && now - new Date(current.lastScold.at) <= rules.comboMinutes * 60000;
-                // Plain praise wears off through the (Helsinki) day: +1 for
-                // each of the first 10, then 1 for every 2, doubling every 10
-                // praises (praiseCounts). A new day or a new curve
-                // (care.praiseCurve) starts the count over.
+                // Plain praise: +1 happiness, out of the day's allowance. A
+                // pet at 100 can't get happier, so that one isn't counted.
                 if (!combo) {
-                    const day = helsinkiDay(now);
-                    const curve = rules.praiseCurve;
-                    const today = current.praises?.day === day && current.praises?.curve === curve;
-                    const count = (today ? current.praises.count : 0) + 1;
-                    if (praiseCounts(count)) meters.happiness = clamp(meters.happiness + rules.praise.happiness);
-                    return { meters, praises: { day, count, curve } };
+                    if (!praise.taken) throw new CatflixError(`You've given ${rules.praisePerDay} happiness in praise today: more from 00:00.`, 429);
+                    if (meters.happiness >= MAX) return {};
+                    meters.happiness = clamp(meters.happiness + rules.praise.happiness);
+                    praise.used = true;
+                    return { meters };
                 }
                 const both = rules.scoldThenPraise;
                 const loved = withLove(current, actorId, both.love);
@@ -289,7 +308,10 @@ async function care(actorId, petId, kind, now = new Date()) {
             },
             now
         );
+        if (praise?.taken && !praise.used) await releasePraise(actorId, praise.day);
+        return cared;
     } catch (error) {
+        if (praise?.taken) await releasePraise(actorId, praise.day);
         if (fed) await CatflixPlayer.updateOne({ user: actorId }, { $inc: { food: 1 } });
         if (limited) await releaseAction(actorId, petId, kind);
         throw error;

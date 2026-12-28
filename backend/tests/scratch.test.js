@@ -634,6 +634,48 @@ describe("the scratch routes", { skip: !uri ? "set MONGO_TEST_URI to run these" 
         assert.equal((await ScratchCard.findById(body._id).lean()).ticketType, "premium");
     });
 
+    // ---- The cap, and the daily growth ----
+
+    // Runs `work` with the pools as they are now put back afterwards.
+    const keepingPools = async (work) => {
+        const saved = await Jackpot.find().lean();
+        try {
+            await work();
+        } finally {
+            await Promise.all(saved.map((doc) => Jackpot.collection.replaceOne({ _id: doc._id }, doc)));
+        }
+    };
+
+    test("no pool goes past 3,000,000 P-PP: a ticket only tops it up to the cap, and one over it already is never cut down", () =>
+        keepingPools(async () => {
+            assert.equal(SCRATCH.jackpotMax, 3000000);
+            const user = await member(100);
+            await Jackpot.updateOne({ _id: "main" }, { $set: { amount: SCRATCH.jackpotMax - 4 } });
+            assert.equal((await buy(user, "standard")).status, 201);
+            assert.equal(await pool("standard"), SCRATCH.jackpotMax, "+9 would be past it: just to the cap");
+            await ScratchCard.updateMany({ user: user._id }, { $set: { status: "complete" }, $unset: { activeFor: 1 } });
+            assert.equal((await buy(user, "standard")).status, 201);
+            assert.equal(await pool("standard"), SCRATCH.jackpotMax, "at the cap, it stays there");
+            await setPools({ standard: SCRATCH.jackpotMax + 50, premium: SCRATCH.jackpotMax, vip: SCRATCH.jackpotMax - 10 });
+            await require("../utils/scratch").feedJackpots(100);
+            assert.deepEqual([await pool("standard"), await pool("premium"), await pool("vip")], [SCRATCH.jackpotMax + 50, SCRATCH.jackpotMax, SCRATCH.jackpotMax], "all three at the cap at once");
+        }));
+
+    test("every pool grows 1% a day (rounded down) from 00:00 Helsinki: once a day, catching up on days missed, never past the cap", () =>
+        keepingPools(async () => {
+            const { growJackpots } = require("../utils/scratch");
+            assert.equal(SCRATCH.jackpotGrowth, 0.01);
+            await Jackpot.updateMany({}, { $set: { grewOn: null } });
+            await setPools({ standard: 1000, premium: 2999999, vip: 250 });
+            assert.deepEqual(await growJackpots(new Date("2026-03-10T10:00:00Z")), {}, "the first time, it starts counting");
+            assert.equal((await Jackpot.findById("main").lean()).grewOn, "2026-03-10");
+            assert.deepEqual(await growJackpots(new Date("2026-03-10T21:59:00Z")), {}, "23:59 in Helsinki: still the same day");
+            assert.deepEqual(await growJackpots(new Date("2026-03-10T22:00:00Z")), { standard: 1010, premium: SCRATCH.jackpotMax, vip: 252 }, "00:00: 1% each, rounded down, up to the cap");
+            assert.deepEqual(await growJackpots(new Date("2026-03-11T08:00:00Z")), {}, "once a day");
+            assert.deepEqual(await growJackpots(new Date("2026-03-13T22:30:00Z")), { standard: 1040, vip: 258 }, "three days missed: three days of growth; the cap stays the cap");
+            assert.deepEqual([await pool("standard"), await pool("premium"), await pool("vip")], [1040, SCRATCH.jackpotMax, 258]);
+        }));
+
     test("a ticket type of null is the same as leaving it out: Standard", async () => {
         const user = await member(100);
         const { status, body } = await buy(user, null);

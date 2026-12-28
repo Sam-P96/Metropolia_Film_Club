@@ -1,13 +1,22 @@
 const cron = require("node-cron");
-const { jackpotView, sweepScratchCards } = require("../utils/scratch");
+const { growJackpots, jackpotView, sweepScratchCards } = require("../utils/scratch");
 
 // Every 10 minutes: pays Box Office Scratch wins and jackpots that a failure
 // left unpaid, and refunds tickets stuck half-bought (utils/scratch.js
 // sweepScratchCards). Opening the game pays what's owed on the spot too, so
-// this is only for cards nobody comes back to.
+// this is only for cards nobody comes back to. The first sweep of each
+// Helsinki day also grows the jackpots by 1% (utils/scratch.js
+// growJackpots), so they grow within 10 minutes of midnight, and on
+// starting, for any days the server was off.
 let task = null;
 
 async function runSweep() {
+    try {
+        const grew = await growJackpots();
+        if (Object.keys(grew).length) console.log(`Scratch jackpots grew: ${JSON.stringify(grew)}.`);
+    } catch (error) {
+        console.error("Growing the scratch jackpots failed:", error.message);
+    }
     try {
         const { paid, refunded } = await sweepScratchCards();
         if (paid || refunded) console.log(`Scratch sweep: ${paid} paid out, ${refunded} refunded.`);

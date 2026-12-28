@@ -5,18 +5,20 @@ const { CATFLIX } = require("../../../shared/catflix/rules.js");
 const { CatflixError, changePet } = require("./pets");
 
 // Catflix No Chill's toys (shared/catflix/rules.js toys): balls bought in the
-// shop (shop.js), dropped in a pet room on the page, where the pets knock
-// them about. The page plays the pets and the ball; every knock it reports
-// counts here: +5 happiness for the pet that knocked it (and, for someone
-// else's pet on a Play Date, +1 to its love for whoever owns the ball), and one knock off
-// the ball, which is gone once it has none left. At most one knock is
-// counted a player every knockEveryMs, so knocks can't be hurried along.
+// shop (shop.js), dropped in a pet room or on an Explore map on the page,
+// where the cats knock them about. The page plays the cats and the ball;
+// every knock it reports counts here: +5 happiness for the cat that knocked
+// it, with no daily cap (and, for someone else's cat, +1 to its love for
+// whoever owns the ball), and one knock off the ball, which is gone once it
+// has none left. At most one knock is counted a player every knockEveryMs,
+// so knocks can't be hurried along.
 
 const TOYS = CATFLIX.toys;
 const isBall = (kind) => typeof kind === "string" && Object.hasOwn(TOYS.balls, kind);
 
-// `petId` knocked `actorId`'s `kind` ball about: their pet at home, or the
-// pet they're visiting (or their own, tagging along). Resolves to { pet,
+// `petId` knocked `actorId`'s `kind` ball about: their pet at home, the pet
+// they're visiting (or their own, tagging along), a visitor's in their room,
+// or any cat on the Explore map with them. Resolves to { pet,
 // left }: the pet as it is now, and the knocks the ball has left (0: worn
 // out, and gone).
 async function knock(actorId, petId, kind, now = new Date()) {
