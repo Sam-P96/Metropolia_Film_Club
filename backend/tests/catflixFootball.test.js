@@ -1,0 +1,382 @@
+// Catflix No Chill's Football Mode: the match itself (public/pet-forge/
+// football-engine.js) on its own first, then the server's side
+// (utils/catflix/football.js) through the real API, against a real MongoDB:
+// it only plays while someone's watching, every goal pays the team that
+// scored 1% of their daily PP, and each member has one notification that
+// grows with every goal.
+//
+// From backend/, with a MongoDB running:
+//   PowerShell:  $env:MONGO_TEST_URI="mongodb://127.0.0.1:27017/kino_test"; npm test
+//   bash:        MONGO_TEST_URI=mongodb://127.0.0.1:27017/kino_test npm test
+// The database is wiped first, so its name has to end in "_test".
+const { test, describe, before, after } = require("node:test");
+const assert = require("node:assert/strict");
+
+process.env.SECRET ??= "catflix-football-test-secret";
+const engine = require("../public/pet-forge/football-engine.js");
+const { CATFLIX } = require("../../shared/catflix/rules.js");
+
+const STYLES = ["scifi", "cute", "punk", "gothic", "cozy"];
+const F = engine.FIELD;
+const styles = (m) => Array.from({ length: 10 }, (_, i) => STYLES[(i * 3 + m) % 5]);
+
+// A match in play with every cat but `free` stunned for good, so a test
+// can set a moment up and see what one cat does.
+function moment({ free, style = {}, at = {}, ball = -1, map = "stadium" }) {
+    const s = engine.newMatch({ seed: 42, map, styles: Array.from({ length: 10 }, (_, i) => style[i] ?? null) });
+    s.phase = "play";
+    for (const c of s.cats) {
+        c.stun = free.includes(c.i) ? 0 : 100000;
+        c.spellCd = style[c.i] ? 0 : 100000;
+        c.vx = c.vy = 0;
+        if (at[c.i]) [c.x, c.y] = at[c.i];
+    }
+    if (ball >= 0) {
+        s.ball.owner = ball;
+        s.ball.last = ball;
+    }
+    return s;
+}
+const until = (s, ticks, done) => {
+    for (let i = 0; i < ticks; i++) {
+        const events = engine.step(s);
+        const hit = events.find(done);
+        if (hit) return hit;
+    }
+    return null;
+};
+
+describe("Football Mode's match (no database)", () => {
+    test("the same seed is the same match, also carried on from its JSON (what the server sends)", () => {
+        const a = engine.newMatch({ seed: 7, map: "space", styles: styles(0) });
+        const b = engine.newMatch({ seed: 7, map: "space", styles: styles(0) });
+        engine.play(a, 3000);
+        engine.play(b, 1234);
+        const c = JSON.parse(JSON.stringify(b));
+        engine.play(c, 3000 - 1234);
+        assert.deepEqual(c, a);
+    });
+
+    test("five minutes of play, then the final whistle; goals add up to the score; nobody leaves the pitch", () => {
+        let goals = 0;
+        for (let m = 0; m < 6; m++) {
+            const s = engine.newMatch({ seed: 100 + m, map: Object.keys(engine.MAPS)[m % 3], styles: styles(m) });
+            const events = [];
+            while (s.phase !== "over") {
+                events.push(...engine.step(s));
+                for (const c of s.cats) assert.ok(c.x >= F.x0 && c.x <= F.x1 && c.y >= F.y0 && c.y <= F.y1, "on the pitch");
+                assert.ok(s.tick < engine.MATCH_TICKS + engine.sec(10), "it ends");
+            }
+            const scored = events.filter((e) => e.k === "goal");
+            assert.deepEqual(s.score, [0, 1].map((team) => scored.filter((e) => e.team === team).length));
+            assert.equal(events.at(-1).k, "whistle");
+            assert.ok(s.tick >= engine.MATCH_TICKS);
+            goals += scored.length;
+        }
+        assert.ok(goals >= 12 && goals <= 80, `goals happen, but not every few seconds (${goals} in 6 matches)`);
+    });
+
+    test("cats pass, back-heel, dash, steal, jump over the ball and the keepers save", () => {
+        const seen = new Set();
+        for (let m = 0; m < 4; m++) {
+            const s = engine.newMatch({ seed: 300 + m, map: "stadium", styles: styles(m) });
+            for (const e of engine.play(s, engine.MATCH_TICKS)) seen.add(e.k === "kick" ? e.kind : e.k);
+        }
+        for (const kind of ["pass", "backheel", "shot", "dash", "steal", "jump", "save", "phase", "intercept"]) assert.ok(seen.has(kind), kind);
+    });
+
+    test("a keeper lets about half the shots it reaches go straight through it", () => {
+        let phased = 0;
+        let saved = 0;
+        for (let m = 0; m < 30; m++) {
+            const s = engine.newMatch({ seed: 900 + m, map: "stadium", styles: styles(m) });
+            for (const e of engine.play(s, engine.MATCH_TICKS)) {
+                if (e.k === "phase") phased++;
+                if (e.k === "save") saved++;
+            }
+        }
+        const share = phased / (phased + saved);
+        assert.ok(share > 0.38 && share < 0.62, `${phased} through, ${saved} saved`);
+    });
+
+    test("Sci-fi: lightning stuns every other cat near it for 3 s, and the ball comes loose", () => {
+        const s = moment({ free: [3], style: { 3: "scifi" }, at: { 3: [1500, 800], 8: [1600, 800], 4: [1450, 820], 9: [2500, 800] }, ball: 8 });
+        s.cats[8].stun = 0;
+        const bolt = until(s, 1, (e) => e.k === "bolt");
+        assert.ok(bolt, "it cast");
+        assert.deepEqual([...bolt.hit].sort(), [4, 8], "the other team's cat and its own teammate, not the one far away");
+        assert.equal(s.cats[8].stun, engine.sec(3));
+        assert.equal(s.cats[9].stun > engine.sec(3), true, "far away: still as it was");
+        assert.equal(s.ball.owner, -1, "knocked loose");
+        assert.equal(s.cats[3].spellCd, engine.SPELLS.cooldown, "then 20 s before the next");
+    });
+
+    test("Cute: a charmed cat's next kick goes the opposite way", () => {
+        // Cat 8 attacks the left goal (x0), the ball at its feet; the cute cat near it.
+        const s = moment({ free: [3, 8], style: { 3: "cute" }, at: { 3: [700, 760], 8: [520, 830] }, ball: 8 });
+        const charm = until(s, 1, (e) => e.k === "charm");
+        assert.equal(charm?.b, 8);
+        s.cats[3].stun = 100000; // out of the way now
+        const kicked = until(s, 400, (e) => e.k === "kick" && e.a === 8);
+        assert.ok(kicked?.charmed, "the kick was the charmed one");
+        assert.ok(s.ball.vx > 0, "away from the goal it wanted");
+        assert.equal(s.cats[8].charm, 0, "only once");
+    });
+
+    test("Punk: a fire dash stuns who it hits for 5 s, takes the ball, and its fire can't be crossed", () => {
+        const s = moment({ free: [3], style: { 3: "punk" }, at: { 3: [1300, 800], 8: [1750, 800] }, ball: 8 });
+        s.cats[8].stun = 0;
+        s.cats[8].stumble = 100000; // stands still, ball and all
+        const burn = until(s, 40, (e) => e.k === "burn");
+        assert.equal(burn?.b, 8);
+        assert.equal(s.cats[8].stun, engine.sec(5));
+        assert.equal(s.ball.owner, 3, "the punk cat has it");
+        assert.ok(s.fires.length > 3, "a trail of fire behind it");
+        // Nobody crosses it, whatever they're doing, as long as it burns.
+        const cross = (ax, ay, bx, by, cx, cy, dx, dy) => {
+            const d1 = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax), d2 = (bx - ax) * (dy - ay) - (by - ay) * (dx - ax);
+            const d3 = (dx - cx) * (ay - cy) - (dy - cy) * (ax - cx), d4 = (dx - cx) * (by - cy) - (dy - cy) * (bx - cx);
+            return d1 * d2 < 0 && d3 * d4 < 0;
+        };
+        const g = engine.newMatch({ seed: 5, map: "stadium", styles: Array(10).fill("punk") });
+        let burned = 0;
+        while (g.phase !== "over") {
+            const was = g.cats.map((c) => [c.x, c.y]);
+            const fires = g.fires.map((f) => ({ ...f }));
+            const events = engine.step(g);
+            if (events.some((e) => e.k === "portal" || e.k === "whistle")) continue;
+            for (const c of g.cats) for (const f of fires) if (f.by !== c.i && f.t > 1) assert.ok(!cross(was[c.i][0], was[c.i][1], c.x, c.y, f.x0, f.y0, f.x1, f.y1), `cat ${c.i} crossed fire`);
+            burned += events.filter((e) => e.k === "burn").length;
+        }
+        assert.ok(burned > 0, "there was fire");
+    });
+
+    test("Gothic: through a shadow portal the way it's going, and the cats near it run off scared for 2 s", () => {
+        const s = moment({ free: [3, 8], style: { 3: "gothic" }, at: { 3: [1400, 800], 8: [1520, 800] }, ball: 3 });
+        const portal = until(s, 1, (e) => e.k === "portal");
+        assert.ok(portal, "it cast");
+        assert.ok(portal.x1 - portal.x0 > 300, "a long way towards the goal it attacks");
+        assert.equal(s.ball.owner, 3, "the ball went with it");
+        assert.equal(s.cats[8].scared, engine.sec(2));
+        const before = Math.abs(s.cats[8].x - portal.x0);
+        engine.step(s);
+        assert.ok(Math.abs(s.cats[8].x - portal.x0) > before, "running from the portal");
+    });
+
+    test("Cozy: a brawl keeps both cats busy for 3 s, and the ball comes loose", () => {
+        const s = moment({ free: [3, 8], style: { 3: "cozy" }, at: { 3: [1500, 800], 8: [1580, 800] }, ball: 8 });
+        const fight = until(s, 1, (e) => e.k === "fight");
+        assert.deepEqual([fight?.a, fight?.b], [3, 8]);
+        assert.equal(s.cats[3].fight, engine.sec(3));
+        assert.equal(s.cats[8].fight, engine.sec(3));
+        assert.equal(s.ball.owner, -1);
+        const [x, y] = [s.cats[8].x, s.cats[8].y];
+        engine.play(s, engine.sec(2));
+        assert.deepEqual([s.cats[8].x, s.cats[8].y], [x, y], "busy fighting: going nowhere");
+    });
+});
+
+const uri = process.env.MONGO_TEST_URI;
+const dbName = uri ? new URL(uri).pathname.slice(1) : "";
+
+describe("Football Mode on the server", { skip: !uri ? "set MONGO_TEST_URI to run these" : !dbName.endsWith("_test") ? "MONGO_TEST_URI's database must end in _test" : false }, () => {
+    const mongoose = require("mongoose");
+    const express = require("express");
+    const jwt = require("jsonwebtoken");
+    let base;
+    let server;
+    let User;
+    let CatflixPet;
+    let CatflixFootball;
+    let Notification;
+    let WalletTx;
+    let football;
+    const tokens = new Map();
+    const members = [];
+
+    before(async () => {
+        await mongoose.connect(uri);
+        await mongoose.connection.dropDatabase();
+        User = require("../models/userModel");
+        CatflixPet = require("../models/catflixPetModel");
+        CatflixFootball = require("../models/catflixFootballModel");
+        Notification = require("../models/notificationModel");
+        WalletTx = require("../models/walletTxModel");
+        football = require("../utils/catflix/football");
+        await Promise.all([User, CatflixPet, CatflixFootball, Notification, require("../models/petFormModel"), require("../models/catflixPlayerModel")].map((model) => model.syncIndexes()));
+        await require("../models/petBaseFormModel").create({ _id: "catbase1", name: "Cat", anims: {}, fur: [] });
+        const PetForm = require("../models/petFormModel");
+        for (const id of ["common1", "common2", "common3"]) await PetForm.create({ _id: id, name: id, baseFormId: "catbase1", rarity: "common" });
+
+        const app = express();
+        app.use(express.json());
+        app.use("/api/catflix", require("../routes/catflixRouter"));
+        app.use("/api/feed", require("../routes/feedRouter"));
+        app.use((error, req, res, next) => {
+            console.error(error);
+            res.status(500).json({ error: "Something went wrong" });
+        });
+        server = app.listen(0);
+        base = `http://127.0.0.1:${server.address().port}/api/catflix`;
+
+        // Six members with cats (the other four are house cats), with 250
+        // reviews each (2.5 P-PP a goal, so 3), but the last with none.
+        const Review = require("../models/reviewModel");
+        for (let n = 1; n <= 6; n++) {
+            const user = await User.create({ username: `striker${n}`, email: `st${n}@test.invalid`, password: "x", wallet: { pp: 0, ppp: 0 } });
+            tokens.set(String(user._id), jwt.sign({ _id: user._id }, process.env.SECRET));
+            await call(user, "POST", "/egg/hatch", { name: `Paws ${n}` });
+            if (n < 6) await Review.collection.insertMany(Array.from({ length: 250 }, (_, i) => ({ user: user._id, tmdbId: i + 1 })));
+            members.push(user);
+        }
+    });
+
+    after(async () => {
+        server?.close();
+        await mongoose.disconnect();
+    });
+
+    async function call(user, method, path, body) {
+        const response = await fetch(base + path, {
+            method,
+            headers: { Authorization: `Bearer ${tokens.get(String(user._id))}`, "Content-Type": "application/json" },
+            body: body === undefined ? undefined : JSON.stringify(body),
+        });
+        return { status: response.status, body: await response.json().catch(() => null) };
+    }
+    const live = () => CatflixFootball.findOne({ slot: football.LIVE }).lean();
+
+    test("opening the tab starts a match: every member's cat, house cats to make ten, each with its room's spell", async () => {
+        const { status, body } = await call(members[0], "GET", "/football");
+        assert.equal(status, 200);
+        const { match } = body;
+        assert.equal(match.cats.length, 10);
+        assert.equal(match.cats.filter((cat) => cat.owner).length, 6);
+        assert.equal(match.cats.filter((cat) => cat.mine).length, 1, "theirs is marked");
+        assert.ok(match.cats.every((cat) => STYLES.includes(cat.style)));
+        assert.ok(Object.keys(engine.MAPS).includes(match.map));
+        assert.equal(match.state.tick, 0);
+        assert.equal(match.status, "playing");
+    });
+
+    test("it only plays while someone's watching, and never twice over for two looks at once", async () => {
+        const start = (await live()).clockAt.getTime();
+        const at = (ms) => new Date(start + ms);
+        let m = (await football.watch(members[0]._id, { now: at(3000) })).match;
+        assert.equal(m.state.tick, 60, "3 s watched: 3 s played");
+        m = (await football.watch(members[1]._id, { now: at(4000) })).match;
+        assert.equal(m.state.tick, 80);
+        // Nobody for a minute: it stood still.
+        m = (await football.watch(members[0]._id, { now: at(64000) })).match;
+        assert.equal(m.state.tick, 80, "no time passed in the match");
+        // Two looks at the same moment (two servers): played once.
+        const both = await Promise.all([football.watch(members[0]._id, { now: at(66000) }), football.watch(members[1]._id, { now: at(66000) })]);
+        assert.deepEqual(both.map((r) => r.match.state.tick), [120, 120]);
+        assert.equal((await live()).state.tick, 120);
+    });
+
+    test("a goal pays everyone on the team that scored 1% of their daily PP, as P-PP, watching or not", async () => {
+        const match = await live();
+        let now = match.clockAt.getTime();
+        let first = null;
+        for (let look = 0; look < 400 && !first; look++) {
+            now += 1000;
+            const m = (await football.watch(members[0]._id, { now: new Date(now) })).match;
+            first = m.goals[0] ?? null;
+        }
+        assert.ok(first, "a goal within the first few minutes");
+        const scored = (await live()).cats.slice(first.team * 5, first.team * 5 + 5);
+        const conceded = (await live()).cats.slice((1 - first.team) * 5, (1 - first.team) * 5 + 5);
+        for (const cat of scored.filter((c) => c.owner)) {
+            const reviews = members.findIndex((u) => String(u._id) === String(cat.owner)) < 5 ? 250 : 0;
+            const want = Math.ceil(reviews * CATFLIX.football.goalShare);
+            const user = await User.findById(cat.owner).lean();
+            const goals = (await live()).goals.filter((g) => g.team === first.team).length;
+            assert.equal(user.wallet.ppp, want * goals, `${cat.name}: ${want} P-PP a goal`);
+            assert.equal(await WalletTx.countDocuments({ user: cat.owner, reason: "catflixGoal" }), want ? goals : 0);
+            const notes = await Notification.find({ recipient: cat.owner, type: "footballGoal" }).lean();
+            assert.equal(notes.length, 1, "one notification");
+            assert.equal(notes[0].amount, want * goals);
+            assert.equal(notes[0].catflix.petName, cat.name);
+        }
+        for (const cat of conceded.filter((c) => c.owner)) {
+            const goals = (await live()).goals.filter((g) => g.team !== first.team).length;
+            if (goals === 0) assert.equal(await Notification.countDocuments({ recipient: cat.owner, type: "footballGoal" }), 0, "the other team: nothing");
+        }
+    });
+
+    test("one notification each, growing with every goal, back on top (and their phone) at most once an hour", async () => {
+        const match = await live();
+        const team = match.cats.findIndex((cat) => cat.owner && String(cat.owner) === String(members[0]._id)) < 5 ? 0 : 1;
+        await Notification.deleteMany({ recipient: members[0]._id });
+        const t0 = Date.now();
+        const goal = (score) => ({ k: "goal", team, a: team * 5 + 3, own: false, score });
+        await football.payGoal(match, goal([1, 0]), new Date(t0));
+        await football.payGoal(match, goal([2, 0]), new Date(t0 + 20 * 60 * 1000));
+        let notes = await Notification.find({ recipient: members[0]._id, type: "footballGoal" }).lean();
+        assert.equal(notes.length, 1);
+        assert.equal(notes[0].amount, 6, "3 + 3");
+        assert.equal(notes[0].football.goals, 2);
+        assert.equal(notes[0].football.last, 3);
+        assert.equal(notes[0].at.getTime(), t0, "20 minutes on: grown, but not back on top");
+        assert.equal(notes[0].football.lastAt.getTime(), t0 + 20 * 60 * 1000);
+        await football.payGoal(match, goal([3, 0]), new Date(t0 + 61 * 60 * 1000));
+        notes = await Notification.find({ recipient: members[0]._id, type: "footballGoal" }).lean();
+        assert.equal(notes.length, 1);
+        assert.equal(notes[0].amount, 9);
+        assert.equal(notes[0].at.getTime(), t0 + 61 * 60 * 1000, "over an hour since: back on top");
+    });
+
+    test("it's on their Notifications page, with Games too", async () => {
+        for (const filter of ["all", "games"]) {
+            const response = await fetch(`${base.replace("/catflix", "/feed")}?filter=${filter}`, { headers: { Authorization: `Bearer ${tokens.get(String(members[0]._id))}` } });
+            const item = (await response.json()).items.find((entry) => entry.type === "footballGoal");
+            assert.ok(item, filter);
+            assert.equal(item.amount, 9);
+            assert.equal(item.football.goals, 3);
+            assert.deepEqual(item.football.score, [3, 0]);
+            assert.ok(item.catflix.petName.startsWith("Paws"));
+        }
+    });
+
+    test("no reviews, no daily PP: told about the goal, but nothing paid", async () => {
+        const match = await live();
+        const i = match.cats.findIndex((cat) => cat.owner && String(cat.owner) === String(members[5]._id));
+        const before = (await User.findById(members[5]._id).lean()).wallet.ppp;
+        await football.payGoal(match, { k: "goal", team: i < 5 ? 0 : 1, a: i, own: false, score: [1, 1] }, new Date());
+        assert.equal((await User.findById(members[5]._id).lean()).wallet.ppp, before);
+        const note = await Notification.findOne({ recipient: members[5]._id, type: "footballGoal" }).lean();
+        assert.equal(note.football.last, 0);
+    });
+
+    test("after the final whistle the score shows a while, then a new match starts; so does one left unwatched for an hour", async () => {
+        const doc = await live();
+        // Near the end of its five minutes.
+        doc.state.tick = engine.MATCH_TICKS - 5;
+        await CatflixFootball.updateOne({ _id: doc._id }, { $set: { state: doc.state } });
+        let t = doc.clockAt.getTime();
+        let over = null;
+        // (A goal being cheered when the time's up ends it once the cheering's done.)
+        for (let look = 0; look < 10 && over?.status !== "over"; look++) {
+            t += 1000;
+            over = (await football.watch(members[0]._id, { now: new Date(t) })).match;
+        }
+        assert.equal(over.status, "over");
+        assert.equal(over.state.phase, "over");
+        assert.ok(over.nextIn > 0);
+        const still = (await football.watch(members[0]._id, { now: new Date(t + 1000) })).match;
+        assert.equal(still.id, over.id, "the score's still showing");
+        assert.equal(still.state.tick, over.state.tick, "and the match isn't played on");
+        const next = (await football.watch(members[0]._id, { now: new Date(t + CATFLIX.football.resultMs + 10) })).match;
+        assert.notEqual(next.id, over.id, "a new one");
+        assert.equal(next.status, "playing");
+        assert.equal(await CatflixFootball.countDocuments({ slot: football.LIVE }), 1, "one live match at a time");
+        const later = (await football.watch(members[0]._id, { now: new Date(t + CATFLIX.football.resultMs + 10 + CATFLIX.football.staleMs + 1000) })).match;
+        assert.notEqual(later.id, next.id, "an hour with nobody watching: called off for a new one");
+    });
+
+    test("only for members who are logged in", async () => {
+        const response = await fetch(base + "/football");
+        assert.equal(response.status, 401);
+    });
+});

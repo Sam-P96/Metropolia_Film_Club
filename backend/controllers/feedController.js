@@ -50,7 +50,7 @@ const FEED_FILTERS = {
     events: ["event", ...Object.values(Notification.EVENT_RSVP_TYPES)],
     reviews: ["like", "dislike", "review", "trending", "reply", "pvp"],
     cuts: ["cut", "cutReply"],
-    games: ["payout", "gift", "adminGrant", "scratchWin", "scratchJackpot", "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...Notification.FARKLE_TYPES, ...Notification.GOMOKU_TYPES, ...Notification.POOL_TYPES, ...Notification.STEAL_TYPES, ...Notification.LOAN_TYPES, ...Notification.QUIZ_TYPES, ...Notification.SITE_EVENT_TYPES, ...Notification.CRASH_TYPES, ...Notification.FORREST_TYPES, ...Notification.SERPENT_TYPES, ...Notification.RUIN_TYPES, ...Notification.PICKER_TYPES, ...Notification.TRADE_TYPES, ...Notification.CATFLIX_TYPES, ...Notification.PACK_AWARD_TYPES, ...Notification.KITTY_RACE_TYPES, ...Notification.SCRATCH_RUSH_TYPES],
+    games: ["payout", "gift", "adminGrant", "scratchWin", "scratchJackpot", "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...Notification.FARKLE_TYPES, ...Notification.GOMOKU_TYPES, ...Notification.POOL_TYPES, ...Notification.STEAL_TYPES, ...Notification.LOAN_TYPES, ...Notification.QUIZ_TYPES, ...Notification.SITE_EVENT_TYPES, ...Notification.CRASH_TYPES, ...Notification.FORREST_TYPES, ...Notification.SERPENT_TYPES, ...Notification.RUIN_TYPES, ...Notification.PICKER_TYPES, ...Notification.TRADE_TYPES, ...Notification.CATFLIX_TYPES, ...Notification.PACK_AWARD_TYPES, ...Notification.KITTY_RACE_TYPES, ...Notification.FOOTBALL_TYPES, ...Notification.SCRATCH_RUSH_TYPES],
 };
 // What Reviews, Cuts and Games show whatever else they leave out: club
 // events, and big news (a trending review, a jackpot, a Double or Nothing
@@ -311,6 +311,15 @@ async function hydrate(rows, viewer) {
             // A "watch it" notice is no use once the game is over.
             if (row.type === "poolLive" && game.status !== "active") return [];
             return [{ _id: row._id, type: row.type, at: row.at, pinned: Boolean(row.pinned), actors: members, amount: row.amount, pool: game }];
+        }
+
+        // Football Mode: their cat's team scored; one each, grown with every
+        // goal (utils/notify.js noteFootballGoal). No actors.
+        if (row.type === "footballGoal") {
+            const catflix = { pet: row.catflix?.pet ? String(row.catflix.pet) : null, petName: row.catflix?.petName ?? "Your cat", skinId: row.catflix?.skinId ?? null };
+            const f = row.football ?? {};
+            const football = { map: f.map ?? null, score: f.score ?? null, team: f.team ?? null, scorer: f.scorer ?? null, own: Boolean(f.own), last: f.last ?? 0, lastAt: f.lastAt ?? row.at, goals: f.goals ?? 1 };
+            return [{ _id: row._id, type: row.type, at: row.at, actors: [], amount: row.amount ?? 0, catflix, football }];
         }
 
         if (members.length === 0) return [];

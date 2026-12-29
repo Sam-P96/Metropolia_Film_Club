@@ -27,6 +27,7 @@ import RuinNotice from '../catflix/RuinNotice'
 import TradeNotice from '../catflix/TradeNotice'
 import CatflixNotice from '../catflix/CatflixNotice'
 import KittyRaceNotice from '../catflix/KittyRaceNotice'
+import FootballNotice from '../catflix/FootballNotice'
 import StealNotice from '../steal/StealNotice'
 import PokerNotice from '../poker/PokerNotice'
 import LoanNotice from '../loanShark/LoanNotice'
@@ -1043,6 +1044,7 @@ function FeedItem({ item, light = false, onCutDeleted }) {
   if (item.type === 'goldenRush') return <GoldenRushNotice item={item} />
   if (item.type === 'packAward') return <PackAwardNotice item={item} />
   if (item.type === 'kittyRaceInvite') return <KittyRaceNotice item={item} />
+  if (item.type === 'footballGoal') return <FootballNotice item={item} />
   if (item.type === 'doublePlay' || item.type === 'doubleWin') return <DoubleNotice item={item} />
   if (item.type === 'slotTriple' || item.type === 'slotJackpot') return <SlotNotice item={item} />
   if (item.type === 'crashBigWin' || item.type === 'crashResult') return <CrashNotice item={item} />

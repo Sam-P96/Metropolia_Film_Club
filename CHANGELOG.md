@@ -92,6 +92,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   is listed as it's pasted, with what's wrong if it can't be read. Share
   publicly starts off, and Undo takes it all back out. Editing a food
   keeps its other portions, as the edit sheet shows only the first.
+- Catflix No Chill: Football Mode, a new tab after Ruin Run. One match
+  at a time, 5 cats a side, played by members' own cats (house cats fill
+  in when there aren't ten), on the Stadium, the Underwater Stadium or
+  the Space Stadium, each with its own look and its own feel (the ball
+  floats and bounces in space, and drags under the sea). The pitch is
+  2.5 times as long as Explore's map, with goals at each end; the window
+  on it is Explore's size, a little closer in, and follows the ball, or
+  any cat tapped on (tap it again to go back to the ball). The cats run,
+  dribble, pass, back-heel, dash for the ball, steal it from each other
+  and jump over it; each team has a keeper, which blocks shots but lets
+  half of them straight through. Each cat has a spell from the room it
+  has in the Pet tab, every 20 seconds: Sci-fi lightning stuns every cat
+  near it for 3 seconds; a Cute charm makes a cat on the other team kick
+  its next kick the wrong way; a Punk fire dash tackles whoever has the
+  ball, leaving fire no other cat can cross for 5 seconds, and stuns
+  whoever it hits for 5 seconds; a Gothic shadow portal takes it the way
+  it's going, and cats near it run off scared for 2 seconds; a Cozy
+  brawl keeps it and a cat on the other team busy fighting for 3
+  seconds. A match lasts 5 minutes, then the score shows and a new match
+  starts with new cats. The server plays it
+  (`backend/utils/catflix/football.js`, with the same engine as the
+  page, `backend/public/pet-forge/football-engine.js`), and only while
+  someone has the tab open. Every goal pays each member on the scoring team 1%
+  of their daily PP as P-PP, watching or not. Each member gets one
+  notification for it, which grows with every goal (how much so far,
+  from how many goals, and the latest), and comes back to the top of
+  Notifications, and to their phone, at most once an hour.
 - Push notifications to members' phones (Edit profile → Push
   notifications), off by default. Turned on, the browser asks to allow
   them for this device, with a test notification, and a switch for each

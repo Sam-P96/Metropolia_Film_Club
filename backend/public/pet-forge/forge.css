@@ -420,6 +420,25 @@ html.fit #runWrap{margin:0;flex:none;width:var(--run-w);max-width:none}   /* 96p
 .padbtn:active{background:#33294d;border-color:var(--acc)}
 .padbtn.jump{width:clamp(100px,34%,220px);height:auto;flex:none;background:var(--acc);border-color:var(--acc);color:#2a1700;font:700 26px 'Pixelify Sans',monospace;letter-spacing:.06em}
 .padbtn.jump:active{filter:brightness(.88)}
+/* Football Mode (the game only): its window on the pitch, Explore's shape; under it, who's being followed, the
+   teams and how it works, and a line on your cat */
+html.fit #footWrap{margin:0;flex:none;width:min(100cqw,calc((100cqh - 92px) * 1254 / 1004))}   /* 92px: the bar under it */
+#footWrap{background:#0c0a14}
+#footCanvas{display:block;width:100%;cursor:pointer;touch-action:manipulation}
+.footbar{box-sizing:border-box;width:min(100cqw,calc((100cqh - 92px) * 1254 / 1004));gap:8px}
+.footbar .note{width:100%;margin:0;text-align:center;font-size:12.5px;line-height:1.35}
+#footFollow[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
+.footteams{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:520px){.footteams{grid-template-columns:1fr}}
+.footteam h4{display:flex;align-items:center;gap:8px;margin:0 0 6px;font:700 15px Inter,sans-serif}
+.footteam h4 i{width:12px;height:12px;border-radius:50%;background:var(--tc)}
+.footteam h4 b{margin-left:auto;color:var(--tc);font-size:18px}
+.footrow{display:flex;align-items:center;gap:8px;width:100%;margin:0 0 5px;padding:6px 8px;border-radius:10px;border:1px solid var(--line);border-left:4px solid var(--tc);
+  background:var(--panel2);color:var(--ink);text-align:left;cursor:pointer;font:inherit}
+.footrow:hover,.footrow.on{border-color:var(--acc);border-left-color:var(--tc)}
+.footrow .nm{flex:1;min-width:0;display:flex;flex-direction:column}
+.footrow small{color:var(--mute);font-size:12px}
+.footrow em{font-style:normal;color:var(--acc);font-size:12px}
 @media (max-height:640px){html.fit .top{display:none}html.fit .tabs{margin-top:0}}
 /* a pop-up window: over the tab's game, never over the tabs */
 .popwin{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:10px;background:rgba(10,7,18,.55);backdrop-filter:blur(2px)}

@@ -13,6 +13,7 @@ const visits = require("../utils/catflix/visits");
 const trades = require("../utils/catflix/trades");
 const ruinRun = require("../utils/catflix/ruinRun");
 const kittyRace = require("../utils/catflix/kittyRace");
+const football = require("../utils/catflix/football");
 const coins = require("../utils/catflix/coins");
 const collection = require("../utils/catflix/collection");
 const { WalletError } = require("../utils/wallet");
@@ -73,6 +74,10 @@ const { CATFLIX } = require("../../shared/catflix/rules.js");
 //   POST /race/:id/join { bet } POST /race/:id/leave   POST /race/:id/start
 //   GET  /race/:id              one race, to watch (polled while it plays): { race }
 //   POST /race/:id/throw { item, lane }   a cheat item thrown at a cat: { race, player }
+// Football Mode (utils/catflix/football.js):
+//   GET  /football              the match, played on to now (a page with the tab
+//                               open asks every second or two; with nobody asking,
+//                               it stands still): { match }
 const router = express.Router();
 router.use("/app", express.static(path.join(__dirname, "..", "public", "pet-forge"), { maxAge: 0 }));
 // Every pet's looks, for anyone too: the Games page shows the game's logo (the
@@ -246,5 +251,8 @@ router.post(
         return { race: kittyRace.raceView(race), player: shop.playerView(await shop.playerOf(req.user._id)) };
     })
 );
+
+// ---- Football Mode ----
+router.get("/football", handle((req) => football.watch(req.user._id)));
 
 module.exports = router;

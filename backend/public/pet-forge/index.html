@@ -33,6 +33,7 @@
     <a href="#room" id="tabRoom">Room</a>
     <a href="#race" id="tabRace">Race</a>
     <a href="#run" id="tabRun">Run</a>
+    <a href="#football" id="tabFootball">Football Mode</a>
     <a href="#pet" id="tabPet">Pet</a>
     <a href="#shop" id="tabShop">Shop</a>
     <a href="#profile" id="tabProfile">Profile</a>
@@ -172,6 +173,21 @@
       <div class="runwrap" id="runWrap"><canvas id="runCanvas" tabindex="0" aria-label="Ruin Run game"></canvas><div class="runmenu" id="runMenu" hidden></div>
         <button type="button" class="runsound" id="runSound" aria-pressed="true" aria-label="Sound effects" title="Sound effects on or off">🔊</button></div>
     </div>
+  </section>
+
+  <!-- ===================== FOOTBALL MODE (the game only: forge.js "FOOTBALL MODE") ===================== -->
+  <section id="football" hidden>
+    <div class="gamestage" id="footStage">
+      <div class="roomwrap" id="footWrap"><canvas id="footCanvas" aria-label="Football Mode: tap a cat to follow it"></canvas></div>
+      <div class="panel roombar footbar" id="footBar">
+        <button class="btn" type="button" id="footFollow" aria-pressed="false">⚽ Following the ball</button>
+        <button class="btn" type="button" id="footTeamsBtn">👥 Teams</button>
+        <button class="btn" type="button" id="footHowBtn">❔ How it works</button>
+        <p class="note" id="footNote" aria-live="polite"></p>
+      </div>
+    </div>
+    <div class="popwin" hidden><div class="box" role="dialog" id="footPop" aria-label="Football Mode">
+      <div class="head"><h3>The teams</h3><button class="btn" type="button" id="footPopClose" aria-label="Close">✕</button></div><div class="footbody"></div></div></div>
   </section>
 
   <!-- ===================== PET ROOM ===================== -->
@@ -337,6 +353,8 @@
 <script src="ruin-engine.js"></script>
 <!-- Ruin Run's sound effects (made in the browser, no sound files) -->
 <script src="ruin-sound.js"></script>
+<!-- Football Mode's engine, shared with the server (it plays the match, and pays for its goals) -->
+<script src="football-engine.js"></script>
 <script src="forge.js"></script>
 </body>
 </html>

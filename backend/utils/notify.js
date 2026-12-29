@@ -903,6 +903,41 @@ function noteCatflixGift({ ownerId, friendId, pet, amount }) {
     return Notification.create({ recipient: friendId, type: "catflixGift", amount, catflix, actors: [ownerId] });
 }
 
+// Football Mode (utils/catflix/football.js): `recipient`'s cat `pet` ({
+// _id, name, skinId }) was on the team that scored, which paid them
+// `amount` P-PP (0 with no daily PP). Each member has one Football Mode
+// notification, not one a goal: it grows with every goal (`amount`: all
+// it's paid them, `football.goals`: how many goals, `football.last` and
+// the rest: the latest), and comes back to the top of their Notifications,
+// and to their phone, at most once every `noticeEveryMs`
+// (shared/catflix/rules.js football), so a match full of goals doesn't
+// buzz them for each one.
+async function noteFootballGoal(recipient, { pet, amount, match, map, score, team, scorer, own = false, now = new Date() }) {
+    const { CATFLIX } = require("../../shared/catflix/rules.js");
+    const filter = { recipient, type: "footballGoal" };
+    const before = await Notification.findOne(filter).select("at").lean();
+    const again = !before || now - before.at >= CATFLIX.football.noticeEveryMs;
+    await Notification.updateOne(
+        filter,
+        {
+            $inc: { amount, "football.goals": 1 },
+            $set: {
+                catflix: { pet: pet._id, petName: pet.name, skinId: pet.skinId },
+                "football.match": match,
+                "football.map": map,
+                "football.score": score,
+                "football.team": team,
+                "football.scorer": scorer,
+                "football.own": own,
+                "football.last": amount,
+                "football.lastAt": now,
+                ...(again ? { at: now } : {}),
+            },
+        },
+        { upsert: true }
+    );
+}
+
 // Nekomusume: Kitty Race (utils/catflix/kittyRace.js): `hostId` opened
 // `raceId` for others to join. Every other member hears, asked to join.
 async function noteKittyRaceInvite(hostId, raceId) {
@@ -919,6 +954,7 @@ module.exports = {
     notePickerDone,
     notePickerInvite,
     noteCatflixGift,
+    noteFootballGoal,
     noteKittyRaceInvite,
     forgetKittyRaceInvites,
     noteForrestCashOut,

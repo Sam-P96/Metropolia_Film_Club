@@ -4371,14 +4371,487 @@ function petLoop(t){if(!PR.running)return;const dt=Math.min(100,t-(PR.last||t));
 function petStart(){if(PR.running)return;PR.running=true;PR.last=0;petSize();requestAnimationFrame(petLoop);}
 function petStop(){PR.running=false;}
 
+/* ===================================================================
+   FOOTBALL MODE (the game only): one match at a time, five members' cats a
+   side, on one of three stadiums. The server plays it while anyone has this
+   tab open, and pays for every goal (backend/utils/catflix/football.js);
+   this page asks for it every 1.5 s and carries on from what it's sent with
+   the same engine (football-engine.js), drawing it in between. The pitch is
+   2.5 times as long as Explore's map; the window on it is Explore's size, a
+   little closer in. Tap a cat to follow it round the pitch; tap it again
+   (or the ball, or the button under the game) to follow the ball.
+   =================================================================== */
+const FE=window.FootballEngine;
+const FBV={w:1045,h:837};   // the part of the pitch on screen (Explore shows 1254 × 1004 of its map: this is 1.2 times closer)
+const FB={match:null,sim:null,prev:null,acc:0,last:0,running:false,polling:false,asking:false,pollT:0,seen:-1,hist:new Map(),cats:[],build:0,
+  follow:-1,cam:{x:0,y:0,ok:false},fx:[],canvas:null,ctx:null,s:1,dpr:1,earned:0,gotAt:0,bg:null,bgKey:'',box:[],note:'',bubbles:null,popOpen:false};
+const FB_TEAMS={stadium:[['Orange','#ff8a3d'],['Blue','#3da5ff']],underwater:[['Coral','#ff6f91'],['Kelp','#3ce0c8']],space:[['Nova','#c86bff'],['Comet','#5ef2ff']]};
+const fbClamp=(v,a,b)=>v<a?a:v>b?b:v;
+// The look of depth: things further back are a little smaller and closer to the middle, like a camera in the stand on the
+// halfway line. The engine's pitch is flat; this is only how it's drawn.
+const fbK=y=>{const F=FE.FIELD;return .76+.24*(y-F.y0)/(F.y1-F.y0);};
+const fbX=(x,y)=>FE.FIELD.cx+(x-FE.FIELD.cx)*fbK(y);
+// Cats are Explore's size on the pitch (2.6 art pixels a pixel at the back to 4 at the front): the window being
+// closer in, they look bigger.
+const fbPx=y=>{const F=FE.FIELD;return 2.6+1.4*fbClamp((y-F.y0)/(F.y1-F.y0),0,1);};
+// How wide a cat's ring is: as wide as the cat (last drawn).
+const fbRing=(i,k)=>FB.box[i]?Math.max(30*k,FB.box[i].w*.42):40*k;
+const fbTeam=i=>i<5?0:1;
+const fbColor=t=>(FB_TEAMS[FB.sim?FB.sim.map:'stadium']||FB_TEAMS.stadium)[t][1];
+const fbTeamName=t=>(FB_TEAMS[FB.sim?FB.sim.map:'stadium']||FB_TEAMS.stadium)[t][0];
+const fbClock=tick=>{const s=Math.floor(Math.min(tick,FE.MATCH_TICKS)/FE.TICK_HZ);return `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;};
+
+// A cat on the pitch, drawn with its own animations (the engine moves it).
+class FootCat{
+  constructor(info,form,map){this.info=info;this.form=form;this.map=map;this.cache={};this.state='idle';this.cur=0;this.acc=0;this.clock=0;}
+  artFaces(){const d=baseDocs.get(this.form.id);return d&&d.facing==='right'?1:-1;}
+  setState(s){if(s!==this.state){this.state=s;this.cur=0;this.acc=0;}}
+  update(dt){const A=this.anim(this.state),n=A.frames.length;this.clock+=dt;
+    if(n>1){this.acc+=dt;let d=A.delays[this.cur]||100;while(this.acc>=d){this.acc-=d;this.cur=this.cur+1<n?this.cur+1:(A.rlf?Math.max(0,n-Math.min(n,A.rlfN)):0);d=A.delays[this.cur]||100;}}
+    else this.cur=0;}
+}
+FootCat.prototype.anim=RoomCat.prototype.anim;
+async function footCast(){
+  const tok=++FB.build,m=FB.match;if(!m)return;
+  const list=await Promise.all(m.cats.map(async c=>{const r=regDocs.get(c.skinId);if(!r||!baseDocs.has(r.baseFormId))return null;
+    const f=await getForm(r.baseFormId);if(!f||!f.firstState())return null;return new FootCat(c,f,mapFromChanges(f,r.changes||{}));}));
+  if(tok===FB.build)FB.cats=list;
+}
+
+// ---- keeping up with the server ----
+// Enough of the match to tell whether this page's copy is still the server's.
+const footSig=s=>`${s.rng}:${s.ball.x}:${s.ball.y}:${s.score[0]}:${s.score[1]}`;
+async function footPoll(){
+  clearTimeout(FB.pollT);if(!FB.polling)return;
+  if(!document.hidden&&!FB.asking){FB.asking=true;
+    try{const d=await cfx('/football');if(FB.polling)footApply(d.match);FB.note='';}
+    catch(e){FB.note=e.status===401?'Log in to watch Football Mode.':'Can’t reach the match: '+e.message;footBar();}
+    FB.asking=false;}
+  if(FB.polling)FB.pollT=setTimeout(footPoll,1500);
+}
+// Not looking (another tab, the phone locked): the match isn't yours to keep going. Back again: catch up at once.
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&FB.polling)footPoll();});
+function footApply(m){
+  const fresh=!FB.match||FB.match.id!==m.id;FB.match=m;FB.gotAt=performance.now();
+  if(fresh){FB.sim=m.state;FB.prev=null;FB.acc=0;FB.hist.clear();FB.fx=[];FB.follow=-1;FB.cam.ok=false;FB.earned=m.earned;
+    FB.seen=m.state.fx.reduce((a,e)=>Math.max(a,e.n),-1);FB.cats=[];FB.box=[];footCast();footBar();footPopRender();return;}
+  // Cats with no look yet, whose forms have come in since (the match can load before them): give them their looks.
+  if(FB.cats.length!==m.cats.length||FB.cats.some((c,i)=>!c&&regDocs.has(m.cats[i].skinId)&&baseDocs.has(regDocs.get(m.cats[i].skinId).baseFormId)))footCast();
+  if(m.earned>FB.earned){toast(`⚽ Your cat’s team scored: +${fmt(m.earned-FB.earned)} P-PP`);FB.earned=m.earned;liveWallet();}
+  const T=m.state.tick;
+  // A little behind the server (the time the answer took to come): play on to where it is, then see if both got to the same place.
+  if(FB.sim.tick<T&&T-FB.sim.tick<=40){const S=FB.sim;FB.prev={b:[S.ball.x,S.ball.y,S.ball.z],c:S.cats.map(c=>[c.x,c.y])};
+    while(S.tick<T&&S.phase!=='over'){footFx(FE.step(S));FB.hist.set(S.tick,footSig(S));}}
+  const mine=FB.sim.tick;
+  // Still the server's match (this page is a tick or two ahead of what it was sent, or just there): carry on.
+  if(!(mine>=T&&mine-T<=20&&FB.hist.get(T)===footSig(m.state))){
+    // Not: take the server's, and play it on to where this page had got to.
+    const to=mine>T&&mine-T<=20?mine:T;FB.sim=m.state;FB.prev=null;footFx(m.state.fx);
+    while(FB.sim.tick<to&&FB.sim.phase!=='over')footFx(FE.step(FB.sim));
+    FB.hist.clear();FB.hist.set(FB.sim.tick,footSig(FB.sim));}
+  footBar();if(FB.popOpen&&FB.pop==='teams')footPopRender();
+}
+function footLoop(t){
+  if(!FB.running)return;const dt=Math.min(100,t-(FB.last||t));FB.last=t;
+  if(FB.sim&&FB.sim.phase!=='over'){FB.acc+=dt;let n=0;
+    while(FB.acc>=FE.TICK_MS&&n<8){const S=FB.sim;FB.prev={b:[S.ball.x,S.ball.y,S.ball.z],c:S.cats.map(c=>[c.x,c.y])};
+      footFx(FE.step(S));FB.hist.set(S.tick,footSig(S));if(FB.hist.size>240)FB.hist.delete(FB.hist.keys().next().value);FB.acc-=FE.TICK_MS;n++;}
+    if(n===8)FB.acc=0;}
+  for(const c of FB.cats)if(c)c.update(dt);
+  footDraw(t,dt);requestAnimationFrame(footLoop);
+}
+function footShow(){if(!LIVE)return;FB.polling=true;footPoll();if(!FB.running){FB.running=true;FB.last=0;footSize();requestAnimationFrame(footLoop);}}
+function footHide(){FB.polling=false;clearTimeout(FB.pollT);FB.running=false;}
+
+// ---- what happened, to show ----
+// Each event once (by its number), as a picture on the pitch for a moment.
+function footFx(events){
+  const now=performance.now(),S=FB.sim;
+  for(const e of events){if(e.n<=FB.seen)continue;FB.seen=e.n;
+    const c=e.a>=0&&S?S.cats[e.a]:null;
+    if(e.k==='bolt'){const pts=[];let x=fbX(e.x,e.y)+(Math.random()-.5)*160,y=e.y-760;const tx=fbX(e.x,e.y),ty=e.y-70;
+      while(y<ty){y=Math.min(ty,y+40+Math.random()*60);x+=(tx-x)*.35+(Math.random()-.5)*70;pts.push([y>=ty?tx:x,y]);}
+      FB.fx.push({k:'bolt',t0:now,ms:520,x:e.x,y:e.y,r:e.r,pts:[[fbX(e.x,e.y)+(Math.random()-.5)*160,e.y-760],...pts]});}
+    else if(e.k==='charm'&&c)FB.fx.push({k:'charm',t0:now,ms:700,a:e.a,b:e.b});
+    else if(e.k==='kick'&&e.charmed&&c)FB.fx.push({k:'oops',t0:now,ms:1200,x:S.ball.x,y:S.ball.y});
+    else if(e.k==='portal')FB.fx.push({k:'portal',t0:now,ms:1300,x0:e.x0,y0:e.y0,x1:e.x1,y1:e.y1});
+    else if(e.k==='burn'||e.k==='fire')FB.fx.push({k:'embers',t0:now,ms:700,i:e.k==='burn'?e.b:e.a});
+    else if(e.k==='steal')FB.fx.push({k:'word',t0:now,ms:900,i:e.a,w:e.fire?'🔥':'💨'});
+    else if(e.k==='save')FB.fx.push({k:'word',t0:now,ms:1100,i:e.a,w:e.caught?'SAVE!':'PUNCHED!',big:true});
+    else if(e.k==='phase')FB.fx.push({k:'ghost',t0:now,ms:700,i:e.a});
+    else if(e.k==='kick'&&e.kind==='backheel')FB.fx.push({k:'word',t0:now,ms:900,i:e.a,w:'BACK-HEEL!'});
+    else if(e.k==='fight')FB.fx.push({k:'word',t0:now,ms:900,i:e.a,w:'💢'});
+    else if(e.k==='goal'){const by=e.a>=0&&FB.match?FB.match.cats[e.a]:null;
+      FB.fx.push({k:'goal',t0:now,ms:3200,team:e.team,who:by?by.name:'',own:e.own,bits:Array.from({length:70},()=>({x:Math.random(),y:-Math.random()*.4,v:.25+Math.random()*.35,w:Math.random()*6.28,c:Math.random()<.5?fbColor(e.team):['#fff','#ffd75e','#ff5e8a'][Math.floor(Math.random()*3)]}))});}
+    else if(e.k==='whistle'&&e.kickoff!==undefined)FB.fx.push({k:'banner',t0:now,ms:1200,w:'Kick-off!'});
+  }
+}
+
+// ---- drawing ----
+FB.canvas=$('footCanvas');FB.ctx=FB.canvas.getContext('2d');
+function footSize(){
+  const wrap=$('footWrap'),cssW=wrap.clientWidth;if(!cssW)return;const cssH=cssW*1004/1254;   // the same shape as Explore's window
+  const dpr=Math.min(2,window.devicePixelRatio||1);FB.canvas.style.height=cssH+'px';
+  const w=Math.round(cssW*dpr),h=Math.round(cssH*dpr);if(FB.canvas.width!==w||FB.canvas.height!==h){FB.canvas.width=w;FB.canvas.height=h;}
+  FB.s=w/FBV.w;FB.dpr=dpr;FB.cssW=cssW;
+}
+new ResizeObserver(footSize).observe($('footWrap'));
+
+// The stadium: painted once a match, the whole of it, then shown a window's worth at a time.
+function fbCrowd(g,r,top,bottom,furs,scarves,{helmet=false,antenna=false}={}){
+  for(let y=top,row=0;y<bottom;y+=24,row++)for(let x=-12+(row%2)*9;x<FE.FIELD.W+12;x+=18+r()*3){
+    if(r()<.06)continue;const fur=furs[Math.floor(r()*furs.length)],sc=scarves[Math.floor(r()*scarves.length)],yy=y+r()*3;
+    g.fillStyle=sc;roundRect(g,x-9,yy+5,18,12,5);g.fill();
+    g.fillStyle=fur;g.beginPath();g.arc(x,yy,8,0,Math.PI*2);g.fill();
+    g.beginPath();g.moveTo(x-8,yy-3);g.lineTo(x-6,yy-12);g.lineTo(x-1,yy-6);g.moveTo(x+8,yy-3);g.lineTo(x+6,yy-12);g.lineTo(x+1,yy-6);g.fill();
+    g.fillStyle='rgba(0,0,0,.55)';g.fillRect(x-4,yy-1,2,2);g.fillRect(x+2,yy-1,2,2);
+    if(antenna){g.strokeStyle=fur;g.lineWidth=1.5;g.beginPath();g.moveTo(x-3,yy-8);g.lineTo(x-6,yy-17);g.moveTo(x+3,yy-8);g.lineTo(x+6,yy-17);g.stroke();
+      g.fillStyle='#ffe86b';g.fillRect(x-7,yy-19,3,3);g.fillRect(x+5,yy-19,3,3);}
+    if(helmet){g.strokeStyle='rgba(210,250,255,.75)';g.lineWidth=1.5;g.beginPath();g.arc(x,yy-1,12,0,Math.PI*2);g.stroke();
+      g.fillStyle='rgba(255,255,255,.5)';g.fillRect(x-7,yy-9,3,2);}}
+}
+function fbBoards(g,y,h,ads,{glow=null,x0=0,x1=FE.FIELD.W}={}){
+  const w=330;g.save();g.textAlign='center';g.textBaseline='middle';g.font=`800 ${Math.round(h*.46)}px Inter, sans-serif`;
+  for(let x=x0,i=0;x<x1;x+=w,i++){const [t,bg,fg]=ads[i%ads.length];g.fillStyle=bg;g.fillRect(x+2,y,w-4,h);
+    if(glow){g.strokeStyle=glow;g.lineWidth=3;g.strokeRect(x+4,y+2,w-8,h-4);g.shadowColor=fg;g.shadowBlur=12;}
+    g.fillStyle=fg;g.fillText(t,x+w/2,y+h/2+1);g.shadowBlur=0;}
+  g.fillStyle='rgba(0,0,0,.35)';g.fillRect(x0,y+h-5,x1-x0,5);g.restore();
+}
+// The pitch's lines, in the camera's slant.
+function fbLines(g){const F=FE.FIELD,P=(x,y)=>[fbX(x,y),y],line=pts=>{g.beginPath();pts.forEach(([x,y],i)=>{const [a,b]=P(x,y);i?g.lineTo(a,b):g.moveTo(a,b);});g.stroke();};
+  line([[F.x0,F.y0],[F.x1,F.y0],[F.x1,F.y1],[F.x0,F.y1],[F.x0,F.y0]]);line([[F.cx,F.y0],[F.cx,F.y1]]);
+  g.beginPath();g.ellipse(F.cx,F.mid,175*fbK(F.mid),135,0,0,Math.PI*2);g.stroke();
+  for(const [lx,d] of [[F.x0,1],[F.x1,-1]]){line([[lx,F.mid-300],[lx+d*330,F.mid-300],[lx+d*330,F.mid+300],[lx,F.mid+300]]);
+    line([[lx,F.mid-190],[lx+d*120,F.mid-190],[lx+d*120,F.mid+190],[lx,F.mid+190]]);
+    g.beginPath();g.arc(fbX(lx+d*235,F.mid),F.mid,7,0,Math.PI*2);g.fill();}
+  g.beginPath();g.arc(F.cx,F.mid,8,0,Math.PI*2);g.fill();
+}
+// The goals: posts and a crossbar in front, the net going back from them.
+function fbGoals(g,{post,net,glow=null}){const F=FE.FIELD,yA=F.mid-F.mouth,yB=F.mid+F.mouth;
+  for(const [lx,d] of [[F.x0,-1],[F.x1,1]]){const bx=lx+d*F.net,P=(x,y,z)=>[fbX(x,y),y-z*fbK(y)];
+    const fa=P(lx,yA,0),fb=P(lx,yB,0),ta=P(lx,yA,F.bar),tb=P(lx,yB,F.bar),ba=P(bx,yA,0),bb=P(bx,yB,0),ua=P(bx,yA,F.bar*.72),ub=P(bx,yB,F.bar*.72);
+    const quad=(q,fill)=>{g.beginPath();q.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fillStyle=fill;g.fill();};
+    quad([fa,fb,bb,ba],'rgba(0,0,0,.22)');quad([ba,bb,ub,ua],net);quad([fa,ta,ua,ba],net);quad([fb,tb,ub,bb],net);quad([ta,tb,ub,ua],net);
+    // the net's mesh
+    g.strokeStyle='rgba(255,255,255,.28)';g.lineWidth=1.5;
+    for(let k=1;k<10;k++){const u=k/10,m=(p,q)=>[p[0]+(q[0]-p[0])*u,p[1]+(q[1]-p[1])*u];
+      for(const [p1,p2,q1,q2] of [[ba,bb,ua,ub],[ba,ua,bb,ub],[fa,ba,ta,ua],[fb,bb,tb,ub]]){const a=m(p1,p2),b=m(q1,q2);g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.stroke();}}
+    g.lineCap='round';if(glow){g.strokeStyle=glow;g.lineWidth=22;g.beginPath();g.moveTo(...fa);g.lineTo(...ta);g.lineTo(...tb);g.lineTo(...fb);g.stroke();}
+    g.strokeStyle=post;g.lineWidth=10;g.beginPath();g.moveTo(...fa);g.lineTo(...ta);g.lineTo(...tb);g.lineTo(...fb);g.stroke();
+    g.lineWidth=5;g.beginPath();g.moveTo(...ta);g.lineTo(...ua);g.moveTo(...tb);g.lineTo(...ub);g.moveTo(...ua);g.lineTo(...ub);g.stroke();g.lineCap='butt';}
+}
+// Mowing stripes (or the floor's panels), slanting with the camera.
+function fbStripes(g,col){const F=FE.FIELD,n=14,w=(F.x1-F.x0)/n,H=F.H;
+  for(let i=-3;i<n+3;i+=2){const a=F.x0+i*w,b=a+w;g.fillStyle=col;g.beginPath();g.moveTo(fbX(a,F.y0-10),F.y0-10);g.lineTo(fbX(b,F.y0-10),F.y0-10);g.lineTo(fbX(b,H),H);g.lineTo(fbX(a,H),H);g.closePath();g.fill();}}
+// Beyond each end of the pitch: a wall, in the slant.
+function fbEnds(g,col,top){const F=FE.FIELD,H=F.H;
+  for(const [ex,edge] of [[F.x0-F.net-46,0],[F.x1+F.net+46,F.W]]){g.fillStyle=col;g.beginPath();g.moveTo(fbX(ex,top),top);g.lineTo(fbX(ex,H),H);g.lineTo(edge,H);g.lineTo(edge,top);g.closePath();g.fill();
+    g.strokeStyle='rgba(255,255,255,.18)';g.lineWidth=4;g.beginPath();g.moveTo(fbX(ex,top),top);g.lineTo(fbX(ex,H),H);g.stroke();}}
+
+function fbPaint(map){
+  const F=FE.FIELD,W=F.W,H=F.H,cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d'),r=seeded(map.length*7919+31);
+  const top=118,standBottom=F.y0-74;let gr;
+  if(map==='underwater'){
+    gr=g.createLinearGradient(0,0,0,H);gr.addColorStop(0,'#01182e');gr.addColorStop(.38,'#05476a');gr.addColorStop(1,'#0b6f87');g.fillStyle=gr;g.fillRect(0,0,W,H);
+    // the reef the crowd sits on
+    for(let i=0;i<70;i++){const x=r()*W,y=top+40+r()*(standBottom-top),rr=30+r()*90;g.fillStyle=['#ff7aa2','#ff9f5a','#b07cff','#ffd36b','#5fe0c0'][i%5]+'55';g.beginPath();g.ellipse(x,y,rr,rr*.55,0,0,Math.PI*2);g.fill();}
+    gr=g.createLinearGradient(0,top,0,standBottom);gr.addColorStop(0,'rgba(10,40,70,.55)');gr.addColorStop(1,'rgba(14,70,100,.85)');g.fillStyle=gr;g.fillRect(0,top,W,standBottom-top);
+    fbCrowd(g,r,top+16,standBottom-10,['#e8a04f','#9aa3b5','#3a3a44','#f4efe6','#a0673a'],FB_TEAMS.underwater.map(t=>t[1]),{helmet:true});
+    for(let x=40;x<W;x+=120+r()*80){const h=90+r()*140;g.strokeStyle=`rgba(40,${150+Math.floor(r()*60)},90,.8)`;g.lineWidth=9;g.lineCap='round';g.beginPath();g.moveTo(x,standBottom+6);
+      g.bezierCurveTo(x-22,standBottom-h*.4,x+22,standBottom-h*.7,x-6,standBottom-h);g.stroke();}
+    g.lineCap='butt';
+    fbBoards(g,F.y0-70,60,[['SEA CATFLIX','#0e3a5a','#7ff3ff'],['KINO KAVERIT','#ff7aa2','#1b0a14'],['⚽ FOOTBALL MODE','#163f2e','#b7ffcf'],['P-PP','#ffd36b','#2a1a00']],{glow:'rgba(127,243,255,.5)'});
+    gr=g.createLinearGradient(0,F.y0-10,0,H);gr.addColorStop(0,'#1f7480');gr.addColorStop(1,'#33a49b');g.fillStyle=gr;g.fillRect(0,F.y0-10,W,H-F.y0+10);
+    fbStripes(g,'rgba(255,255,255,.035)');
+    g.strokeStyle='rgba(255,255,255,.05)';g.lineWidth=3;for(let y=F.y0+20;y<H;y+=34){g.beginPath();for(let x=0;x<=W;x+=60)g.lineTo(x,y+Math.sin(x/140+y)*6);g.stroke();}   // ripples in the sand
+    for(let i=0;i<40;i++){const x=r()*W,y=F.y1+30+r()*(H-F.y1-30);g.fillStyle=['#ffe2c2','#ffb8c9','#fff4d6'][i%3];g.beginPath();g.ellipse(x,y,9,6,r()*3,0,Math.PI*2);g.fill();}   // shells
+    fbEnds(g,'rgba(4,40,62,.92)',F.y0-10);
+    g.strokeStyle='rgba(216,251,255,.85)';g.fillStyle='rgba(216,251,255,.85)';g.lineWidth=6;fbLines(g);
+    fbGoals(g,{post:'#ff7aa2',net:'rgba(120,255,190,.14)'});
+    fbBoards(g,F.y1+48,H-F.y1-48,[['🐠 DIVE IN','#06324c','#7ff3ff'],['CATFLIX NO CHILL','#0a2238','#ffd36b']],{glow:'rgba(127,243,255,.35)'});
+  }else if(map==='space'){
+    gr=g.createLinearGradient(0,0,0,H);gr.addColorStop(0,'#03010c');gr.addColorStop(.4,'#10082a');gr.addColorStop(1,'#1a0f3a');g.fillStyle=gr;g.fillRect(0,0,W,H);
+    for(const [x,y,rr,c] of [[600,120,520,'rgba(140,60,255,.22)'],[2100,80,600,'rgba(40,200,255,.16)'],[2900,260,380,'rgba(255,80,200,.14)']]){const n=g.createRadialGradient(x,y,10,x,y,rr);n.addColorStop(0,c);n.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=n;g.fillRect(x-rr,y-rr,rr*2,rr*2);}
+    for(let i=0;i<900;i++){g.fillStyle=`rgba(255,255,255,${.25+r()*.75})`;const s=r()<.92?2:3;g.fillRect(r()*W,r()*(F.y0-60),s,s);}
+    // a ringed planet, and a moon
+    const px=2380,py=150;let pg=g.createRadialGradient(px-40,py-40,10,px,py,120);pg.addColorStop(0,'#ffcf8a');pg.addColorStop(1,'#a34d2a');g.fillStyle=pg;g.beginPath();g.arc(px,py,110,0,Math.PI*2);g.fill();
+    g.strokeStyle='rgba(255,220,170,.7)';g.lineWidth=10;g.beginPath();g.ellipse(px,py,200,46,-.25,0,Math.PI*2);g.stroke();
+    pg=g.createRadialGradient(480,110,6,500,120,64);pg.addColorStop(0,'#eef1ff');pg.addColorStop(1,'#8a90b8');g.fillStyle=pg;g.beginPath();g.arc(500,120,60,0,Math.PI*2);g.fill();
+    // the stands: decks behind glass
+    gr=g.createLinearGradient(0,top+40,0,standBottom);gr.addColorStop(0,'rgba(40,20,90,.75)');gr.addColorStop(1,'rgba(70,30,130,.9)');g.fillStyle=gr;g.fillRect(0,top+40,W,standBottom-top-40);
+    fbCrowd(g,r,top+58,standBottom-10,['#7cff9b','#b38cff','#5ee8ff','#ff8adf','#c7ff5e'],FB_TEAMS.space.map(t=>t[1]),{antenna:true});
+    g.fillStyle='rgba(150,230,255,.08)';g.fillRect(0,top+40,W,standBottom-top-40);g.fillStyle='#5ef2ff';g.fillRect(0,top+38,W,3);g.fillRect(0,standBottom-3,W,3);
+    fbBoards(g,F.y0-70,60,[['CATFLIX NO CHILL','#120a2e','#5ef2ff'],['KINO KAVERIT','#1b0b33','#ff8adf'],['⚽ FOOTBALL MODE','#0d1a33','#c7ff5e'],['P-PP','#1f0a33','#ffd75e']],{glow:'rgba(94,242,255,.55)'});
+    gr=g.createLinearGradient(0,F.y0-10,0,H);gr.addColorStop(0,'#1a1238');gr.addColorStop(1,'#2a1d55');g.fillStyle=gr;g.fillRect(0,F.y0-10,W,H-F.y0+10);
+    fbStripes(g,'rgba(140,110,255,.06)');
+    // the floor's hexagon panels
+    g.strokeStyle='rgba(140,120,255,.12)';g.lineWidth=2;for(let y=F.y0,row=0;y<H;y+=52,row++)for(let x=(row%2)*45;x<W;x+=90){g.beginPath();for(let k=0;k<6;k++){const a=k*Math.PI/3;g.lineTo(fbX(x+Math.cos(a)*30,y),y+Math.sin(a)*22);}g.closePath();g.stroke();}
+    fbEnds(g,'rgba(10,4,26,.94)',F.y0-10);
+    g.strokeStyle='rgba(94,242,255,.25)';g.fillStyle='rgba(94,242,255,.25)';g.lineWidth=20;fbLines(g);
+    g.strokeStyle='#9ffaff';g.fillStyle='#9ffaff';g.lineWidth=5;fbLines(g);
+    fbGoals(g,{post:'#ff8adf',net:'rgba(94,242,255,.16)',glow:'rgba(255,138,223,.35)'});
+    fbBoards(g,F.y1+48,H-F.y1-48,[['🪐 ZERO-G','#0d0624','#5ef2ff'],['CATFLIX NO CHILL','#140a2e','#ff8adf']],{glow:'rgba(94,242,255,.4)'});
+  }else{
+    gr=g.createLinearGradient(0,0,0,top+40);gr.addColorStop(0,'#08122b');gr.addColorStop(1,'#1c3263');g.fillStyle=gr;g.fillRect(0,0,W,top+40);
+    for(let i=0;i<110;i++){g.fillStyle=`rgba(255,255,255,${.3+r()*.5})`;g.fillRect(r()*W,r()*(top-30),2,2);}
+    gr=g.createLinearGradient(0,top,0,standBottom);gr.addColorStop(0,'#222943');gr.addColorStop(1,'#3a4262');g.fillStyle=gr;g.fillRect(0,top,W,standBottom-top);
+    g.fillStyle='#10152a';g.fillRect(0,top-26,W,30);g.fillStyle='#5b6890';g.fillRect(0,top+2,W,4);
+    for(const f of [.36,.7]){const y=top+(standBottom-top)*f;g.fillStyle='#181e36';g.fillRect(0,y,W,9);g.fillStyle='rgba(255,255,255,.12)';g.fillRect(0,y,W,2);}
+    fbCrowd(g,r,top+16,standBottom-10,['#e8a04f','#9aa3b5','#2b2b33','#f4efe6','#a0673a','#d9c3a5'],FB_TEAMS.stadium.map(t=>t[1]));
+    for(let x=260;x<W;x+=870){g.fillStyle='#4a5370';g.fillRect(x-6,0,12,top-24);
+      const lg=g.createRadialGradient(x,26,4,x,26,160);lg.addColorStop(0,'rgba(255,250,220,.95)');lg.addColorStop(.25,'rgba(255,240,190,.32)');lg.addColorStop(1,'rgba(255,240,190,0)');g.fillStyle=lg;g.fillRect(x-160,0,320,190);
+      g.fillStyle='#fffbe6';for(let i=-2;i<=2;i++)for(let j=0;j<2;j++)g.fillRect(x+i*14-5,12+j*14,10,10);}
+    fbBoards(g,F.y0-70,60,[['CATFLIX NO CHILL','#e0433a','#ffffff'],['KINO KAVERIT','#1f2a52','#ffbf47'],['⚽ FOOTBALL MODE','#ffbf47','#1a1206'],['P-PP','#2c7a34','#ffffff']]);
+    gr=g.createLinearGradient(0,F.y0-10,0,H);gr.addColorStop(0,'#2a7432');gr.addColorStop(1,'#41a64b');g.fillStyle=gr;g.fillRect(0,F.y0-10,W,H-F.y0+10);
+    fbStripes(g,'rgba(255,255,255,.05)');
+    fbEnds(g,'rgba(24,30,54,.95)',F.y0-10);
+    g.strokeStyle='rgba(255,255,255,.88)';g.fillStyle='rgba(255,255,255,.88)';g.lineWidth=6;fbLines(g);
+    fbGoals(g,{post:'#f6f6f6',net:'rgba(255,255,255,.16)'});
+    fbBoards(g,F.y1+48,H-F.y1-48,[['KINO KAVERIT','#15193a','#ffbf47'],['CATFLIX NO CHILL','#e0433a','#ffffff']]);
+  }
+  return cv;
+}
+
+// What moves over the stadium each frame: camera flashes, bubbles and light under the sea, twinkling stars in space.
+function fbLive(g,map,now,cam){
+  const F=FE.FIELD,x0=cam.x,x1=cam.x+FBV.w,cheer=FB.fx.some(f=>f.k==='goal');
+  if(map==='underwater'){
+    if(!FB.bubbles)FB.bubbles=Array.from({length:60},()=>({x:Math.random()*F.W,y:Math.random()*F.H,r:3+Math.random()*7,v:30+Math.random()*60}));
+    g.save();g.globalCompositeOperation='lighter';
+    for(let i=0;i<4;i++){const bx=x0+((i*331+now*.02)%(FBV.w+400))-200;const lg=g.createLinearGradient(bx,0,bx+160,F.H);lg.addColorStop(0,'rgba(140,220,255,.10)');lg.addColorStop(1,'rgba(140,220,255,0)');
+      g.fillStyle=lg;g.beginPath();g.moveTo(bx,0);g.lineTo(bx+120,0);g.lineTo(bx+320,F.H);g.lineTo(bx+150,F.H);g.closePath();g.fill();}
+    g.strokeStyle='rgba(200,255,255,.07)';g.lineWidth=5;for(let k=0;k<9;k++){const y=F.y0+40+k*78;g.beginPath();for(let x=x0-40;x<=x1+40;x+=40)g.lineTo(x,y+Math.sin(x/90+now/700+k)*12);g.stroke();}   // light rippling on the sand
+    g.restore();
+    g.fillStyle='rgba(220,250,255,.45)';for(const b of FB.bubbles){b.y-=b.v*(FB.dtS||.016);if(b.y<-20){b.y=F.H+10;b.x=x0+Math.random()*FBV.w;}
+      if(b.x<x0-20||b.x>x1+20)continue;g.beginPath();g.arc(b.x+Math.sin(now/500+b.r)*4,b.y,b.r,0,Math.PI*2);g.fill();}
+    for(let i=0;i<5;i++){const fx=((now*(.05+i*.012)+i*900)%(F.W+400))-200,fy=200+i*46+Math.sin(now/600+i)*10;if(fx<x0-60||fx>x1+60)continue;   // fish going by
+      g.fillStyle=['#ffd36b','#ff7aa2','#7ff3ff','#b07cff','#ff9f5a'][i];g.beginPath();g.ellipse(fx,fy,26,12,0,0,Math.PI*2);g.fill();g.beginPath();g.moveTo(fx-22,fy);g.lineTo(fx-40,fy-12);g.lineTo(fx-40,fy+12);g.closePath();g.fill();
+      g.fillStyle='#10202a';g.fillRect(fx+12,fy-4,4,4);}
+  }else if(map==='space'){
+    for(let i=0;i<22;i++){const sx=x0+((i*977)%FBV.w),sy=(i*421)%(F.y0-90),a=.5+.5*Math.sin(now/300+i*1.7);g.fillStyle=`rgba(255,255,255,${(a*.9).toFixed(2)})`;g.fillRect(sx,sy,3,3);}
+    const ss=(now/3800)%1;if(ss<.25){const u=ss/.25,sx=x0+FBV.w*(1-u)*1.1,sy=40+u*160;g.strokeStyle=`rgba(255,255,255,${(1-u).toFixed(2)})`;g.lineWidth=3;g.beginPath();g.moveTo(sx,sy);g.lineTo(sx+90,sy-26);g.stroke();}
+  }
+  // camera flashes in the crowd (a storm of them after a goal)
+  if(REDUCED_MOTION)return;
+  const n=cheer?26:5,seed=Math.floor(now/90);for(let i=0;i<n;i++){const h=((seed+i*7919)*2654435761>>>0)/4294967296,h2=((seed*31+i*104729)*2246822519>>>0)/4294967296;
+    if(h2>.5&&!cheer)continue;const x=x0+h*FBV.w,y=130+h2*(F.y0-220);g.fillStyle='rgba(255,255,255,.85)';g.beginPath();g.arc(x,y,cheer?5:3,0,Math.PI*2);g.fill();}
+}
+
+// Where the fire burns: flames along every bit of the trail, dying down as it goes out.
+function fbFires(g,S,now){
+  if(!S.fires.length)return;g.save();g.globalCompositeOperation='lighter';
+  for(const f of S.fires){const fade=Math.min(1,f.t/16),ax=fbX(f.x0,f.y0),bx=fbX(f.x1,f.y1),d=Math.hypot(bx-ax,f.y1-f.y0),n=Math.max(1,Math.round(d/22));
+    g.strokeStyle=`rgba(255,120,30,${(.35*fade).toFixed(2)})`;g.lineWidth=16;g.lineCap='round';g.beginPath();g.moveTo(ax,f.y0);g.lineTo(bx,f.y1);g.stroke();
+    for(let k=0;k<n;k++){const u=k/n,x=ax+(bx-ax)*u,y=f.y0+(f.y1-f.y0)*u,k2=fbK(y),h=(34+12*Math.sin(now/80+x*.05))*fade*k2;
+      const fg=g.createRadialGradient(x,y-h*.4,1,x,y-h*.4,h*.7);fg.addColorStop(0,'rgba(255,240,170,.9)');fg.addColorStop(.4,'rgba(255,140,40,.7)');fg.addColorStop(1,'rgba(200,30,10,0)');
+      g.fillStyle=fg;g.beginPath();g.ellipse(x,y-h*.4,h*.42,h*.7,0,0,Math.PI*2);g.fill();}}
+  g.restore();
+}
+
+function footDraw(now,dt){
+  const g=FB.ctx,s=FB.s,cw=FB.canvas.width,ch=FB.canvas.height;FB.dtS=dt/1000;g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,cw,ch);
+  const S=FB.sim;
+  if(!S){g.fillStyle='#14121c';g.fillRect(0,0,cw,ch);g.fillStyle='#cfc6ea';g.font=`600 ${Math.round(16*FB.dpr)}px Inter, sans-serif`;g.textAlign='center';
+    g.fillText(FB.note||'Finding the match…',cw/2,ch/2);return;}
+  const F=FE.FIELD,a=FB.prev?Math.min(1,FB.acc/FE.TICK_MS):1,lerp2=(p,q)=>p+(q-p)*a;
+  const P=S.cats.map((c,i)=>{const x=FB.prev?lerp2(FB.prev.c[i][0],c.x):c.x,y=FB.prev?lerp2(FB.prev.c[i][1],c.y):c.y;return {x,y,X:fbX(x,y),k:fbK(y)};});
+  const bx=FB.prev?lerp2(FB.prev.b[0],S.ball.x):S.ball.x,by=FB.prev?lerp2(FB.prev.b[1],S.ball.y):S.ball.y,bz=FB.prev?lerp2(FB.prev.b[2],S.ball.z):S.ball.z;
+  const B={x:bx,y:by,z:bz,X:fbX(bx,by),k:fbK(by)};
+  // the camera: on the ball, or the cat being followed
+  const tg=FB.follow>=0?P[FB.follow]:B,want={x:fbClamp(tg.X-FBV.w/2,0,F.W-FBV.w),y:fbClamp(tg.y-FBV.h*.55,0,F.H-FBV.h)};
+  if(!FB.cam.ok){FB.cam.x=want.x;FB.cam.y=want.y;FB.cam.ok=true;}else{const k=1-Math.exp(-dt/260);FB.cam.x+=(want.x-FB.cam.x)*k;FB.cam.y+=(want.y-FB.cam.y)*k;}
+  const cam=FB.cam;
+  if(FB.bgKey!==S.map){FB.bg=fbPaint(S.map);FB.bgKey=S.map;FB.bubbles=null;}
+  g.setTransform(s,0,0,s,-cam.x*s,-cam.y*s);g.imageSmoothingEnabled=true;
+  g.drawImage(FB.bg,cam.x,cam.y,FBV.w+2,FBV.h+2,cam.x,cam.y,FBV.w+2,FBV.h+2);
+  fbLive(g,S.map,now,cam);
+  fbFires(g,S,now);
+  // shadows and team rings under everyone
+  const mineI=FB.match?FB.match.cats.findIndex(c=>c.mine):-1;
+  for(let i=0;i<10;i++){const p=P[i],k=p.k,rw=fbRing(i,k);g.save();g.globalAlpha=.3;g.fillStyle='#000';g.beginPath();g.ellipse(p.X,p.y+3,rw*.85,rw*.28,0,0,Math.PI*2);g.fill();g.restore();
+    g.save();g.strokeStyle=fbColor(fbTeam(i));g.lineWidth=(i===FB.follow?6:4)*k;g.globalAlpha=.95;g.beginPath();g.ellipse(p.X,p.y+3,rw,rw*.32,0,0,Math.PI*2);g.stroke();
+    if(FE.isKeeper(i)){g.setLineDash([8*k,6*k]);g.beginPath();g.ellipse(p.X,p.y+3,rw*1.25,rw*.42,0,0,Math.PI*2);g.stroke();g.setLineDash([]);}g.restore();}
+  g.save();g.globalAlpha=.32;g.fillStyle='#000';const shr=(13-Math.min(8,B.z/30))*B.k;g.beginPath();g.ellipse(B.X,B.y+2,shr*1.3,shr*.5,0,0,Math.PI*2);g.fill();g.restore();
+  // the cats and the ball, back to front
+  const order=[...Array(10).keys()].sort((p,q)=>P[p].y-P[q].y);let ballDone=false;
+  const ghostOf=i=>FB.fx.some(f=>f.k==='ghost'&&f.i===i);
+  for(const i of order){if(!ballDone&&B.y<P[i].y){fbBall(g,B,now);ballDone=true;}fbCat(g,i,P[i],S,now,ghostOf(i));}
+  if(!ballDone)fbBall(g,B,now);
+  // fights: a cloud of dust between the two
+  for(const c of S.cats)if(c.fight>0&&c.foe>c.i){const o=S.cats[c.foe],mx=(P[c.i].X+P[o.i].X)/2,my=(P[c.i].y+P[o.i].y)/2,k=fbK(my);
+    for(let j=0;j<12;j++){const an=now/150+j*.52,rr=(30+10*Math.sin(now/90+j))*k;g.fillStyle=j%3?'rgba(235,228,214,.8)':'rgba(170,160,150,.75)';g.beginPath();g.arc(mx+Math.cos(an)*rr*1.3,my-40*k+Math.sin(an)*rr*.7,(14+6*Math.sin(j+now/120))*k,0,Math.PI*2);g.fill();}
+    g.font=`${Math.round(30*k)}px serif`;g.textAlign='center';g.fillText(['💢','⭐','👊'][Math.floor(now/220)%3],mx,my-90*k);}
+  fbEffects(g,S,P,now);
+  if(S.map==='underwater'){g.fillStyle='rgba(30,130,180,.07)';g.fillRect(cam.x,cam.y,FBV.w+2,FBV.h+2);}
+  fbNames(g,P,S,mineI,now);
+  // the scoreboard and the rest, on the screen itself
+  g.setTransform(FB.dpr,0,0,FB.dpr,0,0);fbHud(g,S,now,P,B);
+}
+
+function fbBall(g,B,now){
+  const r=14*B.k,x=B.X,y=B.y-B.z*B.k-r,space=FB.sim.map==='space';
+  if(!FB.spin)FB.spin={a:0,x:B.x,y:B.y};const moved=Math.hypot(B.x-FB.spin.x,B.y-FB.spin.y);FB.spin.a+=moved/14*(B.x>=FB.spin.x?1:-1);FB.spin.x=B.x;FB.spin.y=B.y;
+  const ghost=FB.fx.some(f=>f.k==='ghost');g.save();if(ghost)g.globalAlpha=.55+.45*Math.sin(now/40);
+  if(space){g.shadowColor='#5ef2ff';g.shadowBlur=18;}
+  g.fillStyle='#fbfbfb';g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill();g.shadowBlur=0;
+  g.save();g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.clip();g.fillStyle=space?'#3b2a7a':'#1d1d24';
+  for(let k=0;k<5;k++){const an=FB.spin.a+k*Math.PI*2/5,px=x+Math.cos(an)*r*.72,py=y+Math.sin(an)*r*.72;g.beginPath();g.arc(px,py,r*.28,0,Math.PI*2);g.fill();}
+  g.beginPath();g.arc(x+Math.cos(FB.spin.a)*r*.05,y,r*.3,0,Math.PI*2);g.fill();g.restore();
+  g.strokeStyle='rgba(0,0,0,.35)';g.lineWidth=1.5;g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.stroke();
+  g.fillStyle='rgba(255,255,255,.7)';g.beginPath();g.arc(x-r*.35,y-r*.4,r*.22,0,Math.PI*2);g.fill();g.restore();
+}
+
+// One cat: its animation for what it's doing, the hop of a jump or a cheer, and how it's doing (stunned, scared, charmed).
+function fbCat(g,i,p,S,now,ghost){
+  const c=S.cats[i],fc=FB.cats[i],k=p.k,P=fbPx(p.y);
+  const goal=S.phase==='goal'?FB.fx.find(f=>f.k==='goal'):null,over=S.phase==='over';
+  const won=over?(S.score[c.team]>S.score[1-c.team]?1:S.score[c.team]<S.score[1-c.team]?-1:0):0;
+  const speed=Math.hypot(c.vx,c.vy);let state=speed>25?'walk':'idle',lift=0;
+  if(c.stun>0)state='sad';else if(c.fight>0)state='angry';else if(c.scared>0)state='walk';
+  if(goal){if(c.team===goal.team){state='love';lift=Math.abs(Math.sin((now-goal.t0)/260*Math.PI))*26*k;}else state='sad';}
+  if(over){if(won>0){state='love';lift=Math.abs(Math.sin(now/300*Math.PI))*20*k;}else if(won<0)state='sad';}
+  if(c.jump>0){const u=1-c.jump/FE.sec(.6);lift+=Math.sin(Math.max(0,Math.min(1,u))*Math.PI)*62*k;}
+  let dx=0;if(c.fight>0)dx=Math.sin(now/45+i)*5*k;
+  if(!fc){   // no look for this cat (yet): a cat-shaped blob in its team's colour
+    g.save();if(ghost)g.globalAlpha=.4;g.fillStyle=fbColor(c.team);g.beginPath();g.ellipse(p.X+dx,p.y-30*k-lift,30*k,26*k,0,0,Math.PI*2);g.fill();
+    g.beginPath();g.moveTo(p.X-22*k,p.y-46*k-lift);g.lineTo(p.X-14*k,p.y-70*k-lift);g.lineTo(p.X-4*k,p.y-52*k-lift);g.moveTo(p.X+22*k,p.y-46*k-lift);g.lineTo(p.X+14*k,p.y-70*k-lift);g.lineTo(p.X+4*k,p.y-52*k-lift);g.fill();g.restore();
+    FB.box[i]={x:p.X-34*k,y:p.y-74*k-lift,w:68*k,h:78*k,top:p.y-74*k-lift};
+  }else{
+    fc.setState(state);const A=fc.anim(fc.state),f=A.frames[fc.cur]||A.frames[0],cr=fc.form.crop;
+    let x=p.X-cr.w*P/2+nudgeOf(fc.form)*P+dx,y=p.y-(cr.h-1-sinkOf(fc.form))*P-lift;
+    if(A.hover)y-=HOVER_AMP*P*(.6+(Math.sin(fc.clock/HOVER_MS*Math.PI*2)+1)/2);
+    if(A.shake)x+=Math.sin(fc.clock/SHAKE_MS*Math.PI*2)*A.shakeAmt*P;
+    if(A.ushake)y+=Math.sin(fc.clock/USHAKE_MS*Math.PI*2)*A.ushakeAmt*P;
+    g.save();if(ghost)g.globalAlpha=.35+.25*Math.sin(now/50);
+    g.imageSmoothingEnabled=false;if(c.face!==fc.artFaces()){g.translate(p.X*2,0);g.scale(-1,1);}
+    g.drawImage(f,cr.x,cr.y,cr.w,cr.h,Math.round(x),Math.round(y),Math.round(cr.w*P),Math.round(cr.h*P));g.restore();g.imageSmoothingEnabled=true;
+    FB.box[i]={x:p.X-cr.w*P/2,y,w:cr.w*P,h:cr.h*P,top:y+topPad(fc)*P};
+  }
+  const top=FB.box[i].top;
+  // dashing: lines streaking out behind it
+  if(c.dash>0||c.fire>0){g.save();g.strokeStyle=c.fire>0?'rgba(255,150,60,.8)':'rgba(255,255,255,.65)';g.lineWidth=4*k;g.lineCap='round';const back=-Math.sign(c.vx||1);
+    for(let j=0;j<3;j++){const yy=p.y-(18+j*18)*k-lift;g.beginPath();g.moveTo(p.X+back*40*k,yy);g.lineTo(p.X+back*(80+j*14)*k,yy);g.stroke();}g.restore();}
+  // stunned: stars going round its head (sparks, struck by lightning)
+  if(c.stun>0){for(let j=0;j<3;j++){const an=now/260+j*2.09;g.fillStyle=j%2?'#ffe14a':'#9fe8ff';g.font=`${Math.round(20*k)}px serif`;g.textAlign='center';g.fillText('★',p.X+Math.cos(an)*34*k,top-8*k+Math.sin(an)*9*k);}}
+  // charmed: hearts going round, until its next kick
+  if(c.charm>0){for(let j=0;j<3;j++){const an=-now/340+j*2.09;g.font=`${Math.round(18*k)}px serif`;g.textAlign='center';g.fillText('💗',p.X+Math.cos(an)*30*k,top-4*k+Math.sin(an)*8*k);}}
+  if(c.scared>0){g.font=`${Math.round(28*k)}px serif`;g.textAlign='center';g.fillText('😱',p.X,top-14*k);}
+  if(c.stumble>0&&!c.stun){g.font=`${Math.round(22*k)}px serif`;g.textAlign='center';g.fillText('💫',p.X,top-10*k);}
+}
+
+function fbEffects(g,S,P,now){
+  FB.fx=FB.fx.filter(f=>now-f.t0<f.ms);
+  for(const f of FB.fx){const u=(now-f.t0)/f.ms;
+    if(f.k==='bolt'){const k=fbK(f.y),cx=fbX(f.x,f.y),a=u<.6?1:1-(u-.6)/.4;
+      g.save();g.globalCompositeOperation='lighter';g.strokeStyle=`rgba(120,190,255,${(.45*a).toFixed(2)})`;g.lineWidth=22;g.lineJoin='round';g.beginPath();f.pts.forEach(([x,y],j)=>j?g.lineTo(x,y):g.moveTo(x,y));g.stroke();
+      g.strokeStyle=`rgba(255,255,255,${a.toFixed(2)})`;g.lineWidth=6;g.stroke();
+      const rr=f.r*(.3+.7*Math.min(1,u*2.2));g.strokeStyle=`rgba(150,215,255,${(.8*(1-u)).toFixed(2)})`;g.lineWidth=8;g.beginPath();g.ellipse(cx,f.y-20,rr*k,rr*.8,0,0,Math.PI*2);g.stroke();
+      g.fillStyle=`rgba(150,215,255,${(.12*(1-u)).toFixed(2)})`;g.fill();g.restore();
+      if(u<.25&&!REDUCED_MOTION){g.save();g.fillStyle=`rgba(235,245,255,${(.28*(1-u/.25)).toFixed(2)})`;g.fillRect(FB.cam.x,FB.cam.y,FBV.w+2,FBV.h+2);g.restore();}}
+    else if(f.k==='charm'){const A=P[f.a],Bp=P[f.b];if(!A||!Bp)continue;g.font=`${Math.round(22*Bp.k)}px serif`;g.textAlign='center';
+      for(let j=0;j<5;j++){const v=Math.min(1,Math.max(0,u*1.4-j*.1));g.globalAlpha=1-Math.max(0,u-.7)/.3;g.fillText('💗',A.X+(Bp.X-A.X)*v,A.y-70*A.k+(Bp.y-A.y)*v-Math.sin(v*Math.PI)*60);}g.globalAlpha=1;}
+    else if(f.k==='oops'){const x=fbX(f.x,f.y),k=fbK(f.y);g.font=`${Math.round(20*k)}px serif`;g.textAlign='center';g.globalAlpha=1-u;
+      for(let j=0;j<8;j++){const an=j*.785;g.fillText('💗',x+Math.cos(an)*u*70*k,f.y-30*k+Math.sin(an)*u*40*k);}
+      g.font=`800 ${Math.round(30*k)}px Inter, sans-serif`;g.fillStyle='#ff8ac4';g.strokeStyle='#3a0a24';g.lineWidth=6;g.strokeText('OOPS!',x,f.y-90*k-u*40);g.fillText('OOPS!',x,f.y-90*k-u*40);g.globalAlpha=1;}
+    else if(f.k==='portal'){const grow=Math.min(1,u/.12)*(u>.75?(1-u)/.25:1);
+      for(const [x,y] of [[f.x0,f.y0],[f.x1,f.y1]]){const X=fbX(x,y),k=fbK(y);g.save();g.translate(X,y);
+        const pg=g.createRadialGradient(0,0,4,0,0,80*k*grow+1);pg.addColorStop(0,'rgba(10,0,20,.95)');pg.addColorStop(.6,'rgba(90,20,140,.75)');pg.addColorStop(1,'rgba(160,80,255,0)');
+        g.fillStyle=pg;g.beginPath();g.ellipse(0,0,80*k*grow+1,30*k*grow+1,0,0,Math.PI*2);g.fill();
+        g.strokeStyle='rgba(200,140,255,.8)';g.lineWidth=3;for(let j=0;j<3;j++){const an=now/160+j*2.09;g.beginPath();g.ellipse(0,0,(30+j*16)*k*grow+1,(11+j*6)*k*grow+1,0,an,an+2.2);g.stroke();}g.restore();}}
+    else if(f.k==='embers'){const p=P[f.i];if(!p)continue;g.save();g.globalCompositeOperation='lighter';
+      for(let j=0;j<14;j++){const an=j*.449,d=u*90*p.k;g.fillStyle=`rgba(255,${120+j*8},40,${(1-u).toFixed(2)})`;g.beginPath();g.arc(p.X+Math.cos(an)*d,p.y-40*p.k+Math.sin(an)*d*.6-u*30,5*p.k,0,Math.PI*2);g.fill();}g.restore();}
+    else if(f.k==='word'){const p=P[f.i];if(!p)continue;const top=(FB.box[f.i]||{top:p.y-100}).top;g.save();g.globalAlpha=u>.7?(1-u)/.3:1;g.textAlign='center';
+      if(/^[A-Z]/.test(f.w)){g.font=`900 ${Math.round((f.big?34:26)*p.k)}px Inter, sans-serif`;g.lineWidth=7;g.strokeStyle='rgba(10,6,20,.85)';g.fillStyle=f.big?'#ffe14a':'#fff';g.strokeText(f.w,p.X,top-40*p.k-u*30);g.fillText(f.w,p.X,top-40*p.k-u*30);}
+      else{g.font=`${Math.round(30*p.k)}px serif`;g.fillText(f.w,p.X,top-36*p.k-u*24);}g.restore();}
+    else if(f.k==='ghost'){const p=P[f.i];if(!p)continue;g.font=`${Math.round(30*p.k)}px serif`;g.textAlign='center';g.globalAlpha=1-u;g.fillText('👻',p.X+30*p.k,(FB.box[f.i]||{top:p.y-100}).top-30*p.k-u*20);g.globalAlpha=1;}}
+}
+
+// Names over the cats, in their team's colours: ★ yours, 🧤 the keepers, an arrow over the one followed.
+function fbNames(g,P,S,mineI,now){
+  g.textAlign='center';g.textBaseline='middle';
+  for(let i=0;i<10;i++){const p=P[i],k=Math.max(.85,p.k),info=FB.match&&FB.match.cats[i];if(!info)continue;const top=(FB.box[i]||{top:p.y-100}).top;
+    const label=(i===mineI?'★ ':'')+(FE.isKeeper(i)?'🧤 ':'')+info.name;g.font=`700 ${Math.round(20*k)}px Inter, sans-serif`;const tw=g.measureText(label).width+18*k;
+    g.save();g.globalAlpha=.9;g.fillStyle=i===mineI?'#ffb35c':'rgba(12,8,22,.78)';roundRect(g,p.X-tw/2,top-30*k,tw,25*k,9*k);g.fill();
+    g.strokeStyle=fbColor(fbTeam(i));g.lineWidth=3;g.stroke();g.restore();
+    g.fillStyle=i===mineI?'#2a1700':'#f3eefc';g.fillText(label,p.X,top-17*k);
+    if(i===FB.follow){const bob=Math.sin(now/220)*6;g.fillStyle=fbColor(fbTeam(i));g.beginPath();g.moveTo(p.X-13*k,top-46*k+bob);g.lineTo(p.X+13*k,top-46*k+bob);g.lineTo(p.X,top-32*k+bob);g.closePath();g.fill();}}
+}
+
+// The scoreboard and the clock, a map of the whole pitch, and the big moments (a goal, kick-off, full time).
+function fbHud(g,S,now,P,B){
+  const W=FB.cssW,H=W*1004/1254,F=FE.FIELD;g.textBaseline='middle';
+  const name=[fbTeamName(0),fbTeamName(1)],fs=Math.max(12,Math.min(18,W/40));g.font=`800 ${fs}px Inter, sans-serif`;
+  const mid=` ${S.score[0]} – ${S.score[1]} `,wL=g.measureText(name[0]).width,wM=g.measureText(mid).width,wR=g.measureText(name[1]).width,pad=fs*.8,tw=wL+wM+wR+pad*2+fs*2.2;
+  const x=W/2-tw/2,y=8;g.fillStyle='rgba(10,7,20,.78)';roundRect(g,x,y,tw,fs*2.9,fs*.6);g.fill();
+  g.fillStyle=fbColor(0);g.beginPath();g.arc(x+pad+fs*.35,y+fs*1.05,fs*.35,0,Math.PI*2);g.fill();g.fillStyle=fbColor(1);g.beginPath();g.arc(x+tw-pad-fs*.35,y+fs*1.05,fs*.35,0,Math.PI*2);g.fill();
+  g.textAlign='left';g.fillStyle='#fff';g.fillText(name[0],x+pad+fs*1.05,y+fs*1.05);g.fillStyle='#ffe27a';g.fillText(mid,x+pad+fs*1.05+wL,y+fs*1.05);g.fillStyle='#fff';g.fillText(name[1],x+pad+fs*1.05+wL+wM,y+fs*1.05);
+  g.textAlign='center';g.font=`600 ${fs*.72}px Inter, sans-serif`;g.fillStyle='#cfc6ea';g.fillText(`${fbClock(S.tick)} / 5:00 · ${FE.MAPS[S.map].name}`,W/2,y+fs*2.25);
+  // the whole pitch, small, at the bottom
+  const mw=Math.min(200,W*.28),mh=mw*.27,mx=W/2-mw/2,my=H-mh-8,sx=v=>mx+(v-F.x0)/(F.x1-F.x0)*mw,sy=v=>my+(v-F.y0)/(F.y1-F.y0)*mh;
+  g.fillStyle='rgba(10,7,20,.5)';roundRect(g,mx-6,my-6,mw+12,mh+12,8);g.fill();g.strokeStyle='rgba(255,255,255,.35)';g.lineWidth=1;g.strokeRect(mx,my,mw,mh);
+  g.beginPath();g.moveTo(mx+mw/2,my);g.lineTo(mx+mw/2,my+mh);g.stroke();
+  for(let i=0;i<10;i++){g.fillStyle=fbColor(fbTeam(i));g.beginPath();g.arc(sx(P[i].x),sy(P[i].y),i===FB.follow?4:2.8,0,Math.PI*2);g.fill();}
+  g.fillStyle='#fff';g.beginPath();g.arc(sx(B.x),sy(B.y),2.6,0,Math.PI*2);g.fill();
+  // the big moments
+  const goal=FB.fx.find(f=>f.k==='goal');
+  if(goal){const u=(now-goal.t0)/goal.ms,pop=Math.min(1,u/.12),fade=u>.8?(1-u)/.2:1;g.save();g.globalAlpha=fade;
+    for(const b of goal.bits){const yy=(b.y+u*b.v*2.2)*H,xx=b.x*W+Math.sin(u*8+b.w)*14;g.save();g.translate(xx,yy);g.rotate(b.w+u*9);g.fillStyle=b.c;g.fillRect(-4,-2.5,8,5);g.restore();}
+    g.font=`900 ${Math.max(1,Math.round(W/9*pop))}px Inter, sans-serif`;g.lineWidth=W/90;g.strokeStyle='rgba(10,6,20,.9)';g.fillStyle=fbColor(goal.team);g.strokeText('GOAL!',W/2,H*.42);g.fillText('GOAL!',W/2,H*.42);
+    g.font=`800 ${Math.round(W/34)}px Inter, sans-serif`;g.fillStyle='#fff';g.lineWidth=5;const sub=goal.own?`Own goal (${goal.who}) · ${fbTeamName(goal.team)}`:`${goal.who} scores for ${fbTeamName(goal.team)}`;
+    g.strokeText(sub,W/2,H*.42+W/14);g.fillText(sub,W/2,H*.42+W/14);g.restore();}
+  for(const f of FB.fx)if(f.k==='banner'){const u=(now-f.t0)/f.ms;g.save();g.globalAlpha=u>.7?(1-u)/.3:1;g.font=`900 ${Math.round(W/20)}px Inter, sans-serif`;g.lineWidth=6;g.strokeStyle='rgba(10,6,20,.85)';g.fillStyle='#fff';g.strokeText(f.w,W/2,H*.3);g.fillText(f.w,W/2,H*.3);g.restore();}
+  if(S.phase==='over'){g.fillStyle='rgba(10,7,20,.62)';g.fillRect(0,0,W,H);g.font=`900 ${Math.round(W/13)}px Inter, sans-serif`;g.fillStyle='#ffe27a';g.fillText('FULL TIME',W/2,H*.36);
+    g.font=`800 ${Math.round(W/22)}px Inter, sans-serif`;g.fillStyle='#fff';g.fillText(`${fbTeamName(0)} ${S.score[0]} – ${S.score[1]} ${fbTeamName(1)}`,W/2,H*.5);
+    const win=S.score[0]===S.score[1]?'A draw!':`${fbTeamName(S.score[0]>S.score[1]?0:1)} win!`;g.font=`700 ${Math.round(W/34)}px Inter, sans-serif`;g.fillStyle='#cfc6ea';
+    const left=FB.match&&FB.match.nextIn!==null?Math.max(0,Math.ceil((FB.match.nextIn-(performance.now()-FB.gotAt))/1000)):0;g.fillText(`${win} The next match starts in ${left} s.`,W/2,H*.6);}
+}
+
+// ---- under the game: who's followed, the teams, how it works ----
+function footBar(){
+  const m=FB.match,b=$('footFollow');if(!b)return;
+  const c=FB.follow>=0&&m?m.cats[FB.follow]:null,mine=m?m.cats.find(x=>x.mine):null,el=$('footNote');
+  b.textContent=c?`📍 Following ${c.name} · tap for the ball`:mine?`⚽ Following the ball · tap for ${mine.name}`:'⚽ Following the ball';b.setAttribute('aria-pressed',String(Boolean(c)));
+  el.textContent=FB.note||(!m?'':mine?`${mine.name} is playing for ${fbTeamName(mine.i<5?0:1)}!${m.earned?` +${fmt(m.earned)} P-PP from goals so far.`:' Every goal its team scores pays you 1% of your daily PP.'}`:
+    'The cats are members’ own. When a team scores, its members get 1% of their daily PP, watching or not.');
+}
+function footPopRender(){
+  const box=$('footPop');if(!box||!FB.popOpen)return;const m=FB.match;
+  const body=box.querySelector('.footbody');if(!m){body.innerHTML='<p class="note">Finding the match…</p>';return;}
+  if(FB.pop==='how'){body.innerHTML=`<div class="howto"><p>One match at a time, 5 cats a side, played by members’ own cats (and house cats when there aren’t enough). It only plays while someone has Football Mode open; it’s fine to leave it running.</p>
+    <ul><li><b>Goals pay:</b> every member on the team that scores gets 1% of their daily PP as P-PP, even if they aren’t watching. You get one notification, which grows with every goal (and buzzes at most once an hour).</li>
+    <li><b>The cats</b> run, dribble, pass, back-heel, dash for the ball, steal it and jump over it. Each keeper blocks shots, but half of them go straight through it.</li>
+    <li><b>Spells</b> come from the room each cat has in the Pet tab, each one every 20 seconds. ⚡ Lightning (Sci-fi): every cat nearby is stunned for 3 s. 💗 Charm (Cute): a cat on the other team kicks its next kick the wrong way. 🔥 Fire Dash (Punk): a tackle dash that leaves fire no other cat can cross for 5 s; whoever it hits is stunned for 5 s and loses the ball. 🌀 Shadow Portal (Gothic): through a portal the way it’s going; cats near it run off scared for 2 s. 🥊 Brawl (Cozy): a fight with a cat on the other team, both busy for 3 s.</li>
+    <li><b>Watching:</b> tap a cat to follow it, tap it again (or the ball button) to follow the ball. The map at the bottom shows the whole pitch.</li>
+    <li>5 minutes a match, on the Stadium, the Underwater Stadium or the Space Stadium, then new cats and a new match.</li></ul></div>`;return;}
+  const team=t=>{const rows=m.cats.filter(c=>c.i<5===(t===0)).map(c=>{const sp=FE.SPELLS[c.style];
+      return `<button type="button" class="footrow${c.i===FB.follow?' on':''}" data-cat="${c.i}"><span class="ic">${FE.isKeeper(c.i)?'🧤':'🐾'}</span><span class="nm"><b>${esc(c.name)}</b>${c.mine?' <em>You</em>':''}<small>${c.owner?esc(c.owner.username)+'’s cat':'House cat'}${sp?` · ${sp.icon} ${sp.name}`:''}</small></span></button>`;}).join('');
+    return `<div class="footteam" style="--tc:${fbColor(t)}"><h4><i></i>${esc(fbTeamName(t))}<b>${FB.sim?FB.sim.score[t]:0}</b></h4>${rows}</div>`;};
+  const goals=(m.goals||[]).map(gl=>{const c=m.cats[gl.a];return `${fbClock(gl.t)} ${c?esc(c.name):'?'}${gl.own?' (an own goal)':''} for ${esc(fbTeamName(gl.team))}`;});
+  body.innerHTML=`<div class="footteams">${team(0)}${team(1)}</div><p class="note">${goals.length?'Goals: '+goals.join(', ')+'.':'No goals yet.'} Tap a cat to follow it.</p>`;
+}
+function footPop(which){FB.pop=which;FB.popOpen=true;const box=$('footPop');box.querySelector('h3').textContent=which==='how'?'How Football Mode works':'The teams';box.parentElement.hidden=false;footPopRender();}
+function footPopClose(){FB.popOpen=false;const box=$('footPop');if(box)box.parentElement.hidden=true;}
+function footFollow(i){FB.follow=i;footBar();if(FB.popOpen)footPopRender();}
+// A tap on the game: a cat to follow (the one in front, where they overlap), or back to the ball.
+$('footCanvas').addEventListener('pointerdown',e=>{if(!FB.sim)return;const r=FB.canvas.getBoundingClientRect();
+  const wx=FB.cam.x+(e.clientX-r.left)/r.width*FBV.w,wy=FB.cam.y+(e.clientY-r.top)/r.height*FBV.h;let hit=-1,best=-Infinity;
+  for(let i=0;i<10;i++){const b=FB.box[i];if(!b)continue;const pad=14;if(wx>=b.x-pad&&wx<=b.x+b.w+pad&&wy>=b.top-34&&wy<=b.y+b.h+pad&&b.y+b.h>best){best=b.y+b.h;hit=i;}}
+  footFollow(hit===FB.follow?-1:hit);});
+$('footFollow').onclick=()=>{const mine=FB.match&&FB.match.cats.find(c=>c.mine);footFollow(FB.follow>=0||!mine?-1:mine.i);};
+$('footTeamsBtn').onclick=()=>footPop('teams');$('footHowBtn').onclick=()=>footPop('how');$('footPopClose').onclick=footPopClose;
+// A tap outside the window closes it; a cat in the teams list: follow it.
+$('footPop').parentElement.addEventListener('click',e=>{if(e.target===e.currentTarget)return footPopClose();const row=e.target.closest('[data-cat]');if(row){footFollow(+row.dataset.cat);footPopClose();}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&FB.popOpen)footPopClose();});
+if(!LIVE)$('tabFootball').hidden=true;   // only in the game: the match is the server's
+
 /* ================= tabs (hash) ================= */
-function route(){const tabs=LIVE?['room','pet','race','run','shop']:['studio','forms','room','race','run','pet','shop','profile'];
+function route(){const tabs=LIVE?['room','pet','race','run','football','shop']:['studio','forms','room','race','run','pet','shop','profile'];
   let h=location.hash.slice(1)||(LIVE?'room':'studio');if(EMBED)h='shop';if(!tabs.includes(h))h=LIVE?'room':'studio';
   if(LIVE&&h==='room'&&route.last!=='room'&&store.mode==='online')roomLive();   // a new set of pets every time you come in
   const intoRace=LIVE&&h==='race'&&route.last!=='race',intoRun=LIVE&&h==='run'&&route.last!=='run';
-  // Explore, Kitty Race and Ruin Run: no scrolling (it would move the game under your finger); the game fills the
-  // screen under the tabs and everything else opens in a pop-up window over it.
-  document.documentElement.classList.toggle('fit',LIVE&&['room','race','run'].includes(h));if(LIVE)window.scrollTo(0,0);
+  // Explore, Kitty Race, Ruin Run and Football Mode: no scrolling (it would move the game under your finger); the game
+  // fills the screen under the tabs and everything else opens in a pop-up window over it.
+  document.documentElement.classList.toggle('fit',LIVE&&['room','race','run','football'].includes(h));if(LIVE)window.scrollTo(0,0);
   route.last=h;
   $('shop').hidden=h!=='shop';$('tabShop').classList.toggle('on',h==='shop');if(h==='shop')renderShop();if(h!=='shop')$('gachaModal').hidden=true;
   $('profile').hidden=h!=='profile';$('tabProfile').classList.toggle('on',h==='profile');if(h==='profile'){renderProfile();profStart();}else profStop();
@@ -4390,6 +4863,7 @@ function route(){const tabs=LIVE?['room','pet','race','run','shop']:['studio','f
   if(h==='race')raceStartLoop();else raceStopLoop();
   if(h==='forms')renderDetail();if(h==='studio')sizeBig();
   if(h==='room'){roomStart();}else roomStop();
+  $('football').hidden=h!=='football';$('tabFootball').classList.toggle('on',h==='football');if(h==='football')footShow();else{footHide();footPopClose();}
   if(intoRace){raceLiveLoad();raceLivePoll();}   // once the tab's showing (the poll stops when it isn't)
   if(intoRun)runLiveLoad();}
 addEventListener('hashchange',route);

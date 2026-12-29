@@ -115,6 +115,8 @@ const Schema = mongoose.Schema;
 //                    `other`'s points from one that was taken (trades.js)
 //   catflixTradeBack points held in a trade that didn't happen, back
 //   catflixCoin      a coin picked up in Explore: half their daily PP (coins.js)
+//   catflixGoal      their cat's team scored in Football Mode: 1% of their
+//                    daily PP, in P-PP (`catflix`: the match; football.js)
 const walletTxSchema = new Schema({
     user: {type: Schema.Types.ObjectId, ref: "User", required: true},
     reason: {
@@ -129,7 +131,7 @@ const walletTxSchema = new Schema({
             "pokerBuyIn", "pokerCashOut",
             "loanSharkBorrow", "loanSharkRepay", "loanOffer", "loanOfferBack", "loanBorrow", "loanRepay", "loanRepaid", "loanCollector", "blackMarket",
             "gomokuBet", "gomokuWin", "gomokuRefund", "gomokuShop",
-            "catflixShop", "ruinRunEntry", "ruinRunCashOut", "kittyRaceBet", "kittyRaceWin", "kittyRaceRefund", "catflixGift", "catflixStolen", "catflixTrade", "catflixTradeBack", "catflixCoin",
+            "catflixShop", "ruinRunEntry", "ruinRunCashOut", "kittyRaceBet", "kittyRaceWin", "kittyRaceRefund", "catflixGift", "catflixStolen", "catflixTrade", "catflixTradeBack", "catflixCoin", "catflixGoal",
             "poolBet", "poolWin", "poolRefund", "poolSideBet", "poolSideWin", "poolSideRefund", "poolShop",
             "crashBet", "crashWin", "crashRefund", "crashProtect", "forrestEntry", "forrestCashOut", "serpentBet", "serpentCashOut", "serpentEnduranceEntry", "serpentEndurancePot", "serpentRefund", "orcaBeg", "orcaForgive",
             "quizPrize", "quizStreak", "adminGrant", "eventAward",
