@@ -55,9 +55,14 @@ function PackArt({ kind }) {
 // room. `item.pack`: { kind, unopened }. An event's award comes with more,
 // all in this one box: `item.ppp` P-PP, and `item.freePlay`, the Box Office
 // Scratch ticket it gave a FREE PLAY of (Go To Box Office Scratch plays
-// it). Older awards had neither, and say it in one line as before.
+// it). Older awards had neither, and say it in one line as before. And
+// Football Mode's watch streak (`item.type` "footballStreak"): the pack
+// for watching it a while a day, days in a row, with Watch Football Mode
+// in place of Go To Pet Room.
 export default function PackAwardNotice({ item }) {
   const { kind } = item.pack
+  const streak = item.type === 'footballStreak'
+  const { minutes, days } = CATFLIX.football.watchStreak
   const [unopened, setUnopened] = useState(item.pack.unopened ?? 0)
   const [opening, setOpening] = useState(false)
   const admin = item.actors[0]
@@ -77,13 +82,22 @@ export default function PackAwardNotice({ item }) {
   return (
     <article className="relative overflow-hidden rounded-2xl border-2 border-brand-gold bg-linear-to-br from-black via-[#17130a] to-black p-5 shadow-[0_0_30px_rgba(250,188,63,0.35)] sm:p-6">
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <h2 className="font-['Bebas_Neue'] text-xl tracking-[0.15em] text-brand-gold">{listed ? 'Your reward for attending' : 'Catflix No Chill: a present'}</h2>
+        <h2 className="font-['Bebas_Neue'] text-xl tracking-[0.15em] text-brand-gold">
+          {streak ? `Football Mode: ${days} days in a row` : listed ? 'Your reward for attending' : 'Catflix No Chill: a present'}
+        </h2>
         <span className="text-xs text-white/45">{timeAgo(item.at)}</span>
       </div>
       <div className="flex items-center gap-5">
         <PackArt kind={kind} />
         <div className="min-w-0 flex-1">
-          {listed ? (
+          {streak ? (
+            <>
+              <p className="text-lg text-white/90">
+                You watched Football Mode {minutes} minutes a day, {days} days in a row: here’s a free <strong className="text-brand-gold">{name}</strong>.
+              </p>
+              <p className="mt-1 text-sm text-white/60">One a week: watch {days} days in a row again next week for another.</p>
+            </>
+          ) : listed ? (
             <>
               <p className="text-lg text-white/90">
                 For attending <strong className="text-white">{item.eventTitle}</strong>, you have received:
@@ -129,9 +143,15 @@ export default function PackAwardNotice({ item }) {
             <button type="button" onClick={() => setOpening(true)} disabled={unopened < 1} className={GOLD} title={unopened < 1 ? 'Opened: no packs like it left' : undefined}>
               {unopened < 1 ? 'Opened' : 'Open Now'}
             </button>
-            <Link to="/games/catflix#pet" className={QUIET}>
-              Go To Pet Room
-            </Link>
+            {streak ? (
+              <Link to="/games/catflix#football" className={QUIET}>
+                Watch Football Mode
+              </Link>
+            ) : (
+              <Link to="/games/catflix#pet" className={QUIET}>
+                Go To Pet Room
+              </Link>
+            )}
             {freePlay && (
               <Link to="/games/scratch" className={QUIET}>
                 Go To Box Office Scratch

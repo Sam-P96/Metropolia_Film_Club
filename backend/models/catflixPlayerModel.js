@@ -55,6 +55,22 @@ const catflixPlayerSchema = new Schema(
         // Football Mode's Soccer Spells they've bought (shared/catflix/rules.js
         // soccerSpells), kept for good: their pet wears one at a time.
         soccerSpells: { type: [String], default: [] },
+        // Football Mode's watch streak (utils/catflix/football.js watchLook):
+        // `at` their last look written down, and how long they've watched on
+        // `day` (`ms`); `last` the last day that counted (watched long
+        // enough), `from` the first day of the streak they're on (or, after
+        // one paid, the day after: days are never used twice), `paid` the
+        // day the last pack came, and `weeks` the weeks (by their Monday) a
+        // streak has paid a pack for.
+        footballWatch: {
+            at: { type: Date, default: null },
+            day: { type: String, default: null },
+            ms: { type: Number, default: 0 },
+            last: { type: String, default: null },
+            from: { type: String, default: null },
+            paid: { type: String, default: null },
+            weeks: { type: [String], default: [] },
+        },
         // The free egg, cracked open (its 100 taps done) but not named yet:
         // the registered form it hatches into (utils/catflix/pets.js crackEgg).
         egg: { skinId: { type: String, default: null } },

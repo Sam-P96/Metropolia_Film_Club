@@ -38,12 +38,12 @@ export default function FootballNotice({ item }) {
               <p className="font-['Bebas_Neue'] text-4xl leading-none tracking-wide text-[#9be564]">+{total} P-PP</p>
               <p className="mt-1 text-sm text-white/60">
                 {goals === 1 ? 'From 1 goal' : `From ${goals.toLocaleString('en-US')} goals`}, the latest +{last} P-PP. Every goal your cat’s team scores pays you 1% of your daily
-                PP, watching or not.
+                PP for each member watching it, watching or not.
               </p>
             </>
           ) : (
             <p className="mt-1 text-sm text-white/60">
-              Every goal pays the team 1% of their daily PP. Write reviews to earn daily PP, and your cat’s goals are worth something too.
+              Every goal pays the team 1% of their daily PP for each member watching. Write reviews to earn daily PP, and your cat’s goals are worth something too.
             </p>
           )}
           <Link to="/games/catflix#football" className={`${BUTTON} mt-4`}>

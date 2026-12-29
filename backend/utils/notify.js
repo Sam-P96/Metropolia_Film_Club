@@ -938,6 +938,35 @@ async function noteFootballGoal(recipient, { pet, amount, match, map, score, tea
     );
 }
 
+// Football Mode: `watcherId` has just started watching (and `watching`,
+// the ids of everyone else watching now, already were). Everyone else is
+// asked to come and watch with them: one notification each, which says who
+// started watching last (the feed shows who's watching right then), and
+// comes back to the top of their Notifications, and to their phone, at
+// most once every `noticeEveryMs` (shared/catflix/rules.js football).
+async function noteFootballWatching(watcherId, watching = [], now = new Date()) {
+    const { CATFLIX } = require("../../shared/catflix/rules.js");
+    const others = await User.find({ _id: { $nin: [watcherId, ...watching] } }).distinct("_id");
+    if (others.length === 0) return;
+    const type = "footballWatch";
+    const recent = new Date(now.getTime() - CATFLIX.football.noticeEveryMs);
+    // Told within the hour: who it is now, but not to the top again.
+    await Notification.updateMany({ type, recipient: { $in: others }, at: { $gt: recent } }, { $set: { actors: [watcherId] } });
+    // The rest: back to the top (and their phones).
+    await Notification.updateMany({ type, recipient: { $in: others }, at: { $lte: recent } }, { $set: { actors: [watcherId], at: now } });
+    const told = new Set((await Notification.find({ type, recipient: { $in: others } }).distinct("recipient")).map(String));
+    await sendToEach(
+        others.filter((id) => !told.has(String(id))),
+        { type, actors: [watcherId], at: now }
+    );
+}
+
+// Football Mode's watch streak (utils/catflix/football.js): `recipient`
+// watched long enough 3 days in a row, and got a `kind` booster pack.
+function noteFootballStreak(recipient, kind, now = new Date()) {
+    return Notification.create({ recipient, type: "footballStreak", packKind: kind, at: now });
+}
+
 // Nekomusume: Kitty Race (utils/catflix/kittyRace.js): `hostId` opened
 // `raceId` for others to join. Every other member hears, asked to join.
 async function noteKittyRaceInvite(hostId, raceId) {
@@ -955,6 +984,8 @@ module.exports = {
     notePickerInvite,
     noteCatflixGift,
     noteFootballGoal,
+    noteFootballWatching,
+    noteFootballStreak,
     noteKittyRaceInvite,
     forgetKittyRaceInvites,
     noteForrestCashOut,

@@ -68,14 +68,14 @@
   // Spells: by the room each cat has in the Pet tab (shared/catflix/rules.js
   // roomStyles), or the Soccer Spell it wears instead (rules.js
   // soccerSpells, bought in the shop; house cats always have one). Each
-  // waits its own `cooldown` (a room's: `SPELLS.cooldown`) before it can be
-  // cast again.
+  // waits its own `cooldown` (a room's: `SPELLS.cooldown`, unless it has
+  // its own) before it can be cast again.
   const SPELLS = {
-    cooldown: sec(20),
+    cooldown: sec(15),
     // A bolt of lightning: every other cat within `radius` stunned for `stun`.
     scifi: { name: 'Lightning', icon: '⚡', radius: 240, stun: sec(3) },
     // A charm on a cat of the other team: its next kick goes the opposite way.
-    cute: { name: 'Charm', icon: '💗', range: 520, lasts: sec(10) },
+    cute: { name: 'Charm', icon: '💗', cooldown: sec(20), range: 520, lasts: sec(10) },
     // A tackle dash at whoever has the ball, leaving a trail of fire no cat
     // can cross for `fire`; anyone it hits is stunned for `stun`, and the
     // ball's the punk cat's.
@@ -89,8 +89,10 @@
     // ---- Soccer Spells ----
     // A shadow copy of the cat on its team for `lasts`: another cat on the
     // pitch, playing as it likes. No more than `most` at once on the pitch
-    // (CLONES), so a cat waits its turn for one.
-    shadowClone: { name: 'Shadow Clone', icon: '👥', cooldown: sec(30), lasts: sec(10), most: 2 },
+    // (CLONES), so a cat waits its turn for one. The copy and the cat each
+    // get `brawls` Brawls (cozy's) to start whenever they like, the spell's
+    // wait aside: the cat's is there till it's used, the copy's till it goes.
+    shadowClone: { name: 'Shadow Clone', icon: '👥', cooldown: sec(30), lasts: sec(20), most: 2, brawls: 1 },
     // An orb of light at the other team, where most of them are: every one
     // of them within `radius` where it lands is stunned for `stun`.
     kiWave: { name: 'Ki Wave', icon: '🔆', cooldown: sec(15), range: 760, speed: 950, radius: 170, stun: sec(5) },
@@ -173,6 +175,8 @@
       // Charging in a golden aura (Impact Charge) at `goldTo`; trapped in a
       // bubble (Water Prison).
       gold: 0, goldTo: -1, bubble: 0,
+      // Brawls it can start whenever it likes (from Shadow Clone).
+      brawls: 0,
       // A shadow clone's place: `out` with no clone in it; `of`, the cat it's
       // a copy of; `life`, ticks it has left.
       out: false, of: -1, life: 0,
@@ -702,20 +706,8 @@
       return true
     }
     if (c.style === 'cozy') {
-      let target = null
-      if (theirs && dist(theirs, c) < sp.range && !isKeeper(theirs.i)) target = theirs
-      else {
-        const near = nearestFoe(s, c)
-        if (near.o && near.d < sp.range * 0.8 && near.o.fight === 0 && chasers[1 - c.team] === near.o.i) target = near.o
-      }
-      if (!target || target.fight > 0) return false
-      c.fight = target.fight = sp.fight
-      c.foe = target.i
-      target.foe = c.i
-      c.vx = c.vy = target.vx = target.vy = 0
-      if (b.owner === c.i || b.owner === target.i) loose(s, out, 220)
+      if (!brawl(s, out, c, chasers)) return false
       c.spellCd = cooldownOf(sp)
-      emit(s, out, { k: 'fight', a: c.i, b: target.i })
       return true
     }
     if (c.style === 'shadowClone') {
@@ -729,8 +721,9 @@
       const slot = c.slot === 3 ? 4 : 3
       Object.assign(place, blankCat(place.i, c.team, slot, null), {
         x: clamp(c.x + dir * 55, F.x0 + 40, F.x1 - 40), y: clamp(c.y + (c.y < F.mid ? 70 : -70), F.y0 + 10, F.y1 - 10),
-        face: dir, of: c.i, life: sp.lasts, dashCd: sec(1), tackleCd: sec(0.5),
+        face: dir, of: c.i, life: sp.lasts, dashCd: sec(1), tackleCd: sec(0.5), brawls: sp.brawls,
       })
+      c.brawls = sp.brawls // one each, not saved up
       c.spellCd = cooldownOf(sp)
       emit(s, out, { k: 'clone', a: c.i, b: place.i, x: place.x, y: place.y })
       return false
@@ -783,6 +776,29 @@
       return false
     }
     return false
+  }
+
+  // A Brawl (cozy's spell, or one from Shadow Clone): `c` starts a fight
+  // with the other team's cat on the ball, or the one chasing it, if near
+  // enough; both busy for a while, and the ball comes loose. True if it did.
+  function brawl(s, out, c, chasers) {
+    const b = s.ball, sp = SPELLS.cozy
+    const holder = b.owner >= 0 ? s.cats[b.owner] : null
+    const theirs = holder && holder.team !== c.team ? holder : null
+    let target = null
+    if (theirs && dist(theirs, c) < sp.range && !isKeeper(theirs.i)) target = theirs
+    else {
+      const near = nearestFoe(s, c)
+      if (near.o && near.d < sp.range * 0.8 && near.o.fight === 0 && chasers[1 - c.team] === near.o.i) target = near.o
+    }
+    if (!target || target.fight > 0) return false
+    c.fight = target.fight = sp.fight
+    c.foe = target.i
+    target.foe = c.i
+    c.vx = c.vy = target.vx = target.vy = 0
+    if (b.owner === c.i || b.owner === target.i) loose(s, out, 220)
+    emit(s, out, { k: 'fight', a: c.i, b: target.i })
+    return true
   }
 
   // Impact Charge, a tick of it: at the one with the ball, through anything
@@ -944,7 +960,7 @@
       s.shots = s.shots.filter((w) => w.to !== c.i)
       emit(s, out, { k: 'unclone', a: c.i, of: c.of, x: c.x, y: c.y })
       // Its team and `of` stay, for a goal its last kick goes in for.
-      Object.assign(c, { out: true, x: OFF, y: OFF, vx: 0, vy: 0, life: 0, stun: 0, fight: 0, foe: -1, scared: 0, fly: 0, gold: 0, goldTo: -1, bubble: 0, fire: 0, fireTo: -1, dash: 0 })
+      Object.assign(c, { out: true, x: OFF, y: OFF, vx: 0, vy: 0, life: 0, brawls: 0, stun: 0, fight: 0, foe: -1, scared: 0, fly: 0, gold: 0, goldTo: -1, bubble: 0, fire: 0, fireTo: -1, dash: 0 })
     }
   }
 
@@ -1154,6 +1170,10 @@
         }
         if (c.scared > 0) {
           flee(s, c)
+          continue
+        }
+        if (c.brawls > 0 && brawl(s, out, c, chasers)) {
+          c.brawls -= 1
           continue
         }
         if (c.style && c.spellCd === 0 && cast(s, out, c, chasers)) continue

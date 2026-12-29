@@ -79,7 +79,8 @@ const { CATFLIX } = require("../../shared/catflix/rules.js");
 // Football Mode (utils/catflix/football.js):
 //   GET  /football              the match, played on to now (a page with the tab
 //                               open asks every second or two; with nobody asking,
-//                               it stands still): { match }
+//                               it stands still): { match, streak }: who's
+//                               watching and what a goal pays now are in match
 const router = express.Router();
 router.use("/app", express.static(path.join(__dirname, "..", "public", "pet-forge"), { maxAge: 0 }));
 // Every pet's looks, for anyone too: the Games page shows the game's logo (the
@@ -256,6 +257,6 @@ router.post(
 );
 
 // ---- Football Mode ----
-router.get("/football", handle((req) => football.watch(req.user._id)));
+router.get("/football", handle((req) => football.watch(req.user._id, { name: req.user.username })));
 
 module.exports = router;

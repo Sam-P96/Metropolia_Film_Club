@@ -2,9 +2,11 @@
 // football-engine.js) on its own first, then the server's side
 // (utils/catflix/football.js) through the real API, against a real MongoDB:
 // it only plays while someone's watching, every goal pays the team that
-// scored 1% of their daily PP, and each member has one notification that
-// grows with every goal. Then Soccer Spells: bought in the shop, worn by a
-// pet in place of its room's spell, and the only spells house cats have.
+// scored 1% of their daily PP for each member watching, and each member has
+// one notification that grows with every goal. Then Soccer Spells: bought
+// in the shop, worn by a pet in place of its room's spell, and the only
+// spells house cats have. Then watching: an invite for everyone else, and
+// a free pack for watching 3 days in a row, once a week.
 //
 // From backend/, with a MongoDB running:
 //   PowerShell:  $env:MONGO_TEST_URI="mongodb://127.0.0.1:27017/kino_test"; npm test
@@ -110,7 +112,8 @@ describe("Football Mode's match (no database)", () => {
         assert.equal(s.cats[8].stun, engine.sec(3));
         assert.equal(s.cats[9].stun > engine.sec(3), true, "far away: still as it was");
         assert.equal(s.ball.owner, -1, "knocked loose");
-        assert.equal(s.cats[3].spellCd, engine.SPELLS.cooldown, "then 20 s before the next");
+        assert.equal(engine.SPELLS.cooldown, engine.sec(15));
+        assert.equal(s.cats[3].spellCd, engine.SPELLS.cooldown, "then 15 s before the next");
     });
 
     test("Cute: a charmed cat's next kick goes the opposite way", () => {
@@ -118,6 +121,7 @@ describe("Football Mode's match (no database)", () => {
         const s = moment({ free: [3, 8], style: { 3: "cute" }, at: { 3: [700, 760], 8: [520, 830] }, ball: 8 });
         const charm = until(s, 1, (e) => e.k === "charm");
         assert.equal(charm?.b, 8);
+        assert.equal(s.cats[3].spellCd, engine.sec(20), "Charm waits 20 s, not the 15 s other room spells do");
         s.cats[3].stun = 100000; // out of the way now
         const kicked = until(s, 400, (e) => e.k === "kick" && e.a === 8);
         assert.ok(kicked?.charmed, "the kick was the charmed one");
@@ -177,7 +181,7 @@ describe("Football Mode's match (no database)", () => {
         assert.deepEqual([s.cats[8].x, s.cats[8].y], [x, y], "busy fighting: going nowhere");
     });
 
-    test("Shadow Clone: a copy of the cat for 10 s, playing on its own; two at once at most; its goal is the cat's", () => {
+    test("Shadow Clone: a copy of the cat for 20 s, playing on its own; two at once at most; its goal is the cat's", () => {
         // Three cats with it, near the ball.
         const s = moment({ free: [2, 3, 4], style: { 2: "shadowClone", 3: "shadowClone", 4: "shadowClone" }, at: { 2: [1400, 700], 3: [1450, 850], 4: [1500, 950] } });
         const events = engine.step(s);
@@ -198,8 +202,9 @@ describe("Football Mode's match (no database)", () => {
         assert.notDeepEqual([clone.x - s.cats[clone.of].x, clone.y - s.cats[clone.of].y], [at[0] - s.cats[clone.of].x, at[1] - s.cats[clone.of].y]);
         // Its time up, it's gone, and the third gets its turn. (Everyone still meanwhile: no goal, which would end it early.)
         for (const c of s.cats) c.stumble = 100000;
-        const gone = until(s, engine.sec(10), (e) => e.k === "unclone");
-        assert.equal(gone?.a, clones[0].b, "gone after 10 s");
+        assert.equal(engine.SPELLS.shadowClone.lasts, engine.sec(20));
+        const gone = until(s, engine.sec(20), (e) => e.k === "unclone");
+        assert.equal(gone?.a, clones[0].b, "gone after 20 s");
         assert.equal(s.cats[gone.a].out, true);
         s.cats[waiting].stumble = 0;
         Object.assign(s.ball, { x: s.cats[waiting].x + 60, y: s.cats[waiting].y, vx: 0, vy: 0, z: 0, owner: -1 }); // the game near it
@@ -211,6 +216,32 @@ describe("Football Mode's match (no database)", () => {
         Object.assign(g.ball, { x: F.x1 - 40, y: F.mid, vx: 1200, vy: 0, owner: -1, last: 10, passTo: -1 });
         const goal = until(g, 5, (e) => e.k === "goal");
         assert.deepEqual([goal?.a, goal?.clone, goal?.team], [3, true, 0]);
+    });
+
+    test("Shadow Clone: the cat and its copy each get one Brawl, to start when they like, so two in all", () => {
+        const s = moment({ free: [3], style: { 3: "shadowClone" }, at: { 3: [1500, 800] } });
+        const made = until(s, 1, (e) => e.k === "clone");
+        const clone = s.cats[made.b];
+        assert.deepEqual([s.cats[3].brawls, clone.brawls], [1, 1], "one each");
+        [clone.x, clone.y] = [1500, 1300];
+        // One of theirs on the ball next to the cat: a Brawl, though the spell's 30 s wait has only just begun.
+        const near = (foe, to) => {
+            Object.assign(s.cats[foe], { stun: 0, x: to.x + 60, y: to.y });
+            Object.assign(s.ball, { owner: foe, last: foe, x: to.x + 60, y: to.y, vx: 0, vy: 0, z: 0 });
+            return until(s, 2, (e) => e.k === "fight");
+        };
+        let fight = near(8, s.cats[3]);
+        assert.deepEqual([fight?.a, fight?.b], [3, 8], "the cat's");
+        assert.equal(s.cats[3].fight, engine.SPELLS.cozy.fight);
+        assert.equal(s.cats[3].brawls, 0);
+        fight = near(7, clone);
+        assert.deepEqual([fight?.a, fight?.b], [clone.i, 7], "and its copy's");
+        assert.equal(clone.brawls, 0);
+        // Both used: no more till it's cast again.
+        engine.play(s, engine.sec(3.5));
+        assert.equal(near(9, s.cats[3]), null, "not the cat");
+        assert.equal(near(6, clone), null, "nor its copy");
+        assert.equal(clone.out, false, "still on the pitch");
     });
 
     test("Ki Wave: an orb of light where most of the other team are; every one of them it lands on is stunned for 5 s", () => {
@@ -405,14 +436,17 @@ describe("Football Mode on the server", { skip: !uri ? "set MONGO_TEST_URI to ru
         const conceded = (await live()).cats.slice((1 - first.team) * 5, (1 - first.team) * 5 + 5);
         for (const cat of scored.filter((c) => c.owner)) {
             const reviews = members.findIndex((u) => String(u._id) === String(cat.owner)) < 5 ? 250 : 0;
-            const want = Math.ceil(reviews * CATFLIX.football.goalShare);
+            // 1% of their daily PP for each member watching it go in.
+            const ours = (await live()).goals.filter((g) => g.team === first.team);
+            assert.ok(ours.every((g) => g.watching >= 1), "how many were watching, kept with each goal");
+            const want = ours.reduce((sum, g) => sum + Math.ceil(reviews * CATFLIX.football.goalShare * g.watching), 0);
             const user = await User.findById(cat.owner).lean();
-            const goals = (await live()).goals.filter((g) => g.team === first.team).length;
-            assert.equal(user.wallet.ppp, want * goals, `${cat.name}: ${want} P-PP a goal`);
+            const goals = ours.length;
+            assert.equal(user.wallet.ppp, want, `${cat.name}: ${want} P-PP from ${goals} goals`);
             assert.equal(await WalletTx.countDocuments({ user: cat.owner, reason: "catflixGoal" }), want ? goals : 0);
             const notes = await Notification.find({ recipient: cat.owner, type: "footballGoal" }).lean();
             assert.equal(notes.length, 1, "one notification");
-            assert.equal(notes[0].amount, want * goals);
+            assert.equal(notes[0].amount, want);
             assert.equal(notes[0].catflix.petName, cat.name);
         }
         for (const cat of conceded.filter((c) => c.owner)) {
@@ -546,6 +580,131 @@ describe("Football Mode on the server", { skip: !uri ? "set MONGO_TEST_URI to ru
         // A minute with nobody watching: the match stood still, and so did they.
         await football.watch(members[0]._id, { now: at(125000) });
         assert.deepEqual([(await meters(members[0])).happiness, (await meters(members[0])).confidence], [75, 12]);
+    });
+
+    test("watching together: every goal pays 1% of daily PP for each member watching it", async () => {
+        assert.equal(await football.goalWorth(members[0]._id), 3, "one watching: 1% of 250, rounded up");
+        assert.equal(await football.goalWorth(members[0]._id, 2), 5, "two: 2%");
+        assert.equal(await football.goalWorth(members[0]._id, 3), 8, "three: 3%, rounded up");
+        // Two members looking in turn: both are watching, and a goal pays for two.
+        await CatflixFootball.deleteMany({});
+        const start = Date.now() + 10 * 60 * 1000;
+        let m = null;
+        for (let look = 0; look < 600 && !(m?.goals ?? []).length; look++) {
+            const who = members[look % 2];
+            m = (await football.watch(who._id, { name: who.username, now: new Date(start + look * 1000) })).match;
+        }
+        assert.ok(m.goals.length, "a goal");
+        assert.equal(m.goals[0].watching, 2, "two watching when it went in");
+        assert.deepEqual(m.watching.map((w) => w.name).sort(), [members[0].username, members[1].username].sort());
+        assert.equal(m.watching.filter((w) => w.me).length, 1, "the one looking is marked");
+        assert.equal(m.share, 0.02, "a goal pays 2% now");
+    });
+
+    test("starting to watch invites everyone else, one notification each, back on top at most once an hour", async () => {
+        await CatflixFootball.deleteMany({});
+        await Notification.deleteMany({ type: "footballWatch" });
+        const start = Date.now() + 2 * 60 * 60 * 1000;
+        const at = (ms) => new Date(start + ms);
+        const [a, b, c] = members;
+        await football.watch(a._id, { name: a.username, now: at(0) });
+        const invites = async () => Notification.find({ type: "footballWatch" }).lean();
+        let notes = await invites();
+        assert.equal(notes.length, members.length - 1, "everyone but the one watching");
+        assert.ok(notes.every((n) => String(n.actors[0]) === String(a._id) && n.at.getTime() === start));
+        // Watching on: nobody's asked again.
+        await football.watch(a._id, { name: a.username, now: at(5000) });
+        assert.equal((await invites()).length, members.length - 1);
+        // Someone else starts watching too: everyone but the two of them hears who, but it's not back on top within the hour.
+        await football.watch(b._id, { name: b.username, now: at(6000) });
+        notes = await invites();
+        assert.equal(notes.length, members.length - 1, "not the first watcher: they're watching");
+        assert.ok(!notes.some((n) => String(n.recipient) === String(a._id)));
+        const forC = notes.find((n) => String(n.recipient) === String(c._id));
+        assert.equal(String(forC.actors[0]), String(b._id), "the latest to start watching");
+        assert.equal(forC.at.getTime(), start, "not back on top within the hour");
+        assert.equal(notes.filter((n) => String(n.recipient) === String(b._id)).length, 1, "the second watcher keeps the one they had");
+        // On the Notifications page: who's watching right now (not the reader).
+        const feed = await fetch(`${base.replace("/catflix", "/feed")}?filter=games`, { headers: { Authorization: `Bearer ${tokens.get(String(c._id))}` } });
+        const item = (await feed.json()).items.find((entry) => entry.type === "footballWatch");
+        assert.ok(item);
+        assert.equal(item.actors[0].username, b.username);
+        // An hour later, someone starts again: back on top for everyone else.
+        await football.watch(c._id, { name: c.username, now: at(61 * 60 * 1000) });
+        const later = (await invites()).find((n) => String(n.recipient) === String(a._id));
+        assert.equal(later.at.getTime(), start + 61 * 60 * 1000);
+        assert.equal(String(later.actors[0]), String(c._id));
+    });
+
+    test("watch streak: 5 minutes a day, 3 days in a row, a free Single Pack once a week; a streak is the week's it starts in", async () => {
+        const CatflixPlayer = require("../models/catflixPlayerModel");
+        const S = CATFLIX.football.watchStreak;
+        assert.deepEqual([S.minutes, S.days, S.pack], [5, 3, "single"]);
+        let n = 0;
+        const viewer = async () => User.create({ username: `watcher${++n}`, email: `w${n}@test.invalid`, password: "x" });
+        // `day` ("2027-01-08"), from `hour` in Helsinki (UTC+2 in January): a look every 5 s for `minutes`.
+        const watchDay = async (user, day, minutes = S.minutes, hour = 12) => {
+            const noon = Date.parse(`${day}T${String(hour - 2).padStart(2, "0")}:00:00Z`);
+            let last;
+            for (let s = 0; s <= minutes * 60; s += 5) last = await football.watchLook(user._id, new Date(noon + s * 1000));
+            return last.streak;
+        };
+        const packs = async (user) => (await CatflixPlayer.findOne({ user: user._id }).lean()).packs.single;
+        const notes = async (user) => Notification.find({ recipient: user._id, type: "footballStreak" }).lean();
+        assert.equal(football.weekOf("2027-01-10"), "2027-01-04", "Sunday's week starts on Monday");
+        assert.equal(football.weekOf("2027-01-11"), "2027-01-11");
+
+        // Friday, Saturday, Sunday: a pack. Monday to Wednesday: next week's.
+        const a = await viewer();
+        let st = await watchDay(a, "2027-01-08");
+        assert.deepEqual([st.today, st.days, st.ms, st.weekDone, st.earned], [true, 1, S.minutes * 60000, false, false]);
+        assert.equal((await watchDay(a, "2027-01-09")).days, 2);
+        st = await watchDay(a, "2027-01-10");
+        assert.deepEqual([st.earned, st.weekDone, st.days], [true, true, 3], "3 days in a row");
+        assert.equal(await packs(a), 1);
+        const [note] = await notes(a);
+        assert.equal(note.packKind, "single", "and a notification");
+        for (const day of ["2027-01-11", "2027-01-12"]) await watchDay(a, day);
+        assert.equal((await watchDay(a, "2027-01-13")).earned, true, "next week's");
+        assert.equal(await packs(a), 2);
+        assert.equal((await notes(a)).length, 2);
+
+        // Saturday to Monday is the week it started in: Tuesday to Thursday is still next week's; then not again that week.
+        const b = await viewer();
+        for (const day of ["2027-01-09", "2027-01-10"]) await watchDay(b, day);
+        st = await watchDay(b, "2027-01-11");
+        assert.equal(st.earned, true, "Saturday to Monday");
+        assert.equal(st.weekDone, false, "it was last week's: this week's is still to be had");
+        assert.equal(st.days, 3, "today shows the streak done");
+        assert.equal((await watchDay(b, "2027-01-12", 1)).days, 0, "and the next one starts the day after");
+        for (const day of ["2027-01-12", "2027-01-13"]) await watchDay(b, day, S.minutes, 15);
+        assert.equal((await watchDay(b, "2027-01-14")).earned, true, "Tuesday to Thursday, this week's");
+        for (const day of ["2027-01-15", "2027-01-16", "2027-01-17"]) assert.equal((await watchDay(b, day)).earned, false, "once a week");
+        assert.equal(await packs(b), 2);
+
+        // A day missed starts it again; 4 minutes isn't a day.
+        const c = await viewer();
+        for (const day of ["2027-01-04", "2027-01-05"]) await watchDay(c, day);
+        assert.equal((await watchDay(c, "2027-01-07")).days, 1, "Wednesday missed: Thursday starts again");
+        assert.equal((await watchDay(c, "2027-01-08", 4)).today, false, "4 minutes: not yet");
+        st = await watchDay(c, "2027-01-08", 1, 15);
+        assert.deepEqual([st.today, st.days], [true, 2], "a minute more in the afternoon makes Friday's 5");
+        assert.equal(await packs(c), 0);
+        st = await watchDay(c, "2027-01-09");
+        assert.deepEqual([st.days, st.earned], [3, true], "Thursday to Saturday");
+
+        // Watching with a break of more than a few seconds: the break isn't watching.
+        const d = await viewer();
+        const noon = Date.parse("2027-01-04T10:00:00Z");
+        await football.watchLook(d._id, new Date(noon));
+        await football.watchLook(d._id, new Date(noon + 5000));
+        st = (await football.watchLook(d._id, new Date(noon + 65000))).streak;
+        assert.equal(st.ms, 5000, "a minute away isn't a minute watched");
+
+        // And the page gets it with the match.
+        const { status, body } = await call(members[0], "GET", "/football");
+        assert.equal(status, 200);
+        assert.deepEqual(Object.keys(body.streak).sort(), ["days", "earned", "ms", "need", "of", "pack", "today", "weekDone"]);
     });
 
     test("only for members who are logged in", async () => {

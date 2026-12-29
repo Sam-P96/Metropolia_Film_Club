@@ -3588,9 +3588,9 @@ $('shopCrystals').addEventListener('click',async e=>{const b=e.target.closest('[
 // server charges them). A cat wears one in the Pet tab, in the place of the spell it gets from its room; what each one
 // does is the engine's (football-engine.js SPELLS).
 const SOCCER={
-  shadowClone:{l:'Shadow Clone',icon:'👥',c:'#a35cff',price:1000,tip:'A copy of your cat plays with it for 10\u00a0s',
-    how:'Your cat splits off a shadow copy of itself, which plays on its own for 10 seconds: it runs, passes, tackles and shoots like any other cat on the team, and its goals count as your cat’s. Only 2 shadow clones can be on the pitch at once: when there are already 2, your cat waits its turn.',
-    facts:['Every 30 s','Lasts 10 s','At most 2 on the pitch']},
+  shadowClone:{l:'Shadow Clone',icon:'👥',c:'#a35cff',price:1000,tip:'A copy of your cat plays with it for 20\u00a0s, and each of them gets a Brawl',
+    how:'Your cat splits off a shadow copy of itself, which plays on its own for 20 seconds: it runs, passes, tackles and shoots like any other cat on the team, and its goals count as your cat’s. Your cat and its copy each get one 🥊 Brawl to start when they like, so 2 in all: a fight with a cat of the other team that keeps them both busy for 3 seconds and knocks the ball loose. Only 2 shadow clones can be on the pitch at once: when there are already 2, your cat waits its turn.',
+    facts:['Every 30 s','Lasts 20 s','A Brawl each','At most 2 on the pitch']},
   kiWave:{l:'Ki Wave',icon:'🔆',c:'#ffd23f',price:1000,tip:'An orb of light that stuns where it lands',
     how:'Your cat fires an orb of light at the other team. Where it lands it bursts, and every cat of theirs caught in the blast is stunned for 5 seconds and drops the ball.',
     facts:['Every 15 s','Stuns for 5 s','Only hits the other team']},
@@ -4559,7 +4559,7 @@ const footSig=s=>`${s.rng}:${s.ball.x}:${s.ball.y}:${s.score[0]}:${s.score[1]}`;
 async function footPoll(){
   clearTimeout(FB.pollT);if(!FB.polling)return;
   if(!document.hidden&&!FB.asking){FB.asking=true;
-    try{const d=await cfx('/football');if(FB.polling)footApply(d.match);FB.note='';}
+    try{const d=await cfx('/football');if(FB.polling){footApply(d.match);footStreak(d);}FB.note='';}
     catch(e){FB.note=e.status===401?'Log in to watch Football Mode.':'Can’t reach the match: '+e.message;footBar();}
     FB.asking=false;}
   if(FB.polling)FB.pollT=setTimeout(footPoll,1500);
@@ -5082,23 +5082,47 @@ function fbHud(g,S,now,P,B){
     const left=FB.match&&FB.match.nextIn!==null?Math.max(0,Math.ceil((FB.match.nextIn-(performance.now()-FB.gotAt))/1000)):0;g.fillText(`${win} The next match starts in ${left} s.`,W/2,H*.6);}
 }
 
+// ---- under that: who's watching, and your watch streak ----
+// Who's watching now, and what a goal pays with them all (1% of daily PP each); then today's minutes (of 5), the days
+// in a row (of 3) towards this week's free pack, or that it's had. `d`: GET /football's answer.
+const fbMin=ms=>`${Math.floor(ms/60000)}:${String(Math.floor(ms/1000)%60).padStart(2,'0')}`;
+const fbNameList=n=>n.length<=2?n.join(' and '):`${n.slice(0,2).join(', ')} and ${n.length-2} other${n.length===3?'':'s'}`;
+function footStreak(d){
+  const el=$('footStreak'),m=d&&d.match,st=d&&d.streak;if(!el)return;if(!m||!st){el.hidden=true;return;}el.hidden=false;
+  const w=m.watching||[],others=w.filter(x=>!x.me).map(x=>esc(x.name)),pct=Math.round((m.share||0.01)*100);
+  $('footWatching').innerHTML=`<span class="fsic" aria-hidden="true">👀</span><span><b>${w.length||1} watching</b>${others.length?`: you and ${fbNameList(others)}`:': just you'}
+    · every goal pays <b>${pct}%</b> of daily PP <small>(1% for each of you watching)</small></span>`;
+  const pack=(GACHA.packs[st.pack]||{l:'Single Pack'}).l,filled=st.weekDone?st.of:Math.min(st.days,st.of);
+  const status=st.today&&st.days>=st.of?`✓ ${st.of} days in a row: your free ${pack} is in the Shop. The next streak starts tomorrow.`
+    :st.weekDone?`✓ This week’s ${pack} is yours. A streak that starts on Monday counts for next week’s.`
+    :st.today?`Today counts: ${st.days} of ${st.of} days in a row. Come back tomorrow.`
+    :`${fbMin(st.need-st.ms)} more today makes it ${st.days+1} of ${st.of}.`;
+  $('footStreakRow').innerHTML=`<span class="fsic" aria-hidden="true">🎁</span><span class="fsmain"><span><b>Weekly ${pack}</b>: ${Math.round(st.need/60000)} min a day, ${st.of} days in a row</span>
+    <span class="fsbar" role="img" aria-label="Today: ${fbMin(st.ms)} of ${fbMin(st.need)}"><i style="width:${(st.ms/st.need*100).toFixed(1)}%"></i></span><span>Today ${fbMin(st.ms)} / ${fbMin(st.need)}</span>
+    <span class="fsdots" role="img" aria-label="${filled} of ${st.of} days">${Array.from({length:st.of},(_,i)=>`<i class="${i<filled?'on':''}"></i>`).join('')}</span><small>${status}</small></span>`;
+  if(st.earned){toast(`🎁 ${st.of} days in a row: a free ${pack}! Open it in the Shop`);liveRefresh();}
+}
+
 // ---- under the game: who's followed, the teams, how it works ----
+const CATFLIX_FOOT={minutes:5,days:3};   // shared/catflix/rules.js football.watchStreak (the server's)
 function footBar(){
   const m=FB.match,b=$('footFollow');if(!b)return;
   const c=FB.follow>=0&&m?m.cats[FB.follow]:null,mine=m?m.cats.find(x=>x.mine):null,el=$('footNote');
   b.textContent=c?`📍 Following ${c.name} · tap for the ball`:mine?`⚽ Following the ball · tap for ${mine.name}`:'⚽ Following the ball';b.setAttribute('aria-pressed',String(Boolean(c)));
-  el.textContent=FB.note||(!m?'':mine?`${mine.name} is playing for ${fbTeamName(mine.i<5?0:1)}!${m.earned?` +${fmt(m.earned)} P-PP from goals so far.`:' Every goal its team scores pays you 1% of your daily PP.'}`:
-    'The cats are members’ own. When a team scores, its members get 1% of their daily PP, watching or not.');
+  el.textContent=FB.note||(!m?'':mine?`${mine.name} is playing for ${fbTeamName(mine.i<5?0:1)}!${m.earned?` +${fmt(m.earned)} P-PP from goals so far.`:' Every goal its team scores pays you 1% of your daily PP for each member watching.'}`:
+    'The cats are members’ own. When a team scores, its members get 1% of their daily PP for each member watching, watching or not.');
 }
 function footPopRender(){
   const box=$('footPop');if(!box||!FB.popOpen)return;const m=FB.match;
   const body=box.querySelector('.footbody');if(!m){body.innerHTML='<p class="note">Finding the match…</p>';return;}
   if(FB.pop==='how'){body.innerHTML=`<div class="howto"><p>One match at a time, 5 cats a side, played by members’ own cats (and house cats when there aren’t enough). It only plays while someone has Football Mode open; it’s fine to leave it running.</p>
-    <ul><li><b>Goals pay:</b> every member on the team that scores gets 1% of their daily PP as P-PP, even if they aren’t watching. You get one notification, which grows with every goal (and buzzes at most once an hour).</li>
+    <ul><li><b>Goals pay:</b> every member on the team that scores gets 1% of their daily PP as P-PP for each member watching when it goes in (3% with three of you watching), even if they aren’t watching. You get one notification, which grows with every goal (and buzzes at most once an hour).</li>
+    <li><b>Watch together:</b> when you start watching, everyone else is asked to come and watch with you (one notification each, at most once an hour).</li>
+    <li><b>Weekly pack:</b> watch ${CATFLIX_FOOT.minutes} minutes a day, ${CATFLIX_FOOT.days} days in a row, for a free Single Spell Pack, once a week (Monday to Sunday). A streak counts for the week it starts in: one from Saturday to Monday is that week’s, and next week’s is still to be had. Your minutes and days are under the game.</li>
     <li><b>Playing does a cat good:</b> every member’s cat on the pitch gets 1 happiness every second it plays and 2 confidence every minute (up to 100).</li>
     <li><b>The cats</b> run, dribble, pass, back-heel, dash for the ball, steal it and jump over it. Each keeper blocks shots, but half of them go straight through it.</li>
-    <li><b>Spells</b> come from the room each cat has in the Pet tab, each one every 20 seconds. ⚡ Lightning (Sci-fi): every cat nearby is stunned for 3 s. 💗 Charm (Cute): a cat on the other team kicks its next kick the wrong way. 🔥 Fire Dash (Punk): a tackle dash that leaves fire no other cat can cross for 5 s; whoever it hits is stunned for 5 s and loses the ball. 🌀 Shadow Portal (Gothic): through a portal the way it’s going; cats near it run off scared for 2 s. 🥊 Brawl (Cozy): a fight with a cat on the other team, both busy for 3 s.</li>
-    <li><b>Soccer Spells</b> (from the Shop, 1,000 PP each, worn in the Pet tab) take the place of the room’s spell. 👥 Shadow Clone (every 30 s): a copy of the cat that plays by itself for 10 s, at most 2 on the pitch. 🔆 Ki Wave (every 15 s): an orb of light that stuns every cat on the other team where it lands for 5 s. 💥 Impact Charge (every 10 s): a golden dash that takes the ball and knocks its cat flying to the edge of the pitch, and any cat of theirs it flies into, to lie there stunned for 2 s. 🫧 Water Prison (every 25 s): a bubble that holds a cat for 10 s. House cats only use Soccer Spells.</li>
+    <li><b>Spells</b> come from the room each cat has in the Pet tab, each one every 15 seconds (Charm every 20). ⚡ Lightning (Sci-fi): every cat nearby is stunned for 3 s. 💗 Charm (Cute): a cat on the other team kicks its next kick the wrong way. 🔥 Fire Dash (Punk): a tackle dash that leaves fire no other cat can cross for 5 s; whoever it hits is stunned for 5 s and loses the ball. 🌀 Shadow Portal (Gothic): through a portal the way it’s going; cats near it run off scared for 2 s. 🥊 Brawl (Cozy): a fight with a cat on the other team, both busy for 3 s.</li>
+    <li><b>Soccer Spells</b> (from the Shop, 1,000 PP each, worn in the Pet tab) take the place of the room’s spell. 👥 Shadow Clone (every 30 s): a copy of the cat that plays by itself for 20 s, at most 2 on the pitch; the cat and its copy each get one 🥊 Brawl to use when they like. 🔆 Ki Wave (every 15 s): an orb of light that stuns every cat on the other team where it lands for 5 s. 💥 Impact Charge (every 10 s): a golden dash that takes the ball and knocks its cat flying to the edge of the pitch, and any cat of theirs it flies into, to lie there stunned for 2 s. 🫧 Water Prison (every 25 s): a bubble that holds a cat for 10 s. House cats only use Soccer Spells.</li>
     <li><b>Watching:</b> tap a cat to follow it, tap it again (or the ball button) to follow the ball. The map at the bottom shows the whole pitch.</li>
     <li>5 minutes a match, on the Stadium, the Underwater Stadium or the Space Stadium, then new cats and a new match.</li></ul></div>`;return;}
   const team=t=>{const rows=m.cats.filter(c=>c.i<5===(t===0)).map(c=>{const sp=FE.SPELLS[c.style];

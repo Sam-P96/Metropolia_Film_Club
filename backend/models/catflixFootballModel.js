@@ -38,11 +38,16 @@ const catflixFootballSchema = new Schema(
         status: { type: String, enum: ["playing", "over"], default: "playing" },
         endedAt: { type: Date, default: null },
         score: { type: [Number], default: [0, 0] },
-        // Every goal: its tick, the team, who scored (a cat's number) and
-        // whether it was an own goal.
-        goals: { type: [{ _id: false, t: Number, team: Number, a: Number, own: Boolean }], default: [] },
+        // Every goal: its tick, the team, who scored (a cat's number),
+        // whether it was an own goal, and how many members were watching
+        // (what it paid: goalShare for each).
+        goals: { type: [{ _id: false, t: Number, team: Number, a: Number, own: Boolean, watching: Number }], default: [] },
         // The P-PP each member's been paid in this match, by their user id.
         paid: { type: Map, of: Number, default: () => new Map() },
+        // Who's had the tab open, by user id: { at, name }, when they last
+        // looked (written at most every few seconds) and their username.
+        // Watching now: looked in the last pauseMs.
+        viewers: { type: Object, default: () => ({}) },
     },
     { timestamps: true, minimize: false }
 );

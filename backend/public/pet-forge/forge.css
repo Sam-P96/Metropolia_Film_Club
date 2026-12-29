@@ -454,10 +454,23 @@ html.fit #runWrap{margin:0;flex:none;width:var(--run-w);max-width:none}   /* 96p
 
 /* Football Mode (the game only): its window on the pitch, Explore's shape; under it, who's being followed, the
    teams and how it works, and a line on your cat */
-html.fit #footWrap{margin:0;flex:none;width:min(100cqw,calc((100cqh - 92px) * 1254 / 1004))}   /* 92px: the bar under it */
+html.fit #footWrap{margin:0;flex:none;width:min(100cqw,calc((100cqh - 176px) * 1254 / 1004))}   /* 176px: the bar and the streak box under it */
 #footWrap{background:#0c0a14}
 #footCanvas{display:block;width:100%;cursor:pointer;touch-action:manipulation}
-.footbar{box-sizing:border-box;width:min(100cqw,calc((100cqh - 92px) * 1254 / 1004));gap:8px}
+.footbar,.footstreak{box-sizing:border-box;width:min(100cqw,calc((100cqh - 176px) * 1254 / 1004));gap:8px}
+/* Who's watching, and the watch streak: a line each */
+.footstreak{display:flex;flex-direction:column;gap:6px;padding:8px 12px;font-size:13px}
+html.fit .gamestage>.footstreak{flex:none}
+.footstreak[hidden]{display:none}
+.fsrow{display:flex;align-items:center;gap:8px;line-height:1.35;min-width:0}
+.fsrow .fsic{flex:none;font-size:18px}
+.fsrow small{color:var(--mute)}
+.fsrow .fsmain{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-width:0}
+.fsbar{display:inline-block;width:96px;height:8px;border-radius:5px;background:rgba(255,255,255,.1);overflow:hidden}
+.fsbar i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,#ff9a3d,#ffd86b)}
+.fsdots{display:inline-flex;gap:4px}
+.fsdots i{width:10px;height:10px;border-radius:50%;border:1.5px solid #ffd86b;box-sizing:border-box}
+.fsdots i.on{background:#ffd86b}
 .footbar .note{width:100%;margin:0;text-align:center;font-size:12.5px;line-height:1.35}
 #footFollow[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
 .footteams{display:grid;grid-template-columns:1fr 1fr;gap:12px}

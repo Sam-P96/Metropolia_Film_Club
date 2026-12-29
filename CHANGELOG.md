@@ -103,32 +103,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dribble, pass, back-heel, dash for the ball, steal it from each other
   and jump over it; each team has a keeper, which blocks shots but lets
   half of them straight through. Each cat has a spell from the room it
-  has in the Pet tab, every 20 seconds: Sci-fi lightning stuns every cat
-  near it for 3 seconds; a Cute charm makes a cat on the other team kick
-  its next kick the wrong way; a Punk fire dash tackles whoever has the
-  ball, leaving fire no other cat can cross for 5 seconds, and stuns
-  whoever it hits for 5 seconds; a Gothic shadow portal takes it the way
-  it's going, and cats near it run off scared for 2 seconds; a Cozy
-  brawl keeps it and a cat on the other team busy fighting for 3
-  seconds. A match lasts 5 minutes, then the score shows and a new match
-  starts with new cats. The server plays it
+  has in the Pet tab, every 15 seconds (a Cute charm every 20): Sci-fi
+  lightning stuns every cat near it for 3 seconds; a Cute charm makes a
+  cat on the other team kick its next kick the wrong way; a Punk fire
+  dash tackles whoever has the ball, leaving fire no other cat can cross
+  for 5 seconds, and stuns whoever it hits for 5 seconds; a Gothic
+  shadow portal takes it the way it's going, and cats near it run off
+  scared for 2 seconds; a Cozy brawl keeps it and a cat on the other
+  team busy fighting for 3 seconds. A match lasts 5 minutes, then the
+  score shows and a new match starts with new cats. The server plays it
   (`backend/utils/catflix/football.js`, with the same engine as the
   page, `backend/public/pet-forge/football-engine.js`), and only while
-  someone has the tab open. Every goal pays each member on the scoring team 1%
-  of their daily PP as P-PP, watching or not. Each member gets one
-  notification for it, which grows with every goal (how much so far,
-  from how many goals, and the latest), and comes back to the top of
-  Notifications, and to their phone, at most once an hour. Playing does
-  a cat good, too: every member's cat on the pitch gets 1 happiness
-  every second it plays and 2 confidence every minute (up to 100).
+  someone has the tab open. Every goal pays each member on the scoring
+  team, watching or not, 1% of their daily PP as P-PP for each member
+  watching it go in (2% with two watching, and so on). Each member gets
+  one notification for it, which grows with every goal (how much so
+  far, from how many goals, and the latest), and comes back to the top
+  of Notifications, and to their phone, at most once an hour. When
+  someone starts watching, every member who isn't watching gets a
+  notification to come and watch together, showing who's watching right
+  now (one each, back on top and to their phone at most once an hour,
+  with its own switch in Push notifications). Watching Football Mode 5
+  minutes a day, 3 days in a row, gets a free Single Spell Pack once a
+  week (Monday to Sunday), with a notification. A streak counts for the
+  week it starts in, so Saturday to Monday is that week's, and the next
+  streak starts the day after. A panel under the match shows who's
+  watching, what a goal pays now, today's minutes and the days in a
+  row. Playing does a cat good, too: every member's cat on the pitch
+  gets 1 happiness every second it plays and 2 confidence every minute
+  (up to 100).
 - Catflix No Chill: Soccer Spells, spell cards for Football Mode in the
   Shop, 1,000 PP (or P-PP) each and kept for good. Tapping one opens a
   window with how it works, a little animated match showing it, and
   Confirm buy or Cancel. A cat wears one at a time, from the new Soccer
   Spells box under Stats in the Pet tab, in place of its room's spell
   (from its next match); house cats only use Soccer Spells. Shadow Clone
-  (every 30 seconds): a copy of the cat that plays on its own for 10
-  seconds, at most 2 on the pitch at once, the rest waiting their turn.
+  (every 30 seconds): a copy of the cat that plays on its own for 20
+  seconds, at most 2 on the pitch at once, the rest waiting their turn;
+  the cat and its copy each get one Brawl to start when they like.
   Ki Wave (every 15 seconds): an orb of light that stuns every cat on
   the other team where it lands for 5 seconds. Impact Charge (every 10
   seconds): a golden dash that takes the ball and knocks its cat flying

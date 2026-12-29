@@ -254,7 +254,13 @@ const KITTY_RACE_TYPES = ["kittyRaceInvite"];
 //   footballGoal  their cat's team scored. One each, growing with every
 //                 goal: `amount` is all the P-PP goals have paid them,
 //                 `football` the latest goal, `catflix` the cat. No review.
-const FOOTBALL_TYPES = ["footballGoal"];
+//   footballWatch   `actors[0]` started watching (the latest to): come and
+//                   watch too, every goal pays more for each member
+//                   watching. One each, back to the top at most once an
+//                   hour (utils/notify.js noteFootballWatching).
+//   footballStreak  they watched 5 minutes a day, 3 days in a row: a free
+//                   booster pack (`packKind`), once a week.
+const FOOTBALL_TYPES = ["footballGoal", "footballWatch", "footballStreak"];
 
 // Box Office Scratch's Golden Rush (utils/scratch.js goldenRushNotice):
 //   goldenRush  a Golden Rush window has started, `rush.from` to `rush.to`:
