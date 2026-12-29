@@ -226,7 +226,7 @@ describe("Football Mode's match (no database)", () => {
         assert.equal(s.cats[4].stun, 0);
     });
 
-    test("Impact Charge: a golden dash takes the ball and knocks its cat flying to the edge, and whoever of its team it flies into, stunned there for 9 s", () => {
+    test("Impact Charge: a golden dash takes the ball and knocks its cat flying to the edge, and whoever of its team it flies into, stunned there for 5 s", () => {
         // Cat 8 has the ball; its teammate 9 is behind it, and cat 4 (the charging cat's own team) beside the way.
         const s = moment({ free: [3], style: { 3: "impactCharge" }, at: { 3: [1300, 800], 8: [1600, 800], 9: [1900, 800], 4: [2200, 900] }, ball: 8 });
         for (const i of [8, 9]) {
@@ -249,12 +249,14 @@ describe("Football Mode's match (no database)", () => {
             assert.equal(s.cats[i].y, 800);
         }
         assert.deepEqual([s.cats[4].x, s.cats[4].y, s.cats[4].fly], [2200, 900, 0], "the charging cat's teammate: left alone");
-        assert.equal(s.cats[3].spellCd > engine.SPELLS.impactCharge.cooldown - engine.sec(5), true, "15 s before the next");
-        // There they lie, stunned for 9 s (free to go after that: nothing else holds them).
+        assert.equal(s.cats[3].spellCd > engine.SPELLS.impactCharge.cooldown - engine.sec(5), true, "10 s before the next");
+        // There they lie, stunned for 5 s (free to go after that: nothing else holds them).
+        const lie = engine.SPELLS.impactCharge.stun;
+        assert.equal(lie, engine.sec(5));
         s.cats[3].stun = 100000;
         for (const i of [8, 9]) {
             s.cats[i].stumble = 0;
-            assert.ok(s.cats[i].stun > engine.sec(9) - engine.sec(3) && s.cats[i].stun <= engine.sec(9), `stunned for 9 s from landing (${s.cats[i].stun} ticks left)`);
+            assert.ok(s.cats[i].stun > lie - engine.sec(3) && s.cats[i].stun <= lie, `stunned for 5 s from landing (${s.cats[i].stun} ticks left)`);
         }
         until(s, Math.min(s.cats[8].stun, s.cats[9].stun) - 1, () => false);
         for (const i of [8, 9]) {
@@ -262,24 +264,25 @@ describe("Football Mode's match (no database)", () => {
             assert.equal(s.cats[i].x, F.x1 - 20, "still at the edge");
         }
         until(s, engine.sec(0.5), () => false);
-        for (const i of [8, 9]) assert.equal(s.cats[i].stun, 0, "after 9 s, free");
+        for (const i of [8, 9]) assert.equal(s.cats[i].stun, 0, "after 5 s, free");
     });
 
-    test("Water Prison: a bubble traps a cat of the other team for 10 s, and the ball comes loose", () => {
+    test("Water Prison: a bubble traps a cat of the other team for 5 s, and the ball comes loose", () => {
         const s = moment({ free: [3, 8], style: { 3: "waterPrison" }, at: { 3: [1300, 800], 8: [1750, 800] }, ball: 8 });
         const shot = until(s, 1, (e) => e.k === "bubble");
         assert.deepEqual([shot?.a, shot?.b], [3, 8]);
-        assert.equal(s.cats[3].spellCd, engine.SPELLS.waterPrison.cooldown, "then 30 s before the next");
+        assert.equal(s.cats[3].spellCd, engine.SPELLS.waterPrison.cooldown, "then 25 s before the next");
+        assert.deepEqual([engine.SPELLS.waterPrison.cooldown, engine.SPELLS.waterPrison.lasts], [engine.sec(25), engine.sec(5)]);
         const trap = until(s, engine.sec(2), (e) => e.k === "trap");
         assert.equal(trap?.b, 8);
         assert.equal(s.cats[8].bubble, engine.SPELLS.waterPrison.lasts);
         assert.notEqual(s.ball.owner, 8, "the ball came loose");
         s.cats[3].stumble = 100000; // no goal (which would end it early) while it waits
         const [x, y] = [s.cats[8].x, s.cats[8].y];
-        engine.play(s, engine.sec(5));
+        engine.play(s, engine.sec(4.5));
         assert.deepEqual([s.cats[8].x, s.cats[8].y], [x, y], "trapped: going nowhere");
-        const pop = until(s, engine.sec(6), (e) => e.k === "pop");
-        assert.equal(pop?.a, 8, "out again after 10 s");
+        const pop = until(s, engine.sec(1), (e) => e.k === "pop");
+        assert.equal(pop?.a, 8, "out again after 5 s");
     });
 });
 

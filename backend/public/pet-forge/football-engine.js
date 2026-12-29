@@ -98,9 +98,9 @@
     // the ball's the cat's, and they're knocked flying away from it, straight
     // on to the edge of the pitch at `fly` px/s. Any of their team they fly
     // into go flying the same way.
-    impactCharge: { name: 'Impact Charge', icon: '💥', cooldown: sec(15), range: 540, speed: 1100, lasts: sec(1), hit: 50, fly: 1500, stun: sec(9) },   // `stun`: how long it lies at the edge
+    impactCharge: { name: 'Impact Charge', icon: '💥', cooldown: sec(10), range: 540, speed: 1100, lasts: sec(1), hit: 50, fly: 1500, stun: sec(5) },   // `stun`: how long it lies at the edge
     // A bubble shot at a cat of the other team: trapped in it for `lasts`.
-    waterPrison: { name: 'Water Prison', icon: '🫧', cooldown: sec(30), range: 700, speed: 760, lasts: sec(10) },
+    waterPrison: { name: 'Water Prison', icon: '🫧', cooldown: sec(25), range: 700, speed: 760, lasts: sec(5) },
   }
   const cooldownOf = (sp) => sp.cooldown ?? SPELLS.cooldown
   // Places for shadow clones: cats 10 and 11, off the pitch (`out`) until
@@ -863,7 +863,7 @@
     if (nx !== tx || ny !== ty || c.fly <= 0) {
       c.fly = 0
       c.vx = c.vy = 0
-      c.stun = Math.max(c.stun, SPELLS.impactCharge.stun)   // lies there stunned, 9 s
+      c.stun = Math.max(c.stun, SPELLS.impactCharge.stun)   // lies there stunned
       c.landed = sec(1)
       emit(s, out, { k: 'land', a: c.i, x: c.x, y: c.y })
     }
