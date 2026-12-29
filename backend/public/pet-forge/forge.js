@@ -3588,7 +3588,7 @@ $('shopCrystals').addEventListener('click',async e=>{const b=e.target.closest('[
 // server charges them). A cat wears one in the Pet tab, in the place of the spell it gets from its room; what each one
 // does is the engine's (football-engine.js SPELLS).
 const SOCCER={
-  shadowClone:{l:'Shadow Clone',icon:'👥',c:'#a35cff',price:1000,tip:'A copy of your cat plays with it for 10 s',
+  shadowClone:{l:'Shadow Clone',icon:'👥',c:'#a35cff',price:1000,tip:'A copy of your cat plays with it for 10\u00a0s',
     how:'Your cat splits off a shadow copy of itself, which plays on its own for 10 seconds: it runs, passes, tackles and shoots like any other cat on the team, and its goals count as your cat’s. Only 2 shadow clones can be on the pitch at once: when there are already 2, your cat waits its turn.',
     facts:['Every 30 s','Lasts 10 s','At most 2 on the pitch']},
   kiWave:{l:'Ki Wave',icon:'🔆',c:'#ffd23f',price:1000,tip:'An orb of light that stuns where it lands',
@@ -3597,7 +3597,7 @@ const SOCCER={
   impactCharge:{l:'Impact Charge',icon:'💥',c:'#ffb52e',price:1000,tip:'A golden dash that knocks a cat to the edge',
     how:'Wrapped in a golden aura, your cat charges at the cat on the ball, takes the ball and knocks it flying the way the charge came, all the way to the edge of the pitch (never into a corner). Any other cat of theirs it flies into gets knocked along with it.',
     facts:['Every 15 s','Steals the ball','Never at a keeper']},
-  waterPrison:{l:'Water Prison',icon:'🫧',c:'#5ec8ff',price:1000,tip:'Traps a cat in a bubble for 10 s',
+  waterPrison:{l:'Water Prison',icon:'🫧',c:'#5ec8ff',price:1000,tip:'Traps a cat in a bubble for 10\u00a0s',
     how:'Your cat blows a bubble that chases a cat on the other team (the one on the ball, when it can) and traps it for 10 seconds. It floats there, out of the game, and drops the ball.',
     facts:['Every 30 s','Traps for 10 s','Never at a keeper']},
 };
