@@ -131,7 +131,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the other team where it lands for 3 seconds. Impact Charge (every 15
   seconds): a golden dash that takes the ball and knocks its cat flying
   the way the charge came, to the edge of the pitch, along with any
-  other cat of theirs it flies into. Water Prison (every 30 seconds): a
+  other cat of theirs it flies into; each lies there stunned for 9
+  seconds. Water Prison (every 30 seconds): a
   bubble that traps a cat for 10 seconds.
 - Push notifications to members' phones (Edit profile → Push
   notifications), off by default. Turned on, the browser asks to allow

@@ -98,7 +98,7 @@
     // the ball's the cat's, and they're knocked flying away from it, straight
     // on to the edge of the pitch at `fly` px/s. Any of their team they fly
     // into go flying the same way.
-    impactCharge: { name: 'Impact Charge', icon: '💥', cooldown: sec(15), range: 540, speed: 1100, lasts: sec(1), hit: 50, fly: 1500, landed: sec(0.8) },
+    impactCharge: { name: 'Impact Charge', icon: '💥', cooldown: sec(15), range: 540, speed: 1100, lasts: sec(1), hit: 50, fly: 1500, stun: sec(9) },   // `stun`: how long it lies at the edge
     // A bubble shot at a cat of the other team: trapped in it for `lasts`.
     waterPrison: { name: 'Water Prison', icon: '🫧', cooldown: sec(30), range: 700, speed: 760, lasts: sec(10) },
   }
@@ -822,7 +822,7 @@
   function knock(s, out, c, t, ux, uy) {
     const b = s.ball
     const had = b.owner === t.i
-    if (!launch(s, out, t, ux, uy, c.team)) t.stun = Math.max(t.stun, SPELLS.impactCharge.landed)
+    if (!launch(s, out, t, ux, uy, c.team)) t.stun = Math.max(t.stun, SPELLS.impactCharge.stun)   // at the edge already: stunned where it is
     if (had) own(s, c)
     c.vx *= 0.2
     c.vy *= 0.2
@@ -863,7 +863,7 @@
     if (nx !== tx || ny !== ty || c.fly <= 0) {
       c.fly = 0
       c.vx = c.vy = 0
-      c.stun = Math.max(c.stun, SPELLS.impactCharge.landed)
+      c.stun = Math.max(c.stun, SPELLS.impactCharge.stun)   // lies there stunned, 9 s
       c.landed = sec(1)
       emit(s, out, { k: 'land', a: c.i, x: c.x, y: c.y })
     }

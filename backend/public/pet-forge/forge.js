@@ -3595,8 +3595,8 @@ const SOCCER={
     how:'Your cat fires an orb of light at the other team. Where it lands it bursts, and every cat of theirs caught in the blast is stunned for 3 seconds and drops the ball.',
     facts:['Every 15 s','Stuns for 3 s','Only hits the other team']},
   impactCharge:{l:'Impact Charge',icon:'💥',c:'#ffb52e',price:1000,tip:'A golden dash that knocks a cat to the edge',
-    how:'Wrapped in a golden aura, your cat charges at the cat on the ball, takes the ball and knocks it flying the way the charge came, all the way to the edge of the pitch (never into a corner). Any other cat of theirs it flies into gets knocked along with it.',
-    facts:['Every 15 s','Steals the ball','Never at a keeper']},
+    how:'Wrapped in a golden aura, your cat charges at the cat on the ball, takes the ball and knocks it flying the way the charge came, all the way to the edge of the pitch (never into a corner), where it lies stunned for 9 seconds. Any other cat of theirs it flies into gets knocked along with it.',
+    facts:['Every 15 s','Steals the ball','Stuns at the edge for 9 s','Never at a keeper']},
   waterPrison:{l:'Water Prison',icon:'🫧',c:'#5ec8ff',price:1000,tip:'Traps a cat in a bubble for 10\u00a0s',
     how:'Your cat blows a bubble that chases a cat on the other team (the one on the ball, when it can) and traps it for 10 seconds. It floats there, out of the game, and drops the ball.',
     facts:['Every 30 s','Traps for 10 s','Never at a keeper']},
@@ -3682,7 +3682,7 @@ function soccerScene(g,k,now){
     const fx=spLerp(335,556,flyV);
     const b1=spCat(g,1,fx,226,-1,u<.32?'idle':'sad',{lift:flying?40+Math.sin(flyV*Math.PI)*50:0,rot:flying?-(now/70)%(Math.PI*2):0});
     if(flying){g.save();g.strokeStyle='rgba(255,255,255,.65)';g.lineWidth=4;g.lineCap='round';for(let j=0;j<3;j++){const yy=b1.y+12+j*16;g.beginPath();g.moveTo(b1.x-6,yy);g.lineTo(b1.x-50-j*12,yy);g.stroke();}g.restore();}
-    if(down&&u<.95)fbStars(g,fx,b1.top,K,now);
+    if(down&&u<.95){fbStars(g,fx,b1.top,K,now);spWord(g,'💫 9 s',fx-44,b1.top-30,0,'#ffe14a');}
     if(down&&u<.76)fbPuff(g,556,210,K,spAt(u,.62,.76),FB_DUST);
     if(gold&&SP.goldBox)fbGold(g,SP.goldBox,K,now);
     const b0=spCat(g,0,mx,230,1,u>=.12&&u<.32?'walk':'idle');if(gold)SP.goldBox=b0;
@@ -5097,7 +5097,7 @@ function footPopRender(){
     <ul><li><b>Goals pay:</b> every member on the team that scores gets 1% of their daily PP as P-PP, even if they aren’t watching. You get one notification, which grows with every goal (and buzzes at most once an hour).</li>
     <li><b>The cats</b> run, dribble, pass, back-heel, dash for the ball, steal it and jump over it. Each keeper blocks shots, but half of them go straight through it.</li>
     <li><b>Spells</b> come from the room each cat has in the Pet tab, each one every 20 seconds. ⚡ Lightning (Sci-fi): every cat nearby is stunned for 3 s. 💗 Charm (Cute): a cat on the other team kicks its next kick the wrong way. 🔥 Fire Dash (Punk): a tackle dash that leaves fire no other cat can cross for 5 s; whoever it hits is stunned for 5 s and loses the ball. 🌀 Shadow Portal (Gothic): through a portal the way it’s going; cats near it run off scared for 2 s. 🥊 Brawl (Cozy): a fight with a cat on the other team, both busy for 3 s.</li>
-    <li><b>Soccer Spells</b> (from the Shop, 1,000 PP each, worn in the Pet tab) take the place of the room’s spell. 👥 Shadow Clone (every 30 s): a copy of the cat that plays by itself for 10 s, at most 2 on the pitch. 🔆 Ki Wave (every 15 s): an orb of light that stuns every cat on the other team where it lands for 3 s. 💥 Impact Charge (every 15 s): a golden dash that takes the ball and knocks its cat flying to the edge of the pitch, and any cat of theirs it flies into. 🫧 Water Prison (every 30 s): a bubble that holds a cat for 10 s. House cats only use Soccer Spells.</li>
+    <li><b>Soccer Spells</b> (from the Shop, 1,000 PP each, worn in the Pet tab) take the place of the room’s spell. 👥 Shadow Clone (every 30 s): a copy of the cat that plays by itself for 10 s, at most 2 on the pitch. 🔆 Ki Wave (every 15 s): an orb of light that stuns every cat on the other team where it lands for 3 s. 💥 Impact Charge (every 15 s): a golden dash that takes the ball and knocks its cat flying to the edge of the pitch, and any cat of theirs it flies into, to lie there stunned for 9 s. 🫧 Water Prison (every 30 s): a bubble that holds a cat for 10 s. House cats only use Soccer Spells.</li>
     <li><b>Watching:</b> tap a cat to follow it, tap it again (or the ball button) to follow the ball. The map at the bottom shows the whole pitch.</li>
     <li>5 minutes a match, on the Stadium, the Underwater Stadium or the Space Stadium, then new cats and a new match.</li></ul></div>`;return;}
   const team=t=>{const rows=m.cats.filter(c=>c.i<5===(t===0)).map(c=>{const sp=FE.SPELLS[c.style];

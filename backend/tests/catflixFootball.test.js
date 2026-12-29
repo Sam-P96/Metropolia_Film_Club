@@ -226,11 +226,13 @@ describe("Football Mode's match (no database)", () => {
         assert.equal(s.cats[4].stun, 0);
     });
 
-    test("Impact Charge: a golden dash takes the ball and knocks its cat flying to the edge, and whoever of its team it flies into", () => {
+    test("Impact Charge: a golden dash takes the ball and knocks its cat flying to the edge, and whoever of its team it flies into, stunned there for 9 s", () => {
         // Cat 8 has the ball; its teammate 9 is behind it, and cat 4 (the charging cat's own team) beside the way.
         const s = moment({ free: [3], style: { 3: "impactCharge" }, at: { 3: [1300, 800], 8: [1600, 800], 9: [1900, 800], 4: [2200, 900] }, ball: 8 });
-        s.cats[8].stun = 0;
-        s.cats[8].stumble = 100000; // stands still, ball and all
+        for (const i of [8, 9]) {
+            s.cats[i].stun = 0;
+            s.cats[i].stumble = 100000; // stands still (cat 8 with the ball)
+        }
         const charge = until(s, 1, (e) => e.k === "charge");
         assert.deepEqual([charge?.a, charge?.b], [3, 8]);
         assert.ok(s.cats[3].gold > 0, "in its golden aura");
@@ -248,6 +250,19 @@ describe("Football Mode's match (no database)", () => {
         }
         assert.deepEqual([s.cats[4].x, s.cats[4].y, s.cats[4].fly], [2200, 900, 0], "the charging cat's teammate: left alone");
         assert.equal(s.cats[3].spellCd > engine.SPELLS.impactCharge.cooldown - engine.sec(5), true, "15 s before the next");
+        // There they lie, stunned for 9 s (free to go after that: nothing else holds them).
+        s.cats[3].stun = 100000;
+        for (const i of [8, 9]) {
+            s.cats[i].stumble = 0;
+            assert.ok(s.cats[i].stun > engine.sec(9) - engine.sec(3) && s.cats[i].stun <= engine.sec(9), `stunned for 9 s from landing (${s.cats[i].stun} ticks left)`);
+        }
+        until(s, Math.min(s.cats[8].stun, s.cats[9].stun) - 1, () => false);
+        for (const i of [8, 9]) {
+            assert.ok(s.cats[i].stun > 0, "still stunned");
+            assert.equal(s.cats[i].x, F.x1 - 20, "still at the edge");
+        }
+        until(s, engine.sec(0.5), () => false);
+        for (const i of [8, 9]) assert.equal(s.cats[i].stun, 0, "after 9 s, free");
     });
 
     test("Water Prison: a bubble traps a cat of the other team for 10 s, and the ball comes loose", () => {
