@@ -4637,14 +4637,37 @@ function fbLive(g,map,now,cam){
     if(h2>.5&&!cheer)continue;const x=x0+h*FBV.w,y=130+h2*(F.y0-220);g.fillStyle='rgba(255,255,255,.85)';g.beginPath();g.arc(x,y,cheer?5:3,0,Math.PI*2);g.fill();}
 }
 
-// Where the fire burns: flames along every bit of the trail, dying down as it goes out.
+// One flame: a tongue of fire, its foot at (x, y), its tip `h` up and leaning `lean` to the side.
+function fbFlame(g,x,y,w,h,lean){
+  g.beginPath();g.moveTo(x-w,y);
+  g.bezierCurveTo(x-w*1.05,y-h*.42,x+lean*.35-w*.5,y-h*.68,x+lean,y-h);
+  g.bezierCurveTo(x+lean*.35+w*.5,y-h*.68,x+w*1.05,y-h*.42,x+w,y);
+  g.quadraticCurveTo(x,y+w*.45,x-w,y);g.fill();
+}
+// Where the fire burns: the ground scorched along the trail, and on it two rows of flames, each flickering and
+// swaying on its own: deep red outside, then orange, yellow and a hot yellow heart, a warm glow round them and
+// embers rising off them. It all dies down as the fire goes out.
+const FB_FLAME=['#c8280a','#ff5a0a','#ff9a1a','#ffd84a'],FB_FLAME_BACK=['#a01e08','#e2420c','#ff7a14'];
 function fbFires(g,S,now){
-  if(!S.fires.length)return;g.save();g.globalCompositeOperation='lighter';
-  for(const f of S.fires){const fade=Math.min(1,f.t/16),ax=fbX(f.x0,f.y0),bx=fbX(f.x1,f.y1),d=Math.hypot(bx-ax,f.y1-f.y0),n=Math.max(1,Math.round(d/22));
-    g.strokeStyle=`rgba(255,120,30,${(.35*fade).toFixed(2)})`;g.lineWidth=16;g.lineCap='round';g.beginPath();g.moveTo(ax,f.y0);g.lineTo(bx,f.y1);g.stroke();
-    for(let k=0;k<n;k++){const u=k/n,x=ax+(bx-ax)*u,y=f.y0+(f.y1-f.y0)*u,k2=fbK(y),h=(34+12*Math.sin(now/80+x*.05))*fade*k2;
-      const fg=g.createRadialGradient(x,y-h*.4,1,x,y-h*.4,h*.7);fg.addColorStop(0,'rgba(255,240,170,.9)');fg.addColorStop(.4,'rgba(255,140,40,.7)');fg.addColorStop(1,'rgba(200,30,10,0)');
-      g.fillStyle=fg;g.beginPath();g.ellipse(x,y-h*.4,h*.42,h*.7,0,0,Math.PI*2);g.fill();}}
+  if(!S.fires.length)return;g.save();g.lineCap='round';
+  for(const f of S.fires){const fade=Math.min(1,f.t/16),ax=fbX(f.x0,f.y0),bx=fbX(f.x1,f.y1),d=Math.hypot(bx-ax,f.y1-f.y0),n=Math.max(2,Math.round(d/15)),km=fbK((f.y0+f.y1)/2);
+    g.globalAlpha=fade;
+    g.strokeStyle='rgba(40,12,4,.55)';g.lineWidth=20*km;g.beginPath();g.moveTo(ax,f.y0);g.lineTo(bx,f.y1);g.stroke();   // scorched
+    g.strokeStyle='#ff7a1a';g.lineWidth=4*km;g.beginPath();g.moveTo(ax,f.y0);g.lineTo(bx,f.y1);g.stroke();             // embers glowing in it
+    const at=j=>{const u=fbClamp(j/n,0,1),y=f.y0+(f.y1-f.y0)*u;return {x:ax+(bx-ax)*u,y,k:fbK(y)};};
+    const size=(j,k)=>{const flick=.74+.18*Math.sin(now/66+j*2.1)+.1*Math.sin(now/37+j*.77),r=((j*7919)%7)/6;
+      return {h:(42+30*r)*flick*k*(.35+.65*fade),w:14*k*(.88+.12*Math.sin(now/52+j*1.3)),lean:(Math.sin(now/115+j*1.7)*9+Math.sin(now/53+j)*4)*k};};
+    // the glow
+    for(let j=0;j<=n;j+=2){const p=at(j),r=58*p.k,gl=g.createRadialGradient(p.x,p.y-22*p.k,0,p.x,p.y-22*p.k,r);
+      gl.addColorStop(0,'rgba(255,120,20,.34)');gl.addColorStop(1,'rgba(255,120,20,0)');g.fillStyle=gl;g.fillRect(p.x-r,p.y-22*p.k-r,r*2,r*2);}
+    // the back row, in between and a little behind, darker
+    for(let j=0;j<n;j++){const p=at(j+.5),z=size(j+31,p.k);
+      for(let L=0;L<3;L++){const sc=[1,.74,.48][L];g.fillStyle=FB_FLAME_BACK[L];fbFlame(g,p.x,p.y-5*p.k,z.w*sc,z.h*.8*[1,.8,.55][L],z.lean*sc);}}
+    // the front row
+    for(let j=0;j<=n;j++){const p=at(j),z=size(j,p.k);
+      for(let L=0;L<4;L++){const sc=[1,.76,.52,.28][L];g.fillStyle=FB_FLAME[L];fbFlame(g,p.x,p.y,z.w*sc,z.h*[1,.82,.6,.34][L],z.lean*sc);}
+      const ph=((now/700+j*.37)%1),ex=p.x+z.lean+Math.sin(ph*7+j)*10*p.k,ey=p.y-z.h-ph*80*p.k;   // an ember, floating up and going out
+      g.save();g.globalAlpha=fade*(1-ph);g.fillStyle=ph<.35?'#ffe066':'#ff6a10';g.beginPath();g.arc(ex,ey,(3.4-ph*2.2)*p.k,0,Math.PI*2);g.fill();g.restore();}}
   g.restore();
 }
 
@@ -4781,11 +4804,15 @@ function fbNames(g,P,S,mineI,now){
 function fbHud(g,S,now,P,B){
   const W=FB.cssW,H=W*1004/1254,F=FE.FIELD;g.textBaseline='middle';
   const name=[fbTeamName(0),fbTeamName(1)],fs=Math.max(12,Math.min(18,W/40));g.font=`800 ${fs}px Inter, sans-serif`;
-  const mid=` ${S.score[0]} – ${S.score[1]} `,wL=g.measureText(name[0]).width,wM=g.measureText(mid).width,wR=g.measureText(name[1]).width,pad=fs*.8,tw=wL+wM+wR+pad*2+fs*2.2;
-  const x=W/2-tw/2,y=8;g.fillStyle='rgba(10,7,20,.78)';roundRect(g,x,y,tw,fs*2.9,fs*.6);g.fill();
-  g.fillStyle=fbColor(0);g.beginPath();g.arc(x+pad+fs*.35,y+fs*1.05,fs*.35,0,Math.PI*2);g.fill();g.fillStyle=fbColor(1);g.beginPath();g.arc(x+tw-pad-fs*.35,y+fs*1.05,fs*.35,0,Math.PI*2);g.fill();
-  g.textAlign='left';g.fillStyle='#fff';g.fillText(name[0],x+pad+fs*1.05,y+fs*1.05);g.fillStyle='#ffe27a';g.fillText(mid,x+pad+fs*1.05+wL,y+fs*1.05);g.fillStyle='#fff';g.fillText(name[1],x+pad+fs*1.05+wL+wM,y+fs*1.05);
-  g.textAlign='center';g.font=`600 ${fs*.72}px Inter, sans-serif`;g.fillStyle='#cfc6ea';g.fillText(`${fbClock(S.tick)} / 5:00 · ${FE.MAPS[S.map].name}`,W/2,y+fs*2.25);
+  const mid=` ${S.score[0]} – ${S.score[1]} `,wL=g.measureText(name[0]).width,wM=g.measureText(mid).width,wR=g.measureText(name[1]).width,pad=fs*.8;
+  // As wide as the wider of its two lines (the score, and under it the clock and the stadium), and tall enough for both.
+  const sub=`${fbClock(S.tick)} / 5:00 · ${FE.MAPS[S.map].name}`,subFont=`600 ${Math.round(fs*.72)}px Inter, sans-serif`;g.font=subFont;const wS=g.measureText(sub).width;
+  const top=wL+wM+wR+fs*2.1,tw=Math.max(top,wS)+pad*2,th=fs*3.25,x=W/2-tw/2,y=8,l1=y+fs*1.1,l2=y+fs*2.35,x0=x+(tw-top)/2;
+  g.fillStyle='rgba(10,7,20,.78)';roundRect(g,x,y,tw,th,fs*.6);g.fill();
+  g.font=`800 ${fs}px Inter, sans-serif`;
+  g.fillStyle=fbColor(0);g.beginPath();g.arc(x0+fs*.35,l1,fs*.35,0,Math.PI*2);g.fill();g.fillStyle=fbColor(1);g.beginPath();g.arc(x0+top-fs*.35,l1,fs*.35,0,Math.PI*2);g.fill();
+  g.textAlign='left';g.fillStyle='#fff';g.fillText(name[0],x0+fs*1.05,l1);g.fillStyle='#ffe27a';g.fillText(mid,x0+fs*1.05+wL,l1);g.fillStyle='#fff';g.fillText(name[1],x0+fs*1.05+wL+wM,l1);
+  g.textAlign='center';g.font=subFont;g.fillStyle='#cfc6ea';g.fillText(sub,W/2,l2);
   // the whole pitch, small, at the bottom
   const mw=Math.min(200,W*.28),mh=mw*.27,mx=W/2-mw/2,my=H-mh-8,sx=v=>mx+(v-F.x0)/(F.x1-F.x0)*mw,sy=v=>my+(v-F.y0)/(F.y1-F.y0)*mh;
   g.fillStyle='rgba(10,7,20,.5)';roundRect(g,mx-6,my-6,mw+12,mh+12,8);g.fill();g.strokeStyle='rgba(255,255,255,.35)';g.lineWidth=1;g.strokeRect(mx,my,mw,mh);
