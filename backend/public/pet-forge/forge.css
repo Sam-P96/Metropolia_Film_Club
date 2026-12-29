@@ -456,6 +456,10 @@ html.fit #runWrap{margin:0;flex:none;width:var(--run-w);max-width:none}   /* 96p
    teams and how it works, and a line on your cat */
 html.fit #footWrap{margin:0;flex:none;width:min(100cqw,calc((100cqh - 176px) * 1254 / 1004))}   /* 176px: the bar and the streak box under it */
 #footWrap{background:#0c0a14}
+/* the smoothness check (forge.js FBD): three taps on the scoreboard */
+.footdiag{position:absolute;left:6px;right:6px;top:6px;z-index:3;padding:6px 8px;border-radius:8px;background:rgba(6,4,14,.82);color:#d6ffe0;
+  font:11px/1.35 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;pointer-events:none;max-height:calc(100% - 12px);overflow:hidden}
+.footdiag[hidden]{display:none}
 #footCanvas{display:block;width:100%;cursor:pointer;touch-action:manipulation}
 .footbar,.footstreak{box-sizing:border-box;width:min(100cqw,calc((100cqh - 176px) * 1254 / 1004));gap:8px}
 /* Who's watching, and the watch streak: a line each */

@@ -4520,6 +4520,14 @@ const FE=window.FootballEngine;
 const FBV={w:1045,h:837};   // the part of the pitch on screen (Explore shows 1254 × 1004 of its map: this is 1.2 times closer)
 const FB={match:null,sim:null,prev:null,acc:0,last:0,running:false,polling:false,asking:false,pollT:0,seen:-1,hist:new Map(),cats:[],build:0,
   follow:-1,cam:{x:0,y:0,ok:false},fx:[],canvas:null,ctx:null,s:1,dpr:1,earned:0,gotAt:0,lag:0,check:null,bg:null,bgKey:'',box:[],note:'',bubbles:null,popOpen:false,clones:new Map()};
+// How smoothly Football Mode runs on this device, for when it stutters on a phone: tap the scoreboard 3 times quickly to
+// show it (and 3 times to hide it). It keeps the last few pauses of over 0.2 s between frames, what this page did in
+// the frame before each and in the answers from the server that came meanwhile, and the long tasks the browser saw
+// (`self`: this page; `same-origin-ancestor`: the site's page round it; none at all: not the page's code, the browser's
+// drawing or the phone).
+const FBD={on:false,el:null,taps:[],frames:[],pauses:[],long:[],polls:[],ev:[],count:0,prev:null,shownAt:0,vis:0};
+try{new PerformanceObserver(l=>{for(const e of l.getEntries())FBD.long.push({at:e.startTime,ms:e.duration,from:e.name});FBD.long.splice(0,Math.max(0,FBD.long.length-40));}).observe({type:'longtask'});}catch(e){}
+document.addEventListener('visibilitychange',()=>{FBD.vis=performance.now();});
 const FB_TEAMS={stadium:[['Orange','#ff8a3d'],['Blue','#3da5ff']],underwater:[['Coral','#ff6f91'],['Kelp','#3ce0c8']],space:[['Nova','#c86bff'],['Comet','#5ef2ff']]};
 const fbClamp=(v,a,b)=>v<a?a:v>b?b:v;
 // The look of depth: things further back are a little smaller and closer to the middle, like a camera in the stand on the
@@ -4559,7 +4567,7 @@ const footSig=s=>`${s.rng}:${s.ball.x}:${s.ball.y}:${s.score[0]}:${s.score[1]}`;
 async function footPoll(){
   clearTimeout(FB.pollT);if(!FB.polling)return;
   if(!document.hidden&&!FB.asking){FB.asking=true;
-    try{const d=await cfx('/football');if(FB.polling){footApply(d.match);footStreak(d);}FB.note='';}
+    try{const q0=performance.now(),d=await cfx('/football'),a0=performance.now();if(FB.polling){footApply(d.match);footStreak(d);}FB.note='';fbdPoll(a0-q0,performance.now()-a0);}
     catch(e){FB.note=e.status===401?'Log in to watch Football Mode.':'Can’t reach the match: '+e.message;footBar();}
     FB.asking=false;}
   if(FB.polling)FB.pollT=setTimeout(footPoll,1500);
@@ -4591,8 +4599,9 @@ function footTake(state,to){FB.sim=state;FB.prev=null;FB.lag=0;FB.check=null;foo
 // and Water Prison bubble in the air (by itself, as they come and go).
 function footPrev(S){return {b:[S.ball.x,S.ball.y,S.ball.z],c:S.cats.map(c=>[c.x,c.y]),o:new Map([...(S.orbs||[]),...(S.shots||[])].map(o=>[o,[o.x,o.y]]))};}
 function footLoop(t){
-  if(!FB.running)return;const dt=Math.min(100,t-(FB.last||t));FB.last=t;
-  if(FB.sim&&FB.sim.phase!=='over'){FB.acc+=dt;let n=0;
+  // The next frame first: nothing that goes wrong in this one can stop the picture.
+  if(!FB.running)return;requestAnimationFrame(footLoop);const gap=FB.last?t-FB.last:0,dt=Math.min(100,gap),j0=performance.now();FB.last=t;let n=0;
+  if(FB.sim&&FB.sim.phase!=='over'){FB.acc+=dt;
     // Behind the server's last answer: up to half as fast again (less, the less behind), till caught up.
     if(FB.lag>0){const x=Math.min(FB.lag*FE.TICK_MS,dt*Math.min(.5,FB.lag/40));FB.acc+=x;FB.lag-=x/FE.TICK_MS;if(FB.lag<.05)FB.lag=0;}
     while(FB.acc>=FE.TICK_MS&&n<8){const S=FB.sim;FB.prev=footPrev(S);
@@ -4602,8 +4611,36 @@ function footLoop(t){
     if(n===8)FB.acc=0;}
   for(const c of FB.cats)if(c)c.update(dt);
   for(const c of FB.clones.values())c.update(dt);
-  footDraw(t,dt);requestAnimationFrame(footLoop);
+  // A frame that can't be drawn is skipped (and counted, for the smoothness check).
+  const d0=performance.now();try{footDraw(t,dt);}catch(err){fbdError(err);}const d1=performance.now();fbdFrame(t,gap,d1-j0,d1-d0,n);
 }
+function fbdError(err){if(!FBD.errors)console.error('Football Mode: a frame couldn’t be drawn', err);FBD.errors=(FBD.errors||0)+1;FBD.error=String(err&&err.message||err);}
+// A frame for the smoothness check: `gap` since the last one, `js` how long this one's code took (`draw` of it
+// drawing), `n` ticks of the match played.
+function fbdFrame(t,gap,js,draw,n){const D=FBD;
+  D.frames.push([t,js]);while(t-D.frames[0][0]>2000)D.frames.shift();
+  if(gap>200&&D.vis<t-gap){D.count++;
+    D.pauses.push({at:t,gap,before:D.prev,polls:D.polls.filter(p=>p.at>t-gap-50&&p.at<=t),heap:performance.memory?Math.round(performance.memory.usedJSHeapSize/1e6):null,
+      long:D.long.filter(e=>e.at+e.ms>=t-gap-50&&e.at<=t).map(e=>`${Math.round(e.ms)} ms ${e.from}`).join(', ')||'none'});
+    D.pauses.splice(0,Math.max(0,D.pauses.length-4));}
+  D.prev={js,draw,n,ev:D.ev.join(' ')};D.ev=[];
+  if(D.on&&t-D.shownAt>500){D.shownAt=t;fbdShow(t);}
+}
+function fbdPoll(rtt,apply){FBD.polls.push({at:performance.now(),rtt,apply});FBD.polls.splice(0,Math.max(0,FBD.polls.length-40));}
+function fbdShow(t){const D=FBD,ms=v=>v<10?v.toFixed(1):Math.round(v),avg=D.frames.reduce((a,f)=>a+f[1],0)/D.frames.length,last=D.polls.slice(-10);
+  const rows=[`Smoothness check (tap the score 3× to hide)`,
+    `${Math.round(D.frames.length/2)} frames/s · code ${ms(avg)} ms a frame (most ${ms(Math.max(...D.frames.map(f=>f[1])))})`+(last.length?` · answers ${Math.round(last.reduce((a,p)=>a+p.rtt,0)/last.length)} ms (slowest ${Math.round(Math.max(...last.map(p=>p.rtt)))})`:''),
+    ...(D.errors?[`frames that couldn’t be drawn: ${D.errors} (${D.error})`]:[]),
+    `pauses over 0.2 s: ${D.count}`+(D.count?', the latest:':'')];
+  for(const p of D.pauses.slice().reverse()){const b=p.before;
+    rows.push(`• ${(p.gap/1000).toFixed(2)} s, ${Math.round((t-p.at)/1000)} s ago · frame before: ${b?`${ms(b.js)} ms (drawing ${ms(b.draw)}, ${b.n} ticks${b.ev?'; '+b.ev:''})`:'none'}`
+      +` · long tasks: ${p.long}`+(p.polls.length?` · answers then: ${p.polls.map(q=>`${Math.round(q.rtt)} ms, ${ms(q.apply)} ms to use`).join('; ')}`:'')+(p.heap?` · memory ${p.heap} MB`:''));}
+  D.el.textContent=rows.join('\n');}
+// Three taps on the scoreboard (the middle of the top of the window): the check, shown or hidden.
+function fbdTap(e){const r=FB.canvas.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;if(y>.14||x<.3||x>.7)return;
+  const now=performance.now();FBD.taps=FBD.taps.filter(t=>now-t<1200);FBD.taps.push(now);if(FBD.taps.length<3)return;FBD.taps=[];FBD.on=!FBD.on;
+  if(!FBD.el){FBD.el=document.createElement('div');FBD.el.className='footdiag';$('footWrap').append(FBD.el);}
+  FBD.el.hidden=!FBD.on;if(FBD.on)fbdShow(now);}
 function footShow(){if(!LIVE)return;FB.polling=true;footPoll();if(!FB.running){FB.running=true;FB.last=0;footSize();requestAnimationFrame(footLoop);}}
 function footHide(){FB.polling=false;clearTimeout(FB.pollT);FB.running=false;}
 
@@ -4611,7 +4648,7 @@ function footHide(){FB.polling=false;clearTimeout(FB.pollT);FB.running=false;}
 // Each event once (by its number), as a picture on the pitch for a moment.
 function footFx(events){
   const now=performance.now(),S=FB.sim;
-  for(const e of events){if(e.n<=FB.seen)continue;FB.seen=e.n;
+  for(const e of events){if(e.n<=FB.seen)continue;FB.seen=e.n;FBD.ev.push(e.k);
     const c=e.a>=0&&S?S.cats[e.a]:null;
     if(e.k==='bolt'){const pts=[];let x=fbX(e.x,e.y)+(Math.random()-.5)*160,y=e.y-760;const tx=fbX(e.x,e.y),ty=e.y-70;
       while(y<ty){y=Math.min(ty,y+40+Math.random()*60);x+=(tx-x)*.35+(Math.random()-.5)*70;pts.push([y>=ty?tx:x,y]);}
@@ -5028,12 +5065,12 @@ function fbEffects(g,S,P,now){
         const pg=g.createRadialGradient(0,0,4,0,0,80*k*grow+1);pg.addColorStop(0,'rgba(10,0,20,.95)');pg.addColorStop(.6,'rgba(90,20,140,.75)');pg.addColorStop(1,'rgba(160,80,255,0)');
         g.fillStyle=pg;g.beginPath();g.ellipse(0,0,80*k*grow+1,30*k*grow+1,0,0,Math.PI*2);g.fill();
         g.strokeStyle='rgba(200,140,255,.8)';g.lineWidth=3;for(let j=0;j<3;j++){const an=now/160+j*2.09;g.beginPath();g.ellipse(0,0,(30+j*16)*k*grow+1,(11+j*6)*k*grow+1,0,an,an+2.2);g.stroke();}g.restore();}}
-    else if(f.k==='embers'){const p=P[f.i];if(!p)continue;g.save();g.globalCompositeOperation='lighter';
+    else if(f.k==='embers'){const p=P[f.i];if(!p||p.out)continue;g.save();g.globalCompositeOperation='lighter';
       for(let j=0;j<14;j++){const an=j*.449,d=u*90*p.k;g.fillStyle=`rgba(255,${120+j*8},40,${(1-u).toFixed(2)})`;g.beginPath();g.arc(p.X+Math.cos(an)*d,p.y-40*p.k+Math.sin(an)*d*.6-u*30,5*p.k,0,Math.PI*2);g.fill();}g.restore();}
-    else if(f.k==='word'){const p=P[f.i];if(!p)continue;const top=(FB.box[f.i]||{top:p.y-100}).top;g.save();g.globalAlpha=u>.7?(1-u)/.3:1;g.textAlign='center';
+    else if(f.k==='word'){const p=P[f.i];if(!p||p.out)continue;const top=(FB.box[f.i]||{top:p.y-100}).top;g.save();g.globalAlpha=u>.7?(1-u)/.3:1;g.textAlign='center';
       if(/^[A-Z]/.test(f.w)){g.font=`900 ${Math.round((f.big?34:26)*p.k)}px Inter, sans-serif`;g.lineWidth=7;g.strokeStyle='rgba(10,6,20,.85)';g.fillStyle=f.big?'#ffe14a':'#fff';g.strokeText(f.w,p.X,top-40*p.k-u*30);g.fillText(f.w,p.X,top-40*p.k-u*30);}
       else{g.font=`${Math.round(30*p.k)}px serif`;g.fillText(f.w,p.X,top-36*p.k-u*24);}g.restore();}
-    else if(f.k==='ghost'){const p=P[f.i];if(!p)continue;g.font=`${Math.round(30*p.k)}px serif`;g.textAlign='center';g.globalAlpha=1-u;g.fillText('👻',p.X+30*p.k,(FB.box[f.i]||{top:p.y-100}).top-30*p.k-u*20);g.globalAlpha=1;}
+    else if(f.k==='ghost'){const p=P[f.i];if(!p||p.out)continue;g.font=`${Math.round(30*p.k)}px serif`;g.textAlign='center';g.globalAlpha=1-u;g.fillText('👻',p.X+30*p.k,(FB.box[f.i]||{top:p.y-100}).top-30*p.k-u*20);g.globalAlpha=1;}
     else if(f.k==='puff')fbPuff(g,fbX(f.x,f.y),f.y-24*fbK(f.y),fbK(f.y),u,f.cols);
     else if(f.k==='shock')fbShock(g,fbX(f.x,f.y),f.y-30*fbK(f.y),fbK(f.y),u);
     else if(f.k==='drops')fbDrops(g,fbX(f.x,f.y),f.y-f.z*fbK(f.y),fbK(f.y),u);
@@ -5140,7 +5177,7 @@ function footPop(which){FB.pop=which;FB.popOpen=true;const box=$('footPop');box.
 function footPopClose(){FB.popOpen=false;const box=$('footPop');if(box)box.parentElement.hidden=true;}
 function footFollow(i){FB.follow=i;footBar();if(FB.popOpen)footPopRender();}
 // A tap on the game: a cat to follow (the one in front, where they overlap), or back to the ball.
-$('footCanvas').addEventListener('pointerdown',e=>{if(!FB.sim)return;const r=FB.canvas.getBoundingClientRect();
+$('footCanvas').addEventListener('pointerdown',e=>{if(!FB.sim)return;fbdTap(e);const r=FB.canvas.getBoundingClientRect();
   const wx=FB.cam.x+(e.clientX-r.left)/r.width*FBV.w,wy=FB.cam.y+(e.clientY-r.top)/r.height*FBV.h;let hit=-1,best=-Infinity;
   for(let i=0;i<10;i++){const b=FB.box[i];if(!b)continue;const pad=14;if(wx>=b.x-pad&&wx<=b.x+b.w+pad&&wy>=b.top-34&&wy<=b.y+b.h+pad&&b.y+b.h>best){best=b.y+b.h;hit=i;}}
   footFollow(hit===FB.follow?-1:hit);});
