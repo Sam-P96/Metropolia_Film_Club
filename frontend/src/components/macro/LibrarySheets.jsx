@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { MEALS } from '../../../../shared/macro/log.js'
+import { MOST_CHARACTERS, readPasted } from '../../utils/macro/json'
 import { AUTO_NOTE, EXTRAS, K, amount, energy, filled, num, nut, r1, sum, whose } from '../../utils/macro/logic'
 import { Check, Field, Icon, MealChips, NutBox, Seg, Sheet } from './MacroParts'
 
@@ -207,6 +208,75 @@ export function SetSheet({ sheet: d, act }) {
           </button>
         </>
       )}
+    </Sheet>
+  )
+}
+
+// A food's or recipe's calories, for the list of what a paste will add.
+function kcalOf(kind, o) {
+  if (kind === 'food') return `${K(o.per.k)} kcal per 100 ${o.unit}`
+  return `${K(sum(o.items).k / o.servings)} kcal per serving, ${o.items.length} ingredient${o.items.length === 1 ? '' : 's'}`
+}
+
+// Add One By Json: foods or recipes pasted in as JSON (utils/macro/json.js),
+// checked as it's typed, with what it will add listed under it.
+export function JsonSheet({ lib, sheet: d, act }) {
+  const plural = `${d.kind}s`
+  const have = lib.mine(d.kind === 'food' ? 'f' : 'r').length
+  const read = d.text.trim() ? readPasted(d.kind, d.text, { have }) : null
+  const items = read?.items ?? []
+  const shown = items.slice(0, 8)
+  return (
+    <Sheet title={`Add ${plural} by JSON`} onClose={act.close}>
+      <p className="dim sm">
+        Copy the template, fill it in from the label (or ask an AI to fill it in for you), and paste it below. One {d.kind} in {'{ }'}, or several in a list: [ {'{…}'}, {'{…}'} ].
+        {d.kind === 'recipe' ? ' Each ingredient has its own numbers per 100 g and how much of it goes in.' : ''}
+      </p>
+      <button type="button" className="btn" onClick={act.jsonTemplate}>
+        <Icon name="copy" />
+        Copy template
+      </button>
+      <div>
+        <label htmlFor="j_text">JSON</label>
+        <textarea
+          className="in"
+          id="j_text"
+          rows={10}
+          maxLength={MOST_CHARACTERS}
+          spellCheck={false}
+          autoCapitalize="off"
+          autoCorrect="off"
+          autoComplete="off"
+          placeholder="Paste the JSON here"
+          style={{ fontFamily: 'ui-monospace, Menlo, Consolas, monospace', fontSize: 13 }}
+          value={d.text}
+          onChange={(event) => act.patch({ text: event.target.value, err: null })}
+        />
+      </div>
+      {read?.error && <p className="sm warn">{read.error}</p>}
+      {items.length > 0 && (
+        <div>
+          <p className="lab">{items.length === 1 ? `1 ${d.kind}` : `${items.length} ${plural}`} to add</p>
+          {shown.map((o, i) => (
+            <div className="li" key={i}>
+              <span className="grow">
+                {o.name}
+                <br />
+                <span className="dim sm num">
+                  {o.brand ? `${o.brand}, ` : ''}
+                  {kcalOf(d.kind, o)}
+                </span>
+              </span>
+            </div>
+          ))}
+          {items.length > shown.length && <p className="dim sm">and {items.length - shown.length} more</p>}
+        </div>
+      )}
+      <ShareCheck d={d} act={act} more={d.kind === 'recipe' ? " They also see what's in it." : ''} />
+      <Errors d={d} />
+      <button type="button" className="btn red" disabled={!items.length} onClick={act.jsonSave}>
+        Add {items.length > 1 ? `${items.length} ${plural}` : d.kind}
+      </button>
     </Sheet>
   )
 }

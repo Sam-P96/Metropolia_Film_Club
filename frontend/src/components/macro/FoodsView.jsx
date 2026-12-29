@@ -51,10 +51,18 @@ export default function FoodsView({ lib, view, act }) {
       {tab === 'shared' ? (
         <p className="dim sm">What other people here chose to share. Add it to your diary, or save your own copy to change it.</p>
       ) : (
-        <button type="button" className="btn red" onClick={() => act.newItem(LISTS[tab][1])}>
-          <Icon name="plus" />
-          {LISTS[tab][2]}
-        </button>
+        <>
+          <button type="button" className="btn red" onClick={() => act.newItem(LISTS[tab][1])}>
+            <Icon name="plus" />
+            {LISTS[tab][2]}
+          </button>
+          {tab !== 'meals' && (
+            <button type="button" className="btn" onClick={() => act.jsonAdd(LISTS[tab][1])}>
+              <Icon name="code" />
+              Add One By Json
+            </button>
+          )}
+        </>
       )}
       <input
         className="in"
