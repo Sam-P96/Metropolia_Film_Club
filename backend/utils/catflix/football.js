@@ -35,6 +35,7 @@ const MOST_TICKS = engine.sec(20);
 // Looks closer together than this only say someone's still watching.
 const LEAST_TICKS = engine.sec(0.4);
 const STYLES = Object.keys(CATFLIX.roomStyles);
+const SOCCER = Object.keys(CATFLIX.soccerSpells);
 const same = (a, b) => String(a) === String(b);
 const randomInt = (n) => crypto.randomInt(n);
 
@@ -47,9 +48,13 @@ function shuffled(list, random) {
     return out;
 }
 
+// A member's cat's spell: the Soccer Spell it wears, or its room's.
+const spellOf = (pet) => (SOCCER.includes(pet.soccerSpell) ? pet.soccerSpell : STYLES.includes(pet.roomStyle) ? pet.roomStyle : "cozy");
+
 // The ten cats for a new match: members' cats with some happiness left (as
-// Explore has them), picked at random, then house cats to make ten, each
-// with a spell of its own.
+// Explore has them), picked at random, each with the Soccer Spell it wears
+// or else its room's spell; then house cats to make ten, each with a Soccer
+// Spell picked at random (never a room's).
 async function pickCats(now, random) {
     const sample = await CatflixPet.aggregate([{ $match: { "meters.happiness": { $gt: 0 } } }, { $sample: { size: 20 } }]);
     const pets = sample
@@ -60,13 +65,13 @@ async function pickCats(now, random) {
     const nameOf = new Map(owners.map((owner) => [String(owner._id), owner.username]));
     const cats = pets
         .filter((pet) => nameOf.has(String(pet.owner)))
-        .map((pet) => ({ pet: pet._id, owner: pet.owner, username: nameOf.get(String(pet.owner)), name: pet.name, skinId: pet.skinId, style: STYLES.includes(pet.roomStyle) ? pet.roomStyle : "cozy" }));
+        .map((pet) => ({ pet: pet._id, owner: pet.owner, username: nameOf.get(String(pet.owner)), name: pet.name, skinId: pet.skinId, style: spellOf(pet) }));
     const missing = 10 - cats.length;
     if (missing > 0) {
         const forms = await PetForm.find().select("_id baseFormId").lean();
         const names = shuffled(CATFLIX.kittyRace.houseCats.filter((name) => !cats.some((cat) => cat.name === name)), random);
         const skins = houseSkins(forms, cats.map((cat) => cat.skinId), missing, random);
-        for (let i = 0; i < missing; i++) cats.push({ pet: null, owner: null, username: null, name: names[i % names.length] ?? "House cat", skinId: skins[i], style: STYLES[random(STYLES.length)] });
+        for (let i = 0; i < missing; i++) cats.push({ pet: null, owner: null, username: null, name: names[i % names.length] ?? "House cat", skinId: skins[i], style: SOCCER[random(SOCCER.length)] });
     }
     return shuffled(cats, random);
 }

@@ -40,6 +40,9 @@ const catflixPetSchema = new Schema(
         },
         roomStyle: { type: String, default: "cozy" },
         aura: { type: String, default: null },
+        // The Soccer Spell it wears in Football Mode (one its owner bought), in
+        // place of its room's spell; null for its room's.
+        soccerSpell: { type: String, default: null },
     },
     { timestamps: true }
 );

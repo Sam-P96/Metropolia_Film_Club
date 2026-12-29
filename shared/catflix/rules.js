@@ -181,6 +181,17 @@ export const CATFLIX = {
   // on a stadium picked at random, with new cats. One left unwatched for
   // `staleMs` is called off for a new one.
   football: { goalShare: 0.01, noticeEveryMs: 60 * 60 * 1000, pauseMs: 8000, resultMs: 12000, staleMs: 60 * 60 * 1000 },
+  // Soccer Spells: spell cards for Football Mode, bought in the shop (each
+  // `price`, PP first, then P-PP) and kept for good. A pet wears one at a
+  // time (the Pet tab's Soccer Spells box), in place of the spell its room
+  // gives it; house cats always have one of these instead of a room's.
+  // How each one works: backend/public/pet-forge/football-engine.js SPELLS.
+  soccerSpells: {
+    shadowClone: { name: 'Shadow Clone', price: 1000 },
+    kiWave: { name: 'Ki Wave', price: 1000 },
+    impactCharge: { name: 'Impact Charge', price: 1000 },
+    waterPrison: { name: 'Water Prison', price: 1000 },
+  },
   maps: {
     theatre: { name: 'Theatre', indoor: true },
     graveyard: { name: 'Graveyard' },

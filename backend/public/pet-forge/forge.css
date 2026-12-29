@@ -313,7 +313,7 @@ pre.json{background:#100e18;border:1px solid var(--line);border-radius:10px;padd
 /* ...and one column on a phone, like .layout (this rule comes later, so it needs its own) */
 @media (max-width:880px){.petlayout{grid-template-columns:1fr}}
 /* the Stats box, and on a Play Date the other cat's beside it, each headed with the cat's name */
-.col>.statpair{margin-top:16px}
+.col>.statpair,.col>.statpair+.panel{margin-top:16px}
 .statpair.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
 .statpair.two .panel{padding:12px}
 .statpair h3:has(.statname){display:flex;flex-direction:column;gap:1px;text-transform:none;letter-spacing:0}
@@ -420,6 +420,34 @@ html.fit #runWrap{margin:0;flex:none;width:var(--run-w);max-width:none}   /* 96p
 .padbtn:active{background:#33294d;border-color:var(--acc)}
 .padbtn.jump{width:clamp(100px,34%,220px);height:auto;flex:none;background:var(--acc);border-color:var(--acc);color:#2a1700;font:700 26px 'Pixelify Sans',monospace;letter-spacing:.06em}
 .padbtn.jump:active{filter:brightness(.88)}
+/* Soccer Spells (the game only): spell cards in the shop, each opening a window that shows how it looks in a match,
+   with Confirm buy and Cancel; and in the Pet tab, the one the cat wears */
+.soccerlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:12px}
+.scard{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 10px 10px;border-radius:16px;border:1px solid color-mix(in srgb,var(--sc) 55%,var(--line));
+  background:radial-gradient(circle at 50% 28%,color-mix(in srgb,var(--sc) 34%,transparent),transparent 62%),linear-gradient(170deg,color-mix(in srgb,var(--sc) 18%,var(--panel2)),#120f1c);
+  color:var(--ink);cursor:pointer;text-align:center;font:500 13px Inter,sans-serif;box-shadow:0 0 0 1px rgba(255,255,255,.03) inset}
+.scard:hover,.scard:focus-visible{border-color:var(--sc);box-shadow:0 0 18px color-mix(in srgb,var(--sc) 35%,transparent)}
+.scard .sicon{font-size:40px;line-height:1;filter:drop-shadow(0 0 10px var(--sc));animation:crysbob 2.6s ease-in-out infinite}
+.scard b{font:700 15px 'Pixelify Sans',monospace;letter-spacing:.02em}
+.scard small{color:var(--mute);font-size:12px;line-height:1.3}
+.scard .sprice{margin-top:2px;font-weight:700;color:#ffd86b}
+.scard .owned{margin-top:2px;color:var(--ok);font-weight:600}
+.soccermodal{position:fixed;inset:0;z-index:55;background:rgba(8,6,14,.74);display:flex;align-items:center;justify-content:center;padding:16px}
+.soccermodal[hidden]{display:none}
+.soccerbox{width:min(560px,100%);max-height:calc(100vh - 32px);overflow:auto;box-sizing:border-box;background:var(--panel);border:1px solid var(--sc,var(--line));border-radius:18px;padding:16px;
+  display:flex;flex-direction:column;gap:10px;box-shadow:0 16px 48px rgba(0,0,0,.6),0 0 30px color-mix(in srgb,var(--sc,#000) 25%,transparent)}
+.soccerhead{display:flex;align-items:center;gap:10px}
+.soccerhead h3{margin:0;font:700 20px 'Pixelify Sans',monospace}
+.soccerhead .sp{flex:1}
+#soccerPreview{display:block;width:100%;aspect-ratio:2/1;border-radius:12px;border:1px solid var(--line);background:#2a7432}
+#soccerHow{margin:0;font-size:14px;line-height:1.5}
+.soccerbox .note{margin:0}
+.soccerbtns{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+.soccerbtns .btn{padding:10px 16px;font-size:14px}
+.soccerbtns .owned,.soccerbtns .note{margin-right:auto;align-self:center}
+.soccerbtns .owned{color:var(--ok);font-weight:600}
+.aurachip .sicon{width:30px;height:44px;flex:none;display:grid;place-items:center;font-size:26px;filter:drop-shadow(0 0 6px var(--ac))}
+
 /* Football Mode (the game only): its window on the pitch, Explore's shape; under it, who's being followed, the
    teams and how it works, and a line on your cat */
 html.fit #footWrap{margin:0;flex:none;width:min(100cqw,calc((100cqh - 92px) * 1254 / 1004))}   /* 92px: the bar under it */

@@ -232,6 +232,9 @@
         <div class="panel" id="visitStatsPanel" hidden><h3 id="visitStatsTitle"></h3><div id="visitStats"></div>
           <p class="note" id="visitStatsNote"></p></div>
         </div>
+        <!-- Football Mode's spell for this cat (the game only): a Soccer Spell it wears, or its room's (forge.js "Soccer Spells") -->
+        <div class="panel" id="petSoccerPanel"><h3>Soccer Spells</h3><div class="auralist" id="petSoccerList"></div>
+          <p class="note" id="petSoccerNote"></p></div>
       </div>
     </div>
     <!-- Trade Spell (the game only): trade a card, and PP if you like, with a friend (forge.js "Trade Spell") -->
@@ -272,6 +275,9 @@
           <p class="note">Buy a pack, then open it from <b>Your packs</b>. Each card is rolled on its own from your registered forms.</p></div>
         <div class="panel"><h3>Aura crystals</h3><div class="crystals" id="shopCrystals"></div>
           <p class="note">A crystal unlocks an aura for your pet. Auras only show on your profile — try them on in the Profile tab.</p></div>
+        <!-- Football Mode's Soccer Spells (the game only: forge.js "Soccer Spells") -->
+        <div class="panel" id="shopSoccerPanel"><h3>Soccer Spells</h3><div class="soccerlist" id="shopSoccer"></div>
+          <p class="note">Spell cards for Football Mode, yours for good. Equip one in the Pet tab: it takes the place of the spell your cat gets from its room. Tap a spell to see how it works.</p></div>
         <div class="panel"><h3>Pet supplies</h3><div class="supply"><canvas id="foodIcon"></canvas><div><b>Pet food</b><div class="note" style="margin:2px 0 0">3 servings · each one fills a bowl or drops a snack. You have <b id="foodHave">0</b>.</div></div>
           <span class="sp"></span><button class="btn acc" id="foodBuy">Buy · 3 PP</button></div>
           <div class="toys" id="shopToys"></div>
@@ -284,6 +290,15 @@
         <div class="panel"><h3>Odds per card</h3><div id="shopOdds"></div>
           <p class="note">If a rarity has no registered forms yet, that card becomes a Common. Forms without a rarity count as Common.</p></div>
         <div class="panel"><h3>Collection</h3><p id="shopColl" style="margin:0"></p><p class="note">Pulled cards go straight into the Spell Deck in the Pet tab.</p></div>
+      </div>
+    </div>
+    <div class="soccermodal" id="soccerModal" hidden role="dialog" aria-modal="true" aria-labelledby="soccerTitle">
+      <div class="soccerbox">
+        <div class="soccerhead"><h3 id="soccerTitle"></h3><span class="sp"></span><button class="btn" id="soccerClose" type="button" aria-label="Close">✕</button></div>
+        <canvas id="soccerPreview" aria-label="How the spell looks in a match"></canvas>
+        <p id="soccerHow"></p>
+        <p class="note" id="soccerFacts"></p>
+        <div class="soccerbtns" id="soccerBtns"></div>
       </div>
     </div>
     <div class="gachamodal" id="gachaModal" hidden role="dialog" aria-modal="true" aria-label="Open a booster pack">

@@ -52,6 +52,9 @@ const catflixPlayerSchema = new Schema(
         awardedAt: { type: Date, default: null },
         auras: { type: [String], default: [] },
         styles: { type: [String], default: [] },
+        // Football Mode's Soccer Spells they've bought (shared/catflix/rules.js
+        // soccerSpells), kept for good: their pet wears one at a time.
+        soccerSpells: { type: [String], default: [] },
         // The free egg, cracked open (its 100 taps done) but not named yet:
         // the registered form it hatches into (utils/catflix/pets.js crackEgg).
         egg: { skinId: { type: String, default: null } },

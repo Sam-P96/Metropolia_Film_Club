@@ -3,7 +3,8 @@
 // (utils/catflix/football.js) through the real API, against a real MongoDB:
 // it only plays while someone's watching, every goal pays the team that
 // scored 1% of their daily PP, and each member has one notification that
-// grows with every goal.
+// grows with every goal. Then Soccer Spells: bought in the shop, worn by a
+// pet in place of its room's spell, and the only spells house cats have.
 //
 // From backend/, with a MongoDB running:
 //   PowerShell:  $env:MONGO_TEST_URI="mongodb://127.0.0.1:27017/kino_test"; npm test
@@ -17,6 +18,7 @@ const engine = require("../public/pet-forge/football-engine.js");
 const { CATFLIX } = require("../../shared/catflix/rules.js");
 
 const STYLES = ["scifi", "cute", "punk", "gothic", "cozy"];
+const SOCCER = ["shadowClone", "kiWave", "impactCharge", "waterPrison"];
 const F = engine.FIELD;
 const styles = (m) => Array.from({ length: 10 }, (_, i) => STYLES[(i * 3 + m) % 5]);
 
@@ -64,7 +66,7 @@ describe("Football Mode's match (no database)", () => {
             const events = [];
             while (s.phase !== "over") {
                 events.push(...engine.step(s));
-                for (const c of s.cats) assert.ok(c.x >= F.x0 && c.x <= F.x1 && c.y >= F.y0 && c.y <= F.y1, "on the pitch");
+                for (const c of s.cats) if (!c.out) assert.ok(c.x >= F.x0 && c.x <= F.x1 && c.y >= F.y0 && c.y <= F.y1, "on the pitch");
                 assert.ok(s.tick < engine.MATCH_TICKS + engine.sec(10), "it ends");
             }
             const scored = events.filter((e) => e.k === "goal");
@@ -174,6 +176,96 @@ describe("Football Mode's match (no database)", () => {
         engine.play(s, engine.sec(2));
         assert.deepEqual([s.cats[8].x, s.cats[8].y], [x, y], "busy fighting: going nowhere");
     });
+
+    test("Shadow Clone: a copy of the cat for 10 s, playing on its own; two at once at most; its goal is the cat's", () => {
+        // Three cats with it, near the ball.
+        const s = moment({ free: [2, 3, 4], style: { 2: "shadowClone", 3: "shadowClone", 4: "shadowClone" }, at: { 2: [1400, 700], 3: [1450, 850], 4: [1500, 950] } });
+        const events = engine.step(s);
+        const clones = events.filter((e) => e.k === "clone");
+        assert.equal(clones.length, 2, "only two at once");
+        const waiting = [2, 3, 4].find((i) => !clones.some((e) => e.a === i));
+        assert.equal(s.cats[waiting].spellCd, 0, "the third waits its turn");
+        const clone = s.cats[clones[0].b];
+        assert.equal(clone.out, false);
+        assert.equal(clone.team, 0);
+        assert.equal(clone.of, clones[0].a);
+        assert.equal(clone.life, engine.SPELLS.shadowClone.lasts - 1);
+        assert.equal(s.cats[clones[0].a].spellCd, engine.SPELLS.shadowClone.cooldown, "then 30 s before the next");
+        // A cat of its own: it goes its own way, not the way its cat goes.
+        const at = [clone.x, clone.y];
+        engine.play(s, engine.sec(1));
+        assert.notDeepEqual([clone.x, clone.y], at, "it moves");
+        assert.notDeepEqual([clone.x - s.cats[clone.of].x, clone.y - s.cats[clone.of].y], [at[0] - s.cats[clone.of].x, at[1] - s.cats[clone.of].y]);
+        // Its time up, it's gone, and the third gets its turn. (Everyone still meanwhile: no goal, which would end it early.)
+        for (const c of s.cats) c.stumble = 100000;
+        const gone = until(s, engine.sec(10), (e) => e.k === "unclone");
+        assert.equal(gone?.a, clones[0].b, "gone after 10 s");
+        assert.equal(s.cats[gone.a].out, true);
+        s.cats[waiting].stumble = 0;
+        Object.assign(s.ball, { x: s.cats[waiting].x + 60, y: s.cats[waiting].y, vx: 0, vy: 0, z: 0, owner: -1 }); // the game near it
+        const third = until(s, 2, (e) => e.k === "clone" && e.a === waiting);
+        assert.ok(third, "the cat that waited casts it now");
+        // A clone's goal goes to the cat it's a copy of.
+        const g = moment({ free: [3], style: { 3: "shadowClone" }, at: { 3: [1500, 800] } });
+        until(g, 1, (e) => e.k === "clone");
+        Object.assign(g.ball, { x: F.x1 - 40, y: F.mid, vx: 1200, vy: 0, owner: -1, last: 10, passTo: -1 });
+        const goal = until(g, 5, (e) => e.k === "goal");
+        assert.deepEqual([goal?.a, goal?.clone, goal?.team], [3, true, 0]);
+    });
+
+    test("Ki Wave: an orb of light where most of the other team are; every one of them it lands on is stunned for 3 s", () => {
+        const s = moment({ free: [3, 4, 7, 8], style: { 3: "kiWave" }, at: { 3: [1200, 800], 7: [1650, 800], 8: [1700, 870], 4: [1690, 760], 9: [2400, 800] } });
+        const cast = until(s, 1, (e) => e.k === "kiwave");
+        assert.ok(cast, "it cast");
+        for (const i of [4, 7, 8]) s.cats[i].stumble = 100000; // they stand where they are
+        assert.equal(s.cats[3].spellCd, engine.SPELLS.kiWave.cooldown, "then 15 s before the next");
+        const boom = until(s, engine.sec(2), (e) => e.k === "boom");
+        assert.ok(boom, "it landed");
+        assert.deepEqual([...boom.hit].sort(), [7, 8], "the other team's cats there, not its own teammate");
+        assert.equal(s.cats[7].stun, engine.sec(3));
+        assert.equal(s.cats[4].stun, 0);
+    });
+
+    test("Impact Charge: a golden dash takes the ball and knocks its cat flying to the edge, and whoever of its team it flies into", () => {
+        // Cat 8 has the ball; its teammate 9 is behind it, and cat 4 (the charging cat's own team) beside the way.
+        const s = moment({ free: [3], style: { 3: "impactCharge" }, at: { 3: [1300, 800], 8: [1600, 800], 9: [1900, 800], 4: [2200, 900] }, ball: 8 });
+        s.cats[8].stun = 0;
+        s.cats[8].stumble = 100000; // stands still, ball and all
+        const charge = until(s, 1, (e) => e.k === "charge");
+        assert.deepEqual([charge?.a, charge?.b], [3, 8]);
+        assert.ok(s.cats[3].gold > 0, "in its golden aura");
+        const impact = until(s, engine.sec(1), (e) => e.k === "impact");
+        assert.ok(impact?.steal);
+        assert.equal(s.ball.owner, 3, "the ball's the charging cat's");
+        assert.ok(s.cats[8].fly > 0, "flying");
+        const chain = until(s, engine.sec(1), (e) => e.k === "chain");
+        assert.deepEqual([chain?.a, chain?.b], [8, 9], "it flew into its teammate, who flies too");
+        until(s, engine.sec(3), () => false);
+        for (const i of [8, 9]) {
+            assert.equal(s.cats[i].fly, 0, "landed");
+            assert.equal(s.cats[i].x, F.x1 - 20, "at the edge, straight on the way it was knocked");
+            assert.equal(s.cats[i].y, 800);
+        }
+        assert.deepEqual([s.cats[4].x, s.cats[4].y, s.cats[4].fly], [2200, 900, 0], "the charging cat's teammate: left alone");
+        assert.equal(s.cats[3].spellCd > engine.SPELLS.impactCharge.cooldown - engine.sec(5), true, "15 s before the next");
+    });
+
+    test("Water Prison: a bubble traps a cat of the other team for 10 s, and the ball comes loose", () => {
+        const s = moment({ free: [3, 8], style: { 3: "waterPrison" }, at: { 3: [1300, 800], 8: [1750, 800] }, ball: 8 });
+        const shot = until(s, 1, (e) => e.k === "bubble");
+        assert.deepEqual([shot?.a, shot?.b], [3, 8]);
+        assert.equal(s.cats[3].spellCd, engine.SPELLS.waterPrison.cooldown, "then 30 s before the next");
+        const trap = until(s, engine.sec(2), (e) => e.k === "trap");
+        assert.equal(trap?.b, 8);
+        assert.equal(s.cats[8].bubble, engine.SPELLS.waterPrison.lasts);
+        assert.notEqual(s.ball.owner, 8, "the ball came loose");
+        s.cats[3].stumble = 100000; // no goal (which would end it early) while it waits
+        const [x, y] = [s.cats[8].x, s.cats[8].y];
+        engine.play(s, engine.sec(5));
+        assert.deepEqual([s.cats[8].x, s.cats[8].y], [x, y], "trapped: going nowhere");
+        const pop = until(s, engine.sec(6), (e) => e.k === "pop");
+        assert.equal(pop?.a, 8, "out again after 10 s");
+    });
 });
 
 const uri = process.env.MONGO_TEST_URI;
@@ -246,14 +338,14 @@ describe("Football Mode on the server", { skip: !uri ? "set MONGO_TEST_URI to ru
     }
     const live = () => CatflixFootball.findOne({ slot: football.LIVE }).lean();
 
-    test("opening the tab starts a match: every member's cat, house cats to make ten, each with its room's spell", async () => {
+    test("opening the tab starts a match: every member's cat with its room's spell, house cats with Soccer Spells to make ten", async () => {
         const { status, body } = await call(members[0], "GET", "/football");
         assert.equal(status, 200);
         const { match } = body;
         assert.equal(match.cats.length, 10);
         assert.equal(match.cats.filter((cat) => cat.owner).length, 6);
         assert.equal(match.cats.filter((cat) => cat.mine).length, 1, "theirs is marked");
-        assert.ok(match.cats.every((cat) => STYLES.includes(cat.style)));
+        assert.ok(match.cats.every((cat) => (cat.owner ? STYLES : SOCCER).includes(cat.style)));
         assert.ok(Object.keys(engine.MAPS).includes(match.map));
         assert.equal(match.state.tick, 0);
         assert.equal(match.status, "playing");
@@ -373,6 +465,41 @@ describe("Football Mode on the server", { skip: !uri ? "set MONGO_TEST_URI to ru
         assert.equal(await CatflixFootball.countDocuments({ slot: football.LIVE }), 1, "one live match at a time");
         const later = (await football.watch(members[0]._id, { now: new Date(t + CATFLIX.football.resultMs + 10 + CATFLIX.football.staleMs + 1000) })).match;
         assert.notEqual(later.id, next.id, "an hour with nobody watching: called off for a new one");
+    });
+
+    test("Soccer Spells: 1,000 PP each (then P-PP), kept for good; a pet wears one at a time, in place of its room's spell", async () => {
+        const buyer = members[5];
+        await User.updateOne({ _id: buyer._id }, { $set: { "wallet.pp": 300, "wallet.ppp": 1800 } });
+        const buy = (spell) => call(buyer, "POST", "/shop/buy", { item: "soccerSpell", spell });
+        const first = await buy("shadowClone");
+        assert.equal(first.status, 200);
+        assert.deepEqual(first.body.player.soccerSpells, ["shadowClone"]);
+        const { pp, ppp } = (await User.findById(buyer._id).lean()).wallet;
+        assert.deepEqual({ pp, ppp }, { pp: 0, ppp: 1100 }, "the PP first, then P-PP");
+        assert.equal((await buy("shadowClone")).status, 409, "once is for good");
+        assert.equal((await buy("kiWave")).status, 200);
+        const broke = await buy("waterPrison");
+        assert.equal(broke.status, 400, "100 left: not enough");
+        assert.equal((await buy("fireball")).status, 400, "no such spell");
+        const mine = (await call(buyer, "GET", "/me")).body;
+        assert.deepEqual(mine.player.soccerSpells, ["shadowClone", "kiWave"], "the one it couldn't pay for isn't theirs");
+        assert.equal(mine.pet.soccerSpell, null, "its room's spell until they choose one");
+        assert.equal(await WalletTx.countDocuments({ user: buyer._id, reason: "catflixShop" }), 2);
+
+        const wear = (spell) => call(buyer, "POST", "/pet/soccer-spell", { spell });
+        assert.equal((await wear("kiWave")).body.pet.soccerSpell, "kiWave");
+        assert.equal((await wear("waterPrison")).status, 400, "only one they have");
+        assert.equal((await wear("shadowClone")).body.pet.soccerSpell, "shadowClone", "one at a time: the other's off");
+        assert.equal((await wear(null)).body.pet.soccerSpell, null, "back to its room's");
+        await wear("shadowClone");
+
+        // In the next match, it has its Soccer Spell, not its room's.
+        await CatflixFootball.deleteMany({});
+        const { match } = (await call(members[0], "GET", "/football")).body;
+        const pet = await CatflixPet.findOne({ owner: buyer._id }).lean();
+        assert.equal(match.cats.find((cat) => cat.owner?._id === String(buyer._id)).style, "shadowClone");
+        assert.ok(match.cats.filter((cat) => !cat.owner).every((cat) => SOCCER.includes(cat.style)), "house cats: Soccer Spells only");
+        assert.equal(pet.roomStyle, "cozy", "its room is as it was");
     });
 
     test("only for members who are logged in", async () => {

@@ -65,8 +65,11 @@
   const REACH = 46 // feet to ball, to get it
   const HOLD = 26 // how far in front of its feet a cat keeps the ball
 
-  // Spells, by the room each cat has in the Pet tab (shared/catflix/rules.js
-  // roomStyles). Every one waits `cooldown` before it can be cast again.
+  // Spells: by the room each cat has in the Pet tab (shared/catflix/rules.js
+  // roomStyles), or the Soccer Spell it wears instead (rules.js
+  // soccerSpells, bought in the shop; house cats always have one). Each
+  // waits its own `cooldown` (a room's: `SPELLS.cooldown`) before it can be
+  // cast again.
   const SPELLS = {
     cooldown: sec(20),
     // A bolt of lightning: every other cat within `radius` stunned for `stun`.
@@ -82,7 +85,28 @@
     gothic: { name: 'Shadow Portal', icon: '🌀', jump: 400, scare: 210, scared: sec(2) },
     // A fight with a cat of the other team: both busy for `fight`.
     cozy: { name: 'Brawl', icon: '🥊', range: 115, fight: sec(3) },
+
+    // ---- Soccer Spells ----
+    // A shadow copy of the cat on its team for `lasts`: another cat on the
+    // pitch, playing as it likes. No more than `most` at once on the pitch
+    // (CLONES), so a cat waits its turn for one.
+    shadowClone: { name: 'Shadow Clone', icon: '👥', cooldown: sec(30), lasts: sec(10), most: 2 },
+    // An orb of light at the other team, where most of them are: every one
+    // of them within `radius` where it lands is stunned for `stun`.
+    kiWave: { name: 'Ki Wave', icon: '🔆', cooldown: sec(15), range: 760, speed: 950, radius: 170, stun: sec(3) },
+    // A dash in a golden aura at whoever of the other team has the ball:
+    // the ball's the cat's, and they're knocked flying away from it, straight
+    // on to the edge of the pitch at `fly` px/s. Any of their team they fly
+    // into go flying the same way.
+    impactCharge: { name: 'Impact Charge', icon: '💥', cooldown: sec(15), range: 540, speed: 1100, lasts: sec(1), hit: 50, fly: 1500, landed: sec(0.8) },
+    // A bubble shot at a cat of the other team: trapped in it for `lasts`.
+    waterPrison: { name: 'Water Prison', icon: '🫧', cooldown: sec(30), range: 700, speed: 760, lasts: sec(10) },
   }
+  const cooldownOf = (sp) => sp.cooldown ?? SPELLS.cooldown
+  // Places for shadow clones: cats 10 and 11, off the pitch (`out`) until
+  // a clone takes one.
+  const CLONES = 2
+  const OFF = -2000
 
   // Where each cat stands, as fractions: along the pitch from its own goal,
   // and across it from the far touchline. 0 is the goalkeeper.
@@ -102,12 +126,13 @@
   const dist = (a, b) => len(a.x - b.x, a.y - b.y)
   const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v)
   const teamOf = (i) => (i < 5 ? 0 : 1)
-  const isKeeper = (i) => i % 5 === 0
+  const isKeeper = (i) => i < 10 && i % 5 === 0
   const dirOf = (team) => (team === 0 ? 1 : -1) // which way it attacks
   const ownX = (team) => (team === 0 ? FIELD.x0 : FIELD.x1)
   const goalX = (team) => (team === 0 ? FIELD.x1 : FIELD.x0) // the goal it shoots at
-  // Busy: can't run, kick or cast.
-  const busy = (c) => c.stun > 0 || c.fight > 0 || c.stumble > 0
+  // Busy: can't run, kick or cast (flying, in a bubble, or a clone's place
+  // with no clone in it, too).
+  const busy = (c) => c.stun > 0 || c.fight > 0 || c.stumble > 0 || c.fly > 0 || c.bubble > 0 || c.out === true
   // Far from a segment, from (px, py).
   function segDist(px, py, ax, ay, bx, by) {
     const vx = bx - ax, vy = by - ay, l2 = vx * vx + vy * vy
@@ -135,24 +160,50 @@
   }
 
   // ---- a new match ----
-  // `styles`: each cat's room (scifi, cute, punk, gothic, cozy, or null for
-  // no spell), cats 0–4 one team (0 in goal), 5–9 the other (5 in goal).
+  // A cat as it starts: `slot` its place in the team (0 in goal).
+  function blankCat(i, team, slot, style) {
+    return {
+      i, team, slot, style, x: 0, y: 0, vx: 0, vy: 0, face: team === 0 ? 1 : -1,
+      stun: 0, fight: 0, foe: -1, scared: 0, sx: 0, sy: 0, charm: 0, jump: 0, dash: 0, dashCd: 0,
+      tackleCd: 0, kickCd: 0, stumble: 0, fire: 0, fireTo: -1, hold: 0, spellCd: 0,
+      // Knocked flying (Impact Charge): ticks left at most, its speed, and
+      // the team that knocked it; `landed`, a moment after coming down when
+      // nothing knocks it flying again.
+      fly: 0, fvx: 0, fvy: 0, flyBy: -1, landed: 0,
+      // Charging in a golden aura (Impact Charge) at `goldTo`; trapped in a
+      // bubble (Water Prison).
+      gold: 0, goldTo: -1, bubble: 0,
+      // A shadow clone's place: `out` with no clone in it; `of`, the cat it's
+      // a copy of; `life`, ticks it has left.
+      out: false, of: -1, life: 0,
+    }
+  }
+  // A shadow clone's place, empty.
+  function cloneSlot(i) {
+    return Object.assign(blankCat(i, 0, 3, null), { out: true, x: OFF, y: OFF })
+  }
+  // Matches from before there were clones: their places added.
+  function withSlots(s) {
+    while (s.cats.length < 10 + CLONES) s.cats.push(cloneSlot(s.cats.length))
+    if (!s.orbs) s.orbs = []
+    if (!s.shots) s.shots = []
+  }
+  // `styles`: each cat's spell (a room: scifi, cute, punk, gothic, cozy; a
+  // Soccer Spell: shadowClone, kiWave, impactCharge, waterPrison; or null
+  // for none), cats 0–4 one team (0 in goal), 5–9 the other (5 in goal).
   function newMatch({ seed, map, styles }) {
     const s = {
       v: 1, map: MAPS[map] ? map : 'stadium', tick: 0, rng: seed >>> 0, seq: 0,
       score: [0, 0], phase: 'kickoff', phaseT: sec(2.5), kick: 0, held: 0,
-      cats: [], ball: null, fires: [], fx: [],
+      // Ki Wave's orbs and Water Prison's bubbles, on their way.
+      cats: [], ball: null, fires: [], orbs: [], shots: [], fx: [],
     }
     s.kick = rnd(s) < 0.5 ? 0 : 1
     for (let i = 0; i < 10; i++) {
       const style = styles && SPELLS[styles[i]] && styles[i] !== 'cooldown' ? styles[i] : null
-      s.cats.push({
-        i, team: teamOf(i), slot: i % 5, style, x: 0, y: 0, vx: 0, vy: 0, face: teamOf(i) === 0 ? 1 : -1,
-        stun: 0, fight: 0, foe: -1, scared: 0, sx: 0, sy: 0, charm: 0, jump: 0, dash: 0, dashCd: 0,
-        tackleCd: 0, kickCd: 0, stumble: 0, fire: 0, fireTo: -1, hold: 0,
-        spellCd: sec(4) + Math.floor(rnd(s) * sec(16)),
-      })
+      s.cats.push(Object.assign(blankCat(i, teamOf(i), i % 5, style), { spellCd: sec(4) + Math.floor(rnd(s) * sec(16)) }))
     }
+    withSlots(s)
     s.ball = { x: FIELD.cx, y: FIELD.mid, z: 0, vx: 0, vy: 0, vz: 0, owner: -1, last: -1, passTo: -1, shot: false, ghost: -1 }
     lineUp(s, true)
     return s
@@ -162,6 +213,7 @@
   // the centre spot.
   function lineUp(s, snap) {
     for (const c of s.cats) {
+      if (c.out) continue
       const [fx, fy] = c.slot === 3 && c.team === s.kick ? [0.485, 0.5] : KICKOFF[c.slot]
       const p = spot(c.team, fx, fy)
       c.hx = p.x
@@ -175,8 +227,10 @@
     }
     if (snap) {
       Object.assign(s.ball, { x: FIELD.cx, y: FIELD.mid, z: 0, vx: 0, vy: 0, vz: 0, owner: -1, last: -1, passTo: -1, shot: false, ghost: -1 })
-      for (const c of s.cats) Object.assign(c, { stun: 0, fight: 0, foe: -1, scared: 0, charm: 0, jump: 0, dash: 0, stumble: 0, fire: 0, fireTo: -1, hold: 0 })
+      for (const c of s.cats) Object.assign(c, { stun: 0, fight: 0, foe: -1, scared: 0, charm: 0, jump: 0, dash: 0, stumble: 0, fire: 0, fireTo: -1, hold: 0, fly: 0, gold: 0, goldTo: -1, bubble: 0 })
       s.fires = []
+      s.orbs = []
+      s.shots = []
     }
   }
 
@@ -294,9 +348,14 @@
     s.phaseT = sec(4)
     s.kick = 1 - team
     const by = b.last >= 0 ? s.cats[b.last] : null
-    emit(s, out, { k: 'goal', team, a: by ? by.i : -1, own: Boolean(by && by.team !== team), score: [s.score[0], s.score[1]] })
+    // A shadow clone's goal is the goal of the cat it's a copy of.
+    const clone = Boolean(by && by.i >= 10)
+    emit(s, out, { k: 'goal', team, a: by ? (clone ? by.of : by.i) : -1, clone, own: Boolean(by && by.team !== team), score: [s.score[0], s.score[1]] })
     s.fires = []
-    for (const c of s.cats) Object.assign(c, { stun: 0, fight: 0, foe: -1, scared: 0, fire: 0, fireTo: -1, dash: 0 })
+    s.orbs = []
+    s.shots = []
+    for (const c of s.cats) Object.assign(c, { stun: 0, fight: 0, foe: -1, scared: 0, fire: 0, fireTo: -1, dash: 0, fly: 0, gold: 0, goldTo: -1, bubble: 0 })
+    unclone(s, out, () => true)
   }
 
   // ---- who goes for the ball ----
@@ -304,11 +363,11 @@
   // the one a pass is meant for, or the nearest that's free to.
   function chaserOf(s, team) {
     const b = s.ball
-    if (b.passTo >= 0 && teamOf(b.passTo) === team && !busy(s.cats[b.passTo]) && s.cats[b.passTo].scared === 0) return b.passTo
+    if (b.passTo >= 0 && s.cats[b.passTo].team === team && !busy(s.cats[b.passTo]) && s.cats[b.passTo].scared === 0) return b.passTo
     const px = b.x + b.vx * 0.35, py = b.y + b.vy * 0.35
     let best = -1, bestD = Infinity
     for (const c of s.cats) {
-      if (c.team !== team || isKeeper(c.i) || busy(c) || c.scared > 0 || c.fire > 0) continue
+      if (c.team !== team || isKeeper(c.i) || busy(c) || c.scared > 0 || c.fire > 0 || c.gold > 0) continue
       const d = len(c.x - px, c.y - py)
       if (d < bestD) {
         bestD = d
@@ -467,7 +526,7 @@
         if (c.dashCd === 0 && d > 200 && d < 700 && rnd(s) < 0.08) startDash(s, out, c)
         return move(s, c, tx, ty, c.dash > 0 ? DASH : RUN)
       }
-      const p = home(s, c, b.last >= 0 && teamOf(b.last) === c.team)
+      const p = home(s, c, b.last >= 0 && s.cats[b.last].team === c.team)
       return move(s, c, p.x, p.y, RUN * 0.8)
     }
     if (holder.team === c.team) {
@@ -519,7 +578,7 @@
     c.vx += (wx - c.vx) * 0.35
     c.vy += (wy - c.vy) * 0.35
     for (const o of s.cats) {
-      if (o === c) continue
+      if (o === c || o.out) continue
       const ox = c.x - o.x, oy = c.y - o.y, od = len(ox, oy)
       if (od > 0 && od < 44) {
         c.vx += (ox / od) * (44 - od) * 3
@@ -568,14 +627,14 @@
       if (foes === 0 || foes < mates || (foes === 1 && !(theirs && dist(theirs, c) < sp.radius))) return false
       const hit = []
       for (const o of s.cats) {
-        if (o === c || dist(o, c) >= sp.radius) continue
+        if (o === c || o.out || dist(o, c) >= sp.radius) continue
         o.stun = Math.max(o.stun, sp.stun)
         o.dash = 0
         o.fire = 0
         hit.push(o.i)
         if (b.owner === o.i) loose(s, out, 160)
       }
-      c.spellCd = SPELLS.cooldown
+      c.spellCd = cooldownOf(sp)
       emit(s, out, { k: 'bolt', a: c.i, x: c.x, y: c.y, r: sp.radius, hit })
       return false
     }
@@ -587,7 +646,7 @@
       }
       if (!target) return false
       target.charm = sp.lasts
-      c.spellCd = SPELLS.cooldown
+      c.spellCd = cooldownOf(sp)
       emit(s, out, { k: 'charm', a: c.i, b: target.i })
       return false
     }
@@ -597,7 +656,7 @@
       if (d > sp.range || d < 90) return false
       c.fire = sp.lasts
       c.fireTo = theirs.i
-      c.spellCd = SPELLS.cooldown
+      c.spellCd = cooldownOf(sp)
       emit(s, out, { k: 'fire', a: c.i, b: theirs.i, x: c.x, y: c.y })
       return true
     }
@@ -628,7 +687,7 @@
       c.vy = (dy / d) * RUN * 0.5
       if (Math.abs(dx) > 10) c.face = dx > 0 ? 1 : -1
       for (const o of s.cats) {
-        if (o === c) continue
+        if (o === c || o.out || o.fly > 0 || o.bubble > 0) continue
         const d0 = len(o.x - x0, o.y - y0), d1 = dist(o, c)
         if (Math.min(d0, d1) >= sp.scare) continue
         const near0 = d0 <= d1
@@ -638,7 +697,7 @@
         o.dash = 0
         if (b.owner === o.i) loose(s, out, 120)
       }
-      c.spellCd = SPELLS.cooldown
+      c.spellCd = cooldownOf(sp)
       emit(s, out, { k: 'portal', a: c.i, x0, y0, x1: c.x, y1: c.y })
       return true
     }
@@ -655,17 +714,244 @@
       target.foe = c.i
       c.vx = c.vy = target.vx = target.vy = 0
       if (b.owner === c.i || b.owner === target.i) loose(s, out, 220)
-      c.spellCd = SPELLS.cooldown
+      c.spellCd = cooldownOf(sp)
       emit(s, out, { k: 'fight', a: c.i, b: target.i })
       return true
     }
+    if (c.style === 'shadowClone') {
+      // A place free for it (no more than two clones at once), and the game
+      // near enough for a copy to join in.
+      const place = s.cats.find((o) => o.out)
+      if (!place) return false
+      if (!(dist(c, b) < 700 || (holder && holder.team === c.team && dist(c, holder) < 900))) return false
+      if (isKeeper(c.i) && Math.abs(b.x - ownX(c.team)) < 900) return false
+      const F = FIELD, dir = dirOf(c.team)
+      const slot = c.slot === 3 ? 4 : 3
+      Object.assign(place, blankCat(place.i, c.team, slot, null), {
+        x: clamp(c.x + dir * 55, F.x0 + 40, F.x1 - 40), y: clamp(c.y + (c.y < F.mid ? 70 : -70), F.y0 + 10, F.y1 - 10),
+        face: dir, of: c.i, life: sp.lasts, dashCd: sec(1), tackleCd: sec(0.5),
+      })
+      c.spellCd = cooldownOf(sp)
+      emit(s, out, { k: 'clone', a: c.i, b: place.i, x: place.x, y: place.y })
+      return false
+    }
+    if (c.style === 'kiWave') {
+      // Where it'll catch the most of the other team (with the ball, it
+      // counts for more): two or more of them, or the one with the ball.
+      let best = null, bestScore = 0
+      for (const o of s.cats) {
+        if (o.team === c.team || busy(o)) continue
+        const d = dist(o, c)
+        if (d > sp.range || d < 140) continue
+        let n = 0
+        for (const p of s.cats) if (p.team !== c.team && !busy(p) && dist(p, o) < sp.radius) n++
+        const score = n + (o === theirs ? 0.7 : 0)
+        if (score > bestScore) {
+          bestScore = score
+          best = o
+        }
+      }
+      if (!best || bestScore < 1.7) return false
+      const F = FIELD, flight = dist(best, c) / sp.speed
+      const tx = clamp(best.x + best.vx * flight, F.x0, F.x1), ty = clamp(best.y + best.vy * flight, F.y0, F.y1)
+      s.orbs.push({ x: c.x, y: c.y, x0: c.x, y0: c.y, tx, ty, team: c.team, by: c.i })
+      c.spellCd = cooldownOf(sp)
+      emit(s, out, { k: 'kiwave', a: c.i, x: c.x, y: c.y, tx, ty })
+      return false
+    }
+    if (c.style === 'impactCharge') {
+      if (!theirs || isKeeper(theirs.i) || (isKeeper(c.i) && Math.abs(theirs.x - ownX(c.team)) > 600)) return false
+      const d = dist(theirs, c)
+      if (d > sp.range || d < 80) return false
+      c.gold = sp.lasts
+      c.goldTo = theirs.i
+      c.spellCd = cooldownOf(sp)
+      emit(s, out, { k: 'charge', a: c.i, b: theirs.i })
+      return true
+    }
+    if (c.style === 'waterPrison') {
+      const free = (o) => o && !isKeeper(o.i) && !busy(o) && !s.shots.some((x) => x.to === o.i) && dist(o, c) < sp.range && dist(o, c) > 100
+      let target = free(theirs) ? theirs : null
+      if (!target && !holder) {
+        const foe = chasers[1 - c.team] >= 0 ? s.cats[chasers[1 - c.team]] : null
+        if (free(foe) && dist(foe, b) < 260) target = foe
+      }
+      if (!target) return false
+      s.shots.push({ x: c.x, y: c.y, to: target.i, t: sec(2.5), by: c.i })
+      c.spellCd = cooldownOf(sp)
+      emit(s, out, { k: 'bubble', a: c.i, b: target.i })
+      return false
+    }
     return false
+  }
+
+  // Impact Charge, a tick of it: at the one with the ball, through anything
+  // but fire.
+  function charge(s, out, c) {
+    const sp = SPELLS.impactCharge, F = FIELD
+    const t = c.goldTo >= 0 ? s.cats[c.goldTo] : null
+    c.gold -= 1
+    if (!t || t.out || t.fly > 0) return endCharge(c)
+    let dx = t.x - c.x, dy = t.y - c.y, d = len(dx, dy) || 1
+    if (d < sp.hit) return knock(s, out, c, t, dx / d, dy / d)
+    const v = sp.speed * MAPS[s.map].speed
+    c.vx = (dx / d) * v
+    c.vy = (dy / d) * v
+    const nx = clamp(c.x + c.vx * DT, F.x0 + 20, F.x1 - 20), ny = clamp(c.y + c.vy * DT, F.y0 + 8, F.y1 - 6)
+    if (s.fires.some((f) => f.by !== c.i && crosses(c.x, c.y, nx, ny, f.x0, f.y0, f.x1, f.y1))) {
+      c.vx = c.vy = 0
+      return endCharge(c)
+    }
+    go(s, c, true)
+    dx = t.x - c.x
+    dy = t.y - c.y
+    d = len(dx, dy) || 1
+    if (d < sp.hit) return knock(s, out, c, t, c.vx / v, c.vy / v)
+    if (c.gold <= 0) {
+      c.vx *= 0.3
+      c.vy *= 0.3
+      endCharge(c)
+    }
+  }
+  function endCharge(c) {
+    c.gold = 0
+    c.goldTo = -1
+  }
+  // The charge lands: the ball's the charging cat's, and `t` goes flying the
+  // way it was charged (`ux`, `uy`).
+  function knock(s, out, c, t, ux, uy) {
+    const b = s.ball
+    const had = b.owner === t.i
+    if (!launch(s, out, t, ux, uy, c.team)) t.stun = Math.max(t.stun, SPELLS.impactCharge.landed)
+    if (had) own(s, c)
+    c.vx *= 0.2
+    c.vy *= 0.2
+    endCharge(c)
+    emit(s, out, { k: 'impact', a: c.i, b: t.i, steal: had })
+  }
+  // `o` sent flying in the direction (`ux`, `uy`), by team `by`. Already at
+  // the edge that way: it stays where it is. True if it flew.
+  function launch(s, out, o, ux, uy, by) {
+    const F = FIELD, v = SPELLS.impactCharge.fly
+    if (s.ball.owner === o.i) loose(s, out, 180)
+    const nx = clamp(o.x + ux * v * DT, F.x0 + 20, F.x1 - 20), ny = clamp(o.y + uy * v * DT, F.y0 + 8, F.y1 - 6)
+    if (len(nx - o.x, ny - o.y) < 8) return false
+    if (o.fight > 0 && o.foe >= 0) {
+      s.cats[o.foe].fight = 0
+      s.cats[o.foe].foe = -1
+    }
+    Object.assign(o, { fly: sec(3), fvx: ux * v, fvy: uy * v, flyBy: by, fight: 0, foe: -1, dash: 0, fire: 0, fireTo: -1, gold: 0, goldTo: -1, scared: 0, jump: 0 })
+    return true
+  }
+  // A tick in the air: straight on until the edge of the pitch, taking any
+  // of its own team it flies into with it.
+  function flight(s, out, c) {
+    const F = FIELD
+    const tx = c.x + c.fvx * DT, ty = c.y + c.fvy * DT
+    const nx = clamp(tx, F.x0 + 20, F.x1 - 20), ny = clamp(ty, F.y0 + 8, F.y1 - 6)
+    const v = len(c.fvx, c.fvy) || 1
+    for (const o of s.cats) {
+      if (o === c || o.out || o.fly > 0 || o.bubble > 0 || o.landed > 0 || o.team === c.flyBy) continue
+      if (segDist(o.x, o.y, c.x, c.y, nx, ny) < 48 && launch(s, out, o, c.fvx / v, c.fvy / v, c.flyBy)) emit(s, out, { k: 'chain', a: c.i, b: o.i })
+    }
+    c.x = nx
+    c.y = ny
+    c.vx = c.fvx
+    c.vy = c.fvy
+    if (Math.abs(c.fvx) > 15) c.face = c.fvx > 0 ? -1 : 1   // flying backwards
+    c.fly -= 1
+    if (nx !== tx || ny !== ty || c.fly <= 0) {
+      c.fly = 0
+      c.vx = c.vy = 0
+      c.stun = Math.max(c.stun, SPELLS.impactCharge.landed)
+      c.landed = sec(1)
+      emit(s, out, { k: 'land', a: c.i, x: c.x, y: c.y })
+    }
+  }
+
+  // Ki Wave's orbs and Water Prison's bubbles, a tick on their way.
+  function shots(s, out) {
+    const ki = SPELLS.kiWave, wp = SPELLS.waterPrison
+    for (const o of s.orbs) {
+      const dx = o.tx - o.x, dy = o.ty - o.y, d = len(dx, dy), stepLen = ki.speed * DT
+      if (d > stepLen) {
+        o.x += (dx / d) * stepLen
+        o.y += (dy / d) * stepLen
+        continue
+      }
+      o.x = o.tx
+      o.y = o.ty
+      o.done = true
+      const hit = []
+      for (const c of s.cats) {
+        if (c.team === o.team || c.out || c.fly > 0 || len(c.x - o.x, c.y - o.y) >= ki.radius) continue
+        c.stun = Math.max(c.stun, ki.stun)
+        c.dash = 0
+        c.fire = 0
+        endCharge(c)
+        if (s.ball.owner === c.i) loose(s, out, 160)
+        hit.push(c.i)
+      }
+      emit(s, out, { k: 'boom', a: o.by, x: o.x, y: o.y, r: ki.radius, hit })
+    }
+    s.orbs = s.orbs.filter((o) => !o.done)
+    for (const w of s.shots) {
+      const t = s.cats[w.to]
+      w.t -= 1
+      if (!t || t.out || w.t <= 0) {
+        w.done = true
+        emit(s, out, { k: 'burst', a: w.by, x: w.x, y: w.y })
+        continue
+      }
+      const dx = t.x - w.x, dy = t.y - w.y - 30, d = len(dx, dy), stepLen = wp.speed * DT
+      if (d > Math.max(stepLen, 36)) {
+        w.x += (dx / d) * stepLen
+        w.y += (dy / d) * stepLen
+        continue
+      }
+      w.done = true
+      if (t.fly > 0 || t.bubble > 0) {
+        emit(s, out, { k: 'burst', a: w.by, x: w.x, y: w.y })
+        continue
+      }
+      if (s.ball.owner === t.i) loose(s, out, 120)
+      if (t.fight > 0 && t.foe >= 0) {
+        s.cats[t.foe].fight = 0
+        s.cats[t.foe].foe = -1
+      }
+      Object.assign(t, { bubble: wp.lasts, vx: 0, vy: 0, fight: 0, foe: -1, dash: 0, fire: 0, fireTo: -1, gold: 0, goldTo: -1, scared: 0 })
+      emit(s, out, { k: 'trap', a: w.by, b: t.i })
+    }
+    s.shots = s.shots.filter((w) => !w.done)
+  }
+
+  // Shadow clones that `gone` says are done (their time up, a goal, the
+  // whistle): off the pitch, letting go of whatever they had.
+  function unclone(s, out, gone) {
+    const b = s.ball
+    for (const c of s.cats) {
+      if (c.i < 10 || c.out || !gone(c)) continue
+      if (b.owner === c.i) loose(s, out, 80)
+      if (b.passTo === c.i) b.passTo = -1
+      for (const o of s.cats) {
+        if (o.foe === c.i) {
+          o.fight = 0
+          o.foe = -1
+        }
+        if (o.fireTo === c.i) o.fireTo = -1
+        if (o.goldTo === c.i) endCharge(o)
+      }
+      s.shots = s.shots.filter((w) => w.to !== c.i)
+      emit(s, out, { k: 'unclone', a: c.i, of: c.of, x: c.x, y: c.y })
+      // Its team and `of` stay, for a goal its last kick goes in for.
+      Object.assign(c, { out: true, x: OFF, y: OFF, vx: 0, vy: 0, life: 0, stun: 0, fight: 0, foe: -1, scared: 0, fly: 0, gold: 0, goldTo: -1, bubble: 0, fire: 0, fireTo: -1, dash: 0 })
+    }
   }
 
   // The punk cat's fire dash, a tick of it.
   function fireDash(s, out, c) {
     const sp = SPELLS.punk, b = s.ball
-    const t = s.cats[c.fireTo]
+    const t = c.fireTo >= 0 && !s.cats[c.fireTo].out ? s.cats[c.fireTo] : null
     const tx = t ? t.x : b.x, ty = t ? t.y : b.y
     const dx = tx - c.x, dy = ty - c.y, d = len(dx, dy) || 1
     const v = sp.speed * MAPS[s.map].speed
@@ -684,7 +970,7 @@
     s.fires.push({ x0, y0, x1: c.x, y1: c.y, t: sp.fire, by: c.i })
     c.fire -= 1
     for (const o of s.cats) {
-      if (o === c || o.stun > 0 || segDist(o.x, o.y, x0, y0, c.x, c.y) >= sp.hit) continue
+      if (o === c || o.out || o.fly > 0 || o.bubble > 0 || o.stun > 0 || segDist(o.x, o.y, x0, y0, c.x, c.y) >= sp.hit) continue
       o.stun = sp.stun
       o.dash = 0
       o.fire = 0
@@ -800,12 +1086,17 @@
   function step(s) {
     const out = []
     if (s.phase === 'over') return out
+    withSlots(s)
     s.tick += 1
     for (const f of s.fires) f.t -= 1
     s.fires = s.fires.filter((f) => f.t > 0)
     for (const c of s.cats) {
-      for (const k of ['stun', 'fight', 'scared', 'charm', 'jump', 'dash', 'dashCd', 'tackleCd', 'kickCd', 'stumble', 'spellCd']) if (c[k] > 0) c[k] -= 1
+      for (const k of ['stun', 'fight', 'scared', 'charm', 'jump', 'dash', 'dashCd', 'tackleCd', 'kickCd', 'stumble', 'spellCd', 'landed']) if (c[k] > 0) c[k] -= 1
       if (c.fight === 0) c.foe = -1
+      if (c.bubble > 0) {
+        c.bubble -= 1
+        if (c.bubble === 0) emit(s, out, { k: 'pop', a: c.i })
+      }
     }
     if (s.phase === 'goal' || s.phase === 'kickoff') {
       s.phaseT -= 1
@@ -815,6 +1106,7 @@
         s.lined = true
       }
       for (const c of s.cats) {
+        if (c.out) continue
         if (late) move(s, c, c.hx, c.hy, RUN)
         else {
           c.vx *= 0.7
@@ -840,10 +1132,20 @@
     } else {
       // In turn, starting with a different cat each tick, so neither team is always first.
       const chasers = [chaserOf(s, 0), chaserOf(s, 1)]
-      for (let n = 0; n < 10; n++) {
-        const c = s.cats[(s.tick + n) % 10]
+      const N = s.cats.length
+      for (let n = 0; n < N; n++) {
+        const c = s.cats[(s.tick + n) % N]
+        if (c.out) continue
+        if (c.fly > 0) {
+          flight(s, out, c)
+          continue
+        }
         if (busy(c)) {
           c.vx = c.vy = 0
+          continue
+        }
+        if (c.gold > 0) {
+          charge(s, out, c)
           continue
         }
         if (c.fire > 0) {
@@ -857,6 +1159,9 @@
         if (c.style && c.spellCd === 0 && cast(s, out, c, chasers)) continue
         think(s, out, c, chasers)
       }
+      shots(s, out)
+      for (const c of s.cats) if (c.i >= 10 && !c.out) c.life -= 1
+      unclone(s, out, (c) => c.life <= 0)
       ballStep(s, out)
       touches(s, out)
       if (s.tick >= MATCH_TICKS && s.phase === 'play') end(s, out)
@@ -868,8 +1173,11 @@
   }
 
   function end(s, out) {
+    unclone(s, out, () => true)
     s.phase = 'over'
     s.ball.owner = -1
+    s.orbs = []
+    s.shots = []
     for (const c of s.cats) c.vx = c.vy = 0
     emit(s, out, { k: 'whistle', end: true, score: [s.score[0], s.score[1]] })
     return out
@@ -882,5 +1190,5 @@
     return all
   }
 
-  return { TICK_HZ, TICK_MS, MATCH_TICKS, FIELD, MAPS, SPELLS, newMatch, step, play, teamOf, isKeeper, sec }
+  return { TICK_HZ, TICK_MS, MATCH_TICKS, FIELD, MAPS, SPELLS, CLONES, newMatch, step, play, teamOf, isKeeper, sec }
 })

@@ -131,6 +131,7 @@ function petView(pet, viewerId = null, owner = null) {
         full: Boolean(pet.fullUntil && new Date(pet.fullUntil) > new Date()),
         roomStyle: pet.roomStyle,
         aura: pet.aura,
+        soccerSpell: pet.soccerSpell ?? null,
     };
 }
 

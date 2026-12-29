@@ -8,8 +8,8 @@ const { CatflixError } = require("./pets");
 
 // Catflix No Chill's shop and Spell Deck (shared/catflix/rules.js has the
 // prices): booster packs and their cards, aura crystals (half price in the
-// Black Friday Sale), pet food, room styles, casting a card on your pet, and
-// the Spell Forge. Everything here is cosmetic, PP buying looks, but for
+// Black Friday Sale), pet food, room styles, Football Mode's Soccer Spells,
+// casting a card on your pet, and the Spell Forge. Everything here is cosmetic, PP buying looks, but for
 // Kitty Race's cheat items (TNT or a Banana Peel to throw at a cat in a race,
 // utils/catflix/kittyRace.js throwItem).
 // Each buy takes PP first, then P-PP (utils/wallet.js spend), with a
@@ -35,6 +35,7 @@ function playerView(player) {
         cards,
         auras: player.auras ?? [],
         styles: ["cozy", ...(player.styles ?? []).filter((style) => style !== "cozy")],
+        soccerSpells: (player.soccerSpells ?? []).filter((spell) => Object.hasOwn(CATFLIX.soccerSpells, spell)),
         aurasOn: player.aurasOn !== false,
         pending: player.pending ? { options: player.pending.options } : null,
         cheats: Object.fromEntries(Object.keys(CATFLIX.kittyRace.cheats.items).map((kind) => [kind, player.cheats?.[kind] ?? 0])),
@@ -58,9 +59,9 @@ const auraPrice = (key, now = new Date()) => salePrice({ id: `catflix.aura.${key
 
 // Buys `item`: { item: "pack", kind } | { item: "aura", aura } |
 // { item: "food" } | { item: "style", style } | { item: "ball", kind }
-// (one of each ball at a time: another once it's worn out). Resolves to
-// the player.
-async function buy(userId, { item, kind, aura, style } = {}, now = new Date()) {
+// (one of each ball at a time: another once it's worn out) |
+// { item: "soccerSpell", spell }. Resolves to the player.
+async function buy(userId, { item, kind, aura, style, spell } = {}, now = new Date()) {
     await playerOf(userId);
     if (item === "pack") {
         const pack = CATFLIX.packs[kind];
@@ -84,6 +85,12 @@ async function buy(userId, { item, kind, aura, style } = {}, now = new Date()) {
         const claimed = await CatflixPlayer.updateOne({ user: userId, styles: { $ne: style } }, { $addToSet: { styles: style } });
         if (claimed.modifiedCount === 0) throw new CatflixError("You have that room style already.", 409);
         await pay(userId, info.price, () => CatflixPlayer.updateOne({ user: userId }, { $pull: { styles: style } }));
+    } else if (item === "soccerSpell") {
+        const info = typeof spell === "string" && Object.hasOwn(CATFLIX.soccerSpells, spell) ? CATFLIX.soccerSpells[spell] : null;
+        if (!info) throw new CatflixError("There's no Soccer Spell like that.");
+        const claimed = await CatflixPlayer.updateOne({ user: userId, soccerSpells: { $ne: spell } }, { $addToSet: { soccerSpells: spell } });
+        if (claimed.modifiedCount === 0) throw new CatflixError(`You have ${info.name} already.`, 409);
+        await pay(userId, info.price, () => CatflixPlayer.updateOne({ user: userId }, { $pull: { soccerSpells: spell } }));
     } else if (item === "ball") {
         const ball = typeof kind === "string" && Object.hasOwn(CATFLIX.toys.balls, kind) ? CATFLIX.toys.balls[kind] : null;
         if (!ball) throw new CatflixError("There's no ball like that.");
@@ -235,10 +242,21 @@ async function setAura(userId, aura) {
     await CatflixPet.updateOne({ owner: userId }, { $set: { aura } });
 }
 
+// The Soccer Spell their pet wears in Football Mode: one they've bought, or
+// none (null: its room's spell).
+async function setSoccerSpell(userId, spell) {
+    await petOrThrow(userId);
+    if (spell !== null) {
+        const player = await playerOf(userId);
+        if (!playerView(player).soccerSpells.includes(spell)) throw new CatflixError("Buy that Soccer Spell in the shop first.");
+    }
+    await CatflixPet.updateOne({ owner: userId }, { $set: { soccerSpell: spell } });
+}
+
 // Whether they see auras in the game.
 async function setAurasOn(userId, on) {
     await playerOf(userId);
     await CatflixPlayer.updateOne({ user: userId }, { $set: { aurasOn: on === true } });
 }
 
-module.exports = { playerOf, playerView, auraPrice, buy, openPack, forgeCards, takeLegendary, cast, setStyle, setAura, setAurasOn };
+module.exports = { playerOf, playerView, auraPrice, buy, openPack, forgeCards, takeLegendary, cast, setStyle, setAura, setSoccerSpell, setAurasOn };
