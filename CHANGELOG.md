@@ -118,7 +118,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   of their daily PP as P-PP, watching or not. Each member gets one
   notification for it, which grows with every goal (how much so far,
   from how many goals, and the latest), and comes back to the top of
-  Notifications, and to their phone, at most once an hour.
+  Notifications, and to their phone, at most once an hour. Playing does
+  a cat good, too: every member's cat on the pitch gets 1 happiness
+  every second it plays and 2 confidence every minute (up to 100).
 - Catflix No Chill: Soccer Spells, spell cards for Football Mode in the
   Shop, 1,000 PP (or P-PP) each and kept for good. Tapping one opens a
   window with how it works, a little animated match showing it, and

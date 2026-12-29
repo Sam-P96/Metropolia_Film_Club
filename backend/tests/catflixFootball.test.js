@@ -526,6 +526,28 @@ describe("Football Mode on the server", { skip: !uri ? "set MONGO_TEST_URI to ru
         assert.equal(pet.roomStyle, "cozy", "its room is as it was");
     });
 
+    test("playing does a cat good: +1 happiness every second it plays, +2 confidence every minute, up to 100", async () => {
+        await CatflixFootball.deleteMany({});
+        const owners = members.map((m) => m._id);
+        await CatflixPet.updateMany({ owner: { $in: owners } }, { $set: { "meters.happiness": 10, "meters.confidence": 10 } });
+        await CatflixPet.updateOne({ owner: members[1]._id }, { $set: { "meters.happiness": 95, "meters.confidence": 99 } }); // nearly full: stops at 100
+        const start = Date.now();
+        const at = (ms) => new Date(start + ms);
+        const { match } = await football.watch(members[0]._id, { now: at(0) });
+        assert.equal(match.cats.filter((cat) => cat.owner).length, 6, "every member's cat is playing");
+        for (let ms = 5000; ms <= 65000; ms += 5000) await football.watch(members[0]._id, { now: at(ms) });
+        assert.equal((await live()).state.tick, engine.sec(65), "65 s played");
+        const meters = async (member) => (await CatflixPet.findOne({ owner: member._id }).lean()).meters;
+        for (const member of members) {
+            const { happiness, confidence } = await meters(member);
+            if (member === members[1]) assert.deepEqual([happiness, confidence], [100, 100], "up to 100, no more");
+            else assert.deepEqual([happiness, confidence], [10 + 65, 10 + 2], `${member.username}: +65 happiness for 65 s, +2 confidence for a minute`);
+        }
+        // A minute with nobody watching: the match stood still, and so did they.
+        await football.watch(members[0]._id, { now: at(125000) });
+        assert.deepEqual([(await meters(members[0])).happiness, (await meters(members[0])).confidence], [75, 12]);
+    });
+
     test("only for members who are logged in", async () => {
         const response = await fetch(base + "/football");
         assert.equal(response.status, 401);

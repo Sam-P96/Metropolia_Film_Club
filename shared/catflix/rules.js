@@ -179,8 +179,11 @@ export const CATFLIX = {
   // `noticeEveryMs`. The match stops when nobody's looked for `pauseMs`;
   // after it ends, the score shows for `resultMs`, then a new one starts
   // on a stadium picked at random, with new cats. One left unwatched for
-  // `staleMs` is called off for a new one.
-  football: { goalShare: 0.01, noticeEveryMs: 60 * 60 * 1000, pauseMs: 8000, resultMs: 12000, staleMs: 60 * 60 * 1000 },
+  // `staleMs` is called off for a new one. Playing does a cat good: each
+  // member's cat on the pitch gets `happinessPerSecond` happiness for every
+  // second of the match it plays, and `confidencePerMinute` confidence for
+  // every minute (up to meterMax).
+  football: { goalShare: 0.01, noticeEveryMs: 60 * 60 * 1000, pauseMs: 8000, resultMs: 12000, staleMs: 60 * 60 * 1000, happinessPerSecond: 1, confidencePerMinute: 2 },
   // Soccer Spells: spell cards for Football Mode, bought in the shop (each
   // `price`, PP first, then P-PP) and kept for good. A pet wears one at a
   // time (the Pet tab's Soccer Spells box), in place of the spell its room

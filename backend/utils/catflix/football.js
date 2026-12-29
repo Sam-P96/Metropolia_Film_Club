@@ -22,7 +22,9 @@ const { CATFLIX } = require("../../../shared/catflix/rules.js");
 //
 // Each goal pays every member on the team that scored 1% of their daily
 // PP, in P-PP, whether they're watching or not, and adds to their one
-// Football Mode notification (utils/notify.js noteFootballGoal).
+// Football Mode notification (utils/notify.js noteFootballGoal). And
+// playing does their cats good: happier every second they play, more
+// confident every minute.
 //
 // Two servers could look at once: every save says which `rev` it played
 // on, and only one save can win it, so no tick is played (or goal paid)
@@ -132,6 +134,25 @@ async function payGoal(match, goal, now) {
     }
 }
 
+// Playing does a cat good: every member's cat in `match` gets
+// `happinessPerSecond` for each second of the match from tick `from` to
+// tick `to`, and `confidencePerMinute` for each minute (whole seconds and
+// minutes of the match clock, so none is counted twice), up to the most a
+// meter holds. House cats have no pet to be happier. Never throws.
+async function cheerCats(match, from, to) {
+    const per = (s) => Math.floor(to / (s * engine.TICK_HZ)) - Math.floor(from / (s * engine.TICK_HZ));
+    const happiness = per(1) * RULES.happinessPerSecond;
+    const confidence = per(60) * RULES.confidencePerMinute;
+    const pets = match.cats.filter((cat) => cat.pet).map((cat) => cat.pet);
+    if ((happiness <= 0 && confidence <= 0) || pets.length === 0) return;
+    const up = (meter, by) => ({ $min: [CATFLIX.meterMax, { $add: [{ $ifNull: [`$meters.${meter}`, 0] }, by] }] });
+    try {
+        await CatflixPet.updateMany({ _id: { $in: pets } }, [{ $set: { "meters.happiness": up("happiness", happiness), "meters.confidence": up("confidence", confidence) } }], { updatePipeline: true });
+    } catch (error) {
+        console.error("Football Mode couldn't cheer its cats up:", error.message);
+    }
+}
+
 // Plays `match` on to `now`, if someone was watching up to now, and saves
 // it. Resolves to the match as it is now, or null if another server saved
 // it first.
@@ -148,6 +169,7 @@ async function advance(match, now) {
         return { ...match, viewedAt: now, clockAt: new Date(clockAt), rev: match.rev + 1 };
     }
     const state = match.state;
+    const from = state.tick;
     const events = engine.play(state, ticks);
     const played = ticks >= MOST_TICKS ? t : clockAt + ticks * engine.TICK_MS;
     const goals = events.filter((e) => e.k === "goal");
@@ -158,6 +180,7 @@ async function advance(match, now) {
     const saved = await CatflixFootball.updateOne({ _id: match._id, rev: match.rev }, update);
     if (saved.modifiedCount === 0) return null;
     const next = { ...match, ...set, goals: [...(match.goals ?? []), ...(update.$push?.goals.$each ?? [])] };
+    await cheerCats(next, from, state.tick);
     for (const goal of goals) await payGoal(next, goal, now);
     if (goals.length) next.paid = (await CatflixFootball.findById(match._id).select("paid").lean())?.paid ?? next.paid;
     return next;
@@ -217,4 +240,4 @@ async function watch(userId, { now = new Date(), random = randomInt } = {}) {
     throw new CatflixError("Football Mode is busy. Try again in a moment.", 409);
 }
 
-module.exports = { watch, goalWorth, payGoal, matchView, LIVE };
+module.exports = { watch, goalWorth, payGoal, cheerCats, matchView, LIVE };
