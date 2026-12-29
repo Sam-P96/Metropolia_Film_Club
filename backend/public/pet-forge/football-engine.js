@@ -93,14 +93,14 @@
     shadowClone: { name: 'Shadow Clone', icon: '👥', cooldown: sec(30), lasts: sec(10), most: 2 },
     // An orb of light at the other team, where most of them are: every one
     // of them within `radius` where it lands is stunned for `stun`.
-    kiWave: { name: 'Ki Wave', icon: '🔆', cooldown: sec(15), range: 760, speed: 950, radius: 170, stun: sec(3) },
+    kiWave: { name: 'Ki Wave', icon: '🔆', cooldown: sec(15), range: 760, speed: 950, radius: 170, stun: sec(5) },
     // A dash in a golden aura at whoever of the other team has the ball:
     // the ball's the cat's, and they're knocked flying away from it, straight
     // on to the edge of the pitch at `fly` px/s. Any of their team they fly
     // into go flying the same way.
-    impactCharge: { name: 'Impact Charge', icon: '💥', cooldown: sec(10), range: 540, speed: 1100, lasts: sec(1), hit: 50, fly: 1500, stun: sec(5) },   // `stun`: how long it lies at the edge
+    impactCharge: { name: 'Impact Charge', icon: '💥', cooldown: sec(10), range: 540, speed: 1100, lasts: sec(1), hit: 50, fly: 1500, stun: sec(2) },   // `stun`: how long it lies at the edge
     // A bubble shot at a cat of the other team: trapped in it for `lasts`.
-    waterPrison: { name: 'Water Prison', icon: '🫧', cooldown: sec(25), range: 700, speed: 760, lasts: sec(5) },
+    waterPrison: { name: 'Water Prison', icon: '🫧', cooldown: sec(25), range: 700, speed: 760, lasts: sec(10) },
   }
   const cooldownOf = (sp) => sp.cooldown ?? SPELLS.cooldown
   // Places for shadow clones: cats 10 and 11, off the pitch (`out`) until

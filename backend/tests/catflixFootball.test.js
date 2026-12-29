@@ -213,7 +213,7 @@ describe("Football Mode's match (no database)", () => {
         assert.deepEqual([goal?.a, goal?.clone, goal?.team], [3, true, 0]);
     });
 
-    test("Ki Wave: an orb of light where most of the other team are; every one of them it lands on is stunned for 3 s", () => {
+    test("Ki Wave: an orb of light where most of the other team are; every one of them it lands on is stunned for 5 s", () => {
         const s = moment({ free: [3, 4, 7, 8], style: { 3: "kiWave" }, at: { 3: [1200, 800], 7: [1650, 800], 8: [1700, 870], 4: [1690, 760], 9: [2400, 800] } });
         const cast = until(s, 1, (e) => e.k === "kiwave");
         assert.ok(cast, "it cast");
@@ -222,11 +222,12 @@ describe("Football Mode's match (no database)", () => {
         const boom = until(s, engine.sec(2), (e) => e.k === "boom");
         assert.ok(boom, "it landed");
         assert.deepEqual([...boom.hit].sort(), [7, 8], "the other team's cats there, not its own teammate");
-        assert.equal(s.cats[7].stun, engine.sec(3));
+        assert.equal(engine.SPELLS.kiWave.stun, engine.sec(5));
+        assert.equal(s.cats[7].stun, engine.SPELLS.kiWave.stun);
         assert.equal(s.cats[4].stun, 0);
     });
 
-    test("Impact Charge: a golden dash takes the ball and knocks its cat flying to the edge, and whoever of its team it flies into, stunned there for 5 s", () => {
+    test("Impact Charge: a golden dash takes the ball and knocks its cat flying to the edge, and whoever of its team it flies into, stunned there for 2 s", () => {
         // Cat 8 has the ball; its teammate 9 is behind it, and cat 4 (the charging cat's own team) beside the way.
         const s = moment({ free: [3], style: { 3: "impactCharge" }, at: { 3: [1300, 800], 8: [1600, 800], 9: [1900, 800], 4: [2200, 900] }, ball: 8 });
         for (const i of [8, 9]) {
@@ -242,7 +243,14 @@ describe("Football Mode's match (no database)", () => {
         assert.ok(s.cats[8].fly > 0, "flying");
         const chain = until(s, engine.sec(1), (e) => e.k === "chain");
         assert.deepEqual([chain?.a, chain?.b], [8, 9], "it flew into its teammate, who flies too");
-        until(s, engine.sec(3), () => false);
+        const lie = engine.SPELLS.impactCharge.stun;
+        assert.equal(lie, engine.sec(2));
+        const landed = {};
+        until(s, engine.sec(3), (e) => {
+            if (e.k === "land") landed[e.a] = s.cats[e.a].stun;
+            return landed[8] !== undefined && landed[9] !== undefined;
+        });
+        assert.deepEqual([landed[8], landed[9]], [lie, lie], "each stunned for 2 s as it lands");
         for (const i of [8, 9]) {
             assert.equal(s.cats[i].fly, 0, "landed");
             assert.equal(s.cats[i].x, F.x1 - 20, "at the edge, straight on the way it was knocked");
@@ -250,13 +258,11 @@ describe("Football Mode's match (no database)", () => {
         }
         assert.deepEqual([s.cats[4].x, s.cats[4].y, s.cats[4].fly], [2200, 900, 0], "the charging cat's teammate: left alone");
         assert.equal(s.cats[3].spellCd > engine.SPELLS.impactCharge.cooldown - engine.sec(5), true, "10 s before the next");
-        // There they lie, stunned for 5 s (free to go after that: nothing else holds them).
-        const lie = engine.SPELLS.impactCharge.stun;
-        assert.equal(lie, engine.sec(5));
+        // There they lie, stunned (free to go after that: nothing else holds them).
         s.cats[3].stun = 100000;
         for (const i of [8, 9]) {
             s.cats[i].stumble = 0;
-            assert.ok(s.cats[i].stun > lie - engine.sec(3) && s.cats[i].stun <= lie, `stunned for 5 s from landing (${s.cats[i].stun} ticks left)`);
+            assert.ok(s.cats[i].stun > 0 && s.cats[i].stun <= lie, `still stunned (${s.cats[i].stun} ticks left)`);
         }
         until(s, Math.min(s.cats[8].stun, s.cats[9].stun) - 1, () => false);
         for (const i of [8, 9]) {
@@ -264,25 +270,25 @@ describe("Football Mode's match (no database)", () => {
             assert.equal(s.cats[i].x, F.x1 - 20, "still at the edge");
         }
         until(s, engine.sec(0.5), () => false);
-        for (const i of [8, 9]) assert.equal(s.cats[i].stun, 0, "after 5 s, free");
+        for (const i of [8, 9]) assert.equal(s.cats[i].stun, 0, "after 2 s, free");
     });
 
-    test("Water Prison: a bubble traps a cat of the other team for 5 s, and the ball comes loose", () => {
+    test("Water Prison: a bubble traps a cat of the other team for 10 s, and the ball comes loose", () => {
         const s = moment({ free: [3, 8], style: { 3: "waterPrison" }, at: { 3: [1300, 800], 8: [1750, 800] }, ball: 8 });
         const shot = until(s, 1, (e) => e.k === "bubble");
         assert.deepEqual([shot?.a, shot?.b], [3, 8]);
         assert.equal(s.cats[3].spellCd, engine.SPELLS.waterPrison.cooldown, "then 25 s before the next");
-        assert.deepEqual([engine.SPELLS.waterPrison.cooldown, engine.SPELLS.waterPrison.lasts], [engine.sec(25), engine.sec(5)]);
+        assert.deepEqual([engine.SPELLS.waterPrison.cooldown, engine.SPELLS.waterPrison.lasts], [engine.sec(25), engine.sec(10)]);
         const trap = until(s, engine.sec(2), (e) => e.k === "trap");
         assert.equal(trap?.b, 8);
         assert.equal(s.cats[8].bubble, engine.SPELLS.waterPrison.lasts);
         assert.notEqual(s.ball.owner, 8, "the ball came loose");
         s.cats[3].stumble = 100000; // no goal (which would end it early) while it waits
         const [x, y] = [s.cats[8].x, s.cats[8].y];
-        engine.play(s, engine.sec(4.5));
+        engine.play(s, engine.sec(9.5));
         assert.deepEqual([s.cats[8].x, s.cats[8].y], [x, y], "trapped: going nowhere");
         const pop = until(s, engine.sec(1), (e) => e.k === "pop");
-        assert.equal(pop?.a, 8, "out again after 5 s");
+        assert.equal(pop?.a, 8, "out again after 10 s");
     });
 });
 

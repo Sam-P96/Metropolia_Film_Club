@@ -128,12 +128,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (every 30 seconds): a copy of the cat that plays on its own for 10
   seconds, at most 2 on the pitch at once, the rest waiting their turn.
   Ki Wave (every 15 seconds): an orb of light that stuns every cat on
-  the other team where it lands for 3 seconds. Impact Charge (every 10
+  the other team where it lands for 5 seconds. Impact Charge (every 10
   seconds): a golden dash that takes the ball and knocks its cat flying
   the way the charge came, to the edge of the pitch, along with any
-  other cat of theirs it flies into; each lies there stunned for 5
+  other cat of theirs it flies into; each lies there stunned for 2
   seconds. Water Prison (every 25 seconds): a bubble that traps a cat
-  for 5 seconds.
+  for 10 seconds.
 - Push notifications to members' phones (Edit profile → Push
   notifications), off by default. Turned on, the browser asks to allow
   them for this device, with a test notification, and a switch for each
