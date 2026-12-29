@@ -348,8 +348,8 @@ async function watch(userId, { name = "", now = new Date(), random = randomInt }
         }
         const played = await advance(match, now, watchersOf(match, me, now).length);
         if (!played) continue;
-        await noteViewer(played, me, now);
-        const { streak, fresh } = await watchLook(userId, now);
+        // Both at once: one wait for the database fewer on every look.
+        const [, { streak, fresh }] = await Promise.all([noteViewer(played, me, now), watchLook(userId, now)]);
         const watching = watchersOf(played, me, now);
         if (fresh) {
             try {

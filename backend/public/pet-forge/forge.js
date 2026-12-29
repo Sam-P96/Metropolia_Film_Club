@@ -4519,7 +4519,7 @@ function petStop(){PR.running=false;}
 const FE=window.FootballEngine;
 const FBV={w:1045,h:837};   // the part of the pitch on screen (Explore shows 1254 × 1004 of its map: this is 1.2 times closer)
 const FB={match:null,sim:null,prev:null,acc:0,last:0,running:false,polling:false,asking:false,pollT:0,seen:-1,hist:new Map(),cats:[],build:0,
-  follow:-1,cam:{x:0,y:0,ok:false},fx:[],canvas:null,ctx:null,s:1,dpr:1,earned:0,gotAt:0,bg:null,bgKey:'',box:[],note:'',bubbles:null,popOpen:false,clones:new Map()};
+  follow:-1,cam:{x:0,y:0,ok:false},fx:[],canvas:null,ctx:null,s:1,dpr:1,earned:0,gotAt:0,lag:0,check:null,bg:null,bgKey:'',box:[],note:'',bubbles:null,popOpen:false,clones:new Map()};
 const FB_TEAMS={stadium:[['Orange','#ff8a3d'],['Blue','#3da5ff']],underwater:[['Coral','#ff6f91'],['Kelp','#3ce0c8']],space:[['Nova','#c86bff'],['Comet','#5ef2ff']]};
 const fbClamp=(v,a,b)=>v<a?a:v>b?b:v;
 // The look of depth: things further back are a little smaller and closer to the middle, like a camera in the stand on the
@@ -4568,32 +4568,37 @@ async function footPoll(){
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&FB.polling)footPoll();});
 function footApply(m){
   const fresh=!FB.match||FB.match.id!==m.id;FB.match=m;FB.gotAt=performance.now();
-  if(fresh){FB.sim=m.state;FB.prev=null;FB.acc=0;FB.hist.clear();FB.fx=[];FB.follow=-1;FB.cam.ok=false;FB.earned=m.earned;
+  if(fresh){FB.sim=m.state;FB.prev=null;FB.acc=0;FB.lag=0;FB.check=null;FB.hist.clear();FB.hist.set(m.state.tick,footSig(m.state));FB.fx=[];FB.follow=-1;FB.cam.ok=false;FB.earned=m.earned;
     FB.seen=m.state.fx.reduce((a,e)=>Math.max(a,e.n),-1);FB.cats=[];FB.box=[];FB.clones.clear();footCast();footBar();footPopRender();return;}
   // Cats with no look yet, whose forms have come in since (the match can load before them): give them their looks.
   if(FB.cats.length!==m.cats.length||FB.cats.some((c,i)=>!c&&regDocs.has(m.cats[i].skinId)&&baseDocs.has(regDocs.get(m.cats[i].skinId).baseFormId)))footCast();
   if(m.earned>FB.earned){toast(`⚽ Your cat’s team scored: +${fmt(m.earned-FB.earned)} P-PP`);FB.earned=m.earned;liveWallet();}
-  const T=m.state.tick;
-  // A little behind the server (the time the answer took to come): play on to where it is, then see if both got to the same place.
-  if(FB.sim.tick<T&&T-FB.sim.tick<=40){const S=FB.sim;FB.prev=footPrev(S);
-    while(S.tick<T&&S.phase!=='over'){footFx(FE.step(S));FB.hist.set(S.tick,footSig(S));}}
-  const mine=FB.sim.tick;
-  // Still the server's match (this page is a tick or two ahead of what it was sent, or just there): carry on.
-  if(!(mine>=T&&mine-T<=20&&FB.hist.get(T)===footSig(m.state))){
-    // Not: take the server's, and play it on to where this page had got to.
-    const to=mine>T&&mine-T<=20?mine:T;FB.sim=m.state;FB.prev=null;footFx(m.state.fx);
-    while(FB.sim.tick<to&&FB.sim.phase!=='over')footFx(FE.step(FB.sim));
-    FB.hist.clear();FB.hist.set(FB.sim.tick,footSig(FB.sim));}
+  // The server's match is from when it was asked, and answers take a while, some much longer than others (a phone's
+  // connection): this page never goes back for one, nor jumps ahead.
+  const T=m.state.tick,mine=FB.sim.tick,sig=footSig(m.state);
+  // Ahead of it, or at it: carry on, if this page's match was the same then (and if that's too long ago to tell).
+  if(mine>=T){FB.lag=0;FB.check=null;if(FB.hist.has(T)&&FB.hist.get(T)!==sig)footTake(m.state,mine);}
+  // Far behind (the page was hidden, or the phone too busy to keep up): the server's.
+  else if(T-mine>60)footTake(m.state,T);
+  // A little behind: catch up, playing a little faster for a while, and on getting there see if it's the same match.
+  else{FB.lag=T-mine;FB.check={T,sig,state:m.state};}
   footBar();if(FB.popOpen&&FB.pop==='teams')footPopRender();
 }
+// The server's match (`state`) in place of this page's, played on to tick `to` (where this page had got to).
+function footTake(state,to){FB.sim=state;FB.prev=null;FB.lag=0;FB.check=null;footFx(state.fx);FB.hist.clear();FB.hist.set(state.tick,footSig(state));
+  while(state.tick<to&&state.phase!=='over'){footFx(FE.step(state));FB.hist.set(state.tick,footSig(state));}}
 // Where everything was before a tick, to draw it on its way between ticks: the ball, the cats, and each Ki Wave orb
 // and Water Prison bubble in the air (by itself, as they come and go).
 function footPrev(S){return {b:[S.ball.x,S.ball.y,S.ball.z],c:S.cats.map(c=>[c.x,c.y]),o:new Map([...(S.orbs||[]),...(S.shots||[])].map(o=>[o,[o.x,o.y]]))};}
 function footLoop(t){
   if(!FB.running)return;const dt=Math.min(100,t-(FB.last||t));FB.last=t;
   if(FB.sim&&FB.sim.phase!=='over'){FB.acc+=dt;let n=0;
+    // Behind the server's last answer: up to half as fast again (less, the less behind), till caught up.
+    if(FB.lag>0){const x=Math.min(FB.lag*FE.TICK_MS,dt*Math.min(.5,FB.lag/40));FB.acc+=x;FB.lag-=x/FE.TICK_MS;if(FB.lag<.05)FB.lag=0;}
     while(FB.acc>=FE.TICK_MS&&n<8){const S=FB.sim;FB.prev=footPrev(S);
-      footFx(FE.step(S));FB.hist.set(S.tick,footSig(S));if(FB.hist.size>240)FB.hist.delete(FB.hist.keys().next().value);FB.acc-=FE.TICK_MS;n++;}
+      footFx(FE.step(S));FB.hist.set(S.tick,footSig(S));if(FB.hist.size>240)FB.hist.delete(FB.hist.keys().next().value);FB.acc-=FE.TICK_MS;n++;
+      // At the tick of an answer it was behind: if it's not the same match, the server's (played on to here).
+      if(FB.check&&S.tick>=FB.check.T){const c=FB.check;FB.check=null;if(FB.hist.get(c.T)!==c.sig)footTake(c.state,S.tick);}}
     if(n===8)FB.acc=0;}
   for(const c of FB.cats)if(c)c.update(dt);
   for(const c of FB.clones.values())c.update(dt);
