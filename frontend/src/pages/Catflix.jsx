@@ -10,7 +10,8 @@ const GAME = '/api/catflix/app/'
 
 // /games/catflix: Catflix No Chill, the pet game. It opens in Explore (the
 // Room Room, on the School), or wherever the link says: #pet (your pet's
-// room), #race (Nekomusume: Kitty Race), #run (Ruin Run), #shop,
+// room), #race (Nekomusume: Kitty Race), #run (Ruin Run), #football
+// (Football Mode), #shop,
 // or #visit=<a pet's id> ("Visit Pet" on a profile: a Play Date in that
 // pet's room, or your own pet's room if it's yours), or #trade=<a trade's id>
 // (a Trade Spell notification: that trade, in your Spell Deck). The game is a page of its own, shown here
@@ -21,7 +22,7 @@ export default function Catflix() {
   const frame = useGameFrame()
   const { hash } = useLocation()
   const navigate = useNavigate()
-  const tab = ['#room', '#pet', '#race', '#run', '#shop'].includes(hash) || /^#(visit|trade)=[0-9a-f]{24}$/.test(hash) ? hash : '#room'
+  const tab = ['#room', '#pet', '#race', '#run', '#football', '#shop'].includes(hash) || /^#(visit|trade)=[0-9a-f]{24}$/.test(hash) ? hash : '#room'
 
   useEffect(() => {
     const onMessage = (event) => {

@@ -313,7 +313,7 @@ pre.json{background:#100e18;border:1px solid var(--line);border-radius:10px;padd
 /* ...and one column on a phone, like .layout (this rule comes later, so it needs its own) */
 @media (max-width:880px){.petlayout{grid-template-columns:1fr}}
 /* the Stats box, and on a Play Date the other cat's beside it, each headed with the cat's name */
-.col>.statpair{margin-top:16px}
+.col>.statpair,.col>.statpair+.panel{margin-top:16px}
 .statpair.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
 .statpair.two .panel{padding:12px}
 .statpair h3:has(.statname){display:flex;flex-direction:column;gap:1px;text-transform:none;letter-spacing:0}
@@ -420,6 +420,70 @@ html.fit #runWrap{margin:0;flex:none;width:var(--run-w);max-width:none}   /* 96p
 .padbtn:active{background:#33294d;border-color:var(--acc)}
 .padbtn.jump{width:clamp(100px,34%,220px);height:auto;flex:none;background:var(--acc);border-color:var(--acc);color:#2a1700;font:700 26px 'Pixelify Sans',monospace;letter-spacing:.06em}
 .padbtn.jump:active{filter:brightness(.88)}
+/* Soccer Spells (the game only): spell cards in the shop, each opening a window that shows how it looks in a match,
+   with Confirm buy and Cancel; and in the Pet tab, the one the cat wears */
+/* The cards share their rows (subgrid): icons, names, tips and prices each line up across them, whichever one wraps. */
+/* Four across when there's room, else two by two: never three and one left over. */
+#shopSoccerPanel{container-type:inline-size}
+.soccerlist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@container (min-width:640px){.soccerlist{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.scard{position:relative;display:grid;grid-row:span 4;grid-template-rows:subgrid;row-gap:6px;justify-items:center;align-items:center;padding:14px 10px 12px;border-radius:16px;border:1px solid color-mix(in srgb,var(--sc) 55%,var(--line));
+  background:radial-gradient(circle at 50% 28%,color-mix(in srgb,var(--sc) 34%,transparent),transparent 62%),linear-gradient(170deg,color-mix(in srgb,var(--sc) 18%,var(--panel2)),#120f1c);
+  color:var(--ink);cursor:pointer;text-align:center;font:500 13px Inter,sans-serif;box-shadow:0 0 0 1px rgba(255,255,255,.03) inset}
+.scard:hover,.scard:focus-visible{border-color:var(--sc);box-shadow:0 0 18px color-mix(in srgb,var(--sc) 35%,transparent)}
+.scard .sicon{font-size:40px;line-height:1;filter:drop-shadow(0 0 10px var(--sc));animation:crysbob 2.6s ease-in-out infinite}
+.scard b{font:700 15px 'Pixelify Sans',monospace;letter-spacing:.02em;line-height:1.25;text-wrap:balance}
+.scard small{align-self:start;color:var(--mute);font-size:12px;line-height:1.35;text-wrap:balance}
+.scard .sprice{align-self:end;margin-top:4px;font-weight:700;color:#ffd86b}
+.scard .owned{align-self:end;margin-top:4px;color:var(--ok);font-weight:600}
+.soccermodal{position:fixed;inset:0;z-index:55;background:rgba(8,6,14,.74);display:flex;align-items:center;justify-content:center;padding:16px}
+.soccermodal[hidden]{display:none}
+.soccerbox{width:min(560px,100%);max-height:calc(100vh - 32px);overflow:auto;box-sizing:border-box;background:var(--panel);border:1px solid var(--sc,var(--line));border-radius:18px;padding:16px;
+  display:flex;flex-direction:column;gap:10px;box-shadow:0 16px 48px rgba(0,0,0,.6),0 0 30px color-mix(in srgb,var(--sc,#000) 25%,transparent)}
+.soccerhead{display:flex;align-items:center;gap:10px}
+.soccerhead h3{margin:0;font:700 20px 'Pixelify Sans',monospace}
+.soccerhead .sp{flex:1}
+#soccerPreview{display:block;width:100%;aspect-ratio:2/1;border-radius:12px;border:1px solid var(--line);background:#2a7432}
+#soccerHow{margin:0;font-size:14px;line-height:1.5}
+.soccerbox .note{margin:0}
+.soccerbtns{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+.soccerbtns .btn{padding:10px 16px;font-size:14px}
+.soccerbtns .owned,.soccerbtns .note{margin-right:auto;align-self:center}
+.soccerbtns .owned{color:var(--ok);font-weight:600}
+.aurachip .sicon{width:30px;height:44px;flex:none;display:grid;place-items:center;font-size:26px;filter:drop-shadow(0 0 6px var(--ac))}
+
+/* Football Mode (the game only): its window on the pitch, Explore's shape; under it, who's being followed, the
+   teams and how it works, and a line on your cat */
+html.fit #footWrap{margin:0;flex:none;width:min(100cqw,calc((100cqh - 176px) * 1254 / 1004))}   /* 176px: the bar and the streak box under it */
+#footWrap{background:#0c0a14}
+#footCanvas{display:block;width:100%;cursor:pointer;touch-action:manipulation}
+.footbar,.footstreak{box-sizing:border-box;width:min(100cqw,calc((100cqh - 176px) * 1254 / 1004));gap:8px}
+/* Who's watching, and the watch streak: a line each */
+.footstreak{display:flex;flex-direction:column;gap:6px;padding:8px 12px;font-size:13px}
+html.fit .gamestage>.footstreak{flex:none}
+.footstreak[hidden]{display:none}
+.fsrow{display:flex;align-items:center;gap:8px;line-height:1.35;min-width:0}
+.fsrow .fsic{flex:none;font-size:18px}
+.fsrow small{color:var(--mute)}
+.fsrow .fsmain{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-width:0}
+.fsbar{display:inline-block;width:96px;height:8px;border-radius:5px;background:rgba(255,255,255,.1);overflow:hidden}
+.fsbar i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,#ff9a3d,#ffd86b)}
+.fsdots{display:inline-flex;gap:4px}
+.fsdots i{width:10px;height:10px;border-radius:50%;border:1.5px solid #ffd86b;box-sizing:border-box}
+.fsdots i.on{background:#ffd86b}
+.footbar .note{width:100%;margin:0;text-align:center;font-size:12.5px;line-height:1.35}
+#footFollow[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
+.footteams{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:520px){.footteams{grid-template-columns:1fr}}
+.footteam h4{display:flex;align-items:center;gap:8px;margin:0 0 6px;font:700 15px Inter,sans-serif}
+.footteam h4 i{width:12px;height:12px;border-radius:50%;background:var(--tc)}
+.footteam h4 b{margin-left:auto;color:var(--tc);font-size:18px}
+.footrow{display:flex;align-items:center;gap:8px;width:100%;margin:0 0 5px;padding:6px 8px;border-radius:10px;border:1px solid var(--line);border-left:4px solid var(--tc);
+  background:var(--panel2);color:var(--ink);text-align:left;cursor:pointer;font:inherit}
+.footrow:hover,.footrow.on{border-color:var(--acc);border-left-color:var(--tc)}
+.footrow .nm{flex:1;min-width:0;display:flex;flex-direction:column}
+.footrow small{color:var(--mute);font-size:12px}
+.footrow em{font-style:normal;color:var(--acc);font-size:12px}
 @media (max-height:640px){html.fit .top{display:none}html.fit .tabs{margin-top:0}}
 /* a pop-up window: over the tab's game, never over the tabs */
 .popwin{position:absolute;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;padding:10px;background:rgba(10,7,18,.55);backdrop-filter:blur(2px)}

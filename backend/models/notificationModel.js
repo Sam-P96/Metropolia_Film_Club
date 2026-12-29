@@ -249,6 +249,19 @@ const PACK_AWARD_TYPES = ["packAward"];
 //                    starts or is called off. No review.
 const KITTY_RACE_TYPES = ["kittyRaceInvite"];
 
+// And Football Mode (utils/catflix/football.js, utils/notify.js
+// noteFootballGoal):
+//   footballGoal  their cat's team scored. One each, growing with every
+//                 goal: `amount` is all the P-PP goals have paid them,
+//                 `football` the latest goal, `catflix` the cat. No review.
+//   footballWatch   `actors[0]` started watching (the latest to): come and
+//                   watch too, every goal pays more for each member
+//                   watching. One each, back to the top at most once an
+//                   hour (utils/notify.js noteFootballWatching).
+//   footballStreak  they watched 5 minutes a day, 3 days in a row: a free
+//                   booster pack (`packKind`), once a week.
+const FOOTBALL_TYPES = ["footballGoal", "footballWatch", "footballStreak"];
+
 // Box Office Scratch's Golden Rush (utils/scratch.js goldenRushNotice):
 //   goldenRush  a Golden Rush window has started, `rush.from` to `rush.to`:
 //               1 in 50 cards hides the Golden Ticket. Only one member is
@@ -272,6 +285,7 @@ const GAME_TYPES = [
     ...CATFLIX_TYPES,
     ...PACK_AWARD_TYPES,
     ...KITTY_RACE_TYPES,
+    ...FOOTBALL_TYPES,
     ...SCRATCH_RUSH_TYPES,
     ...QUIZ_TYPES,
     ...FARKLE_TYPES.filter((type) => type !== "farkleTurn"),
@@ -286,7 +300,7 @@ const notificationSchema = new Schema({
     recipient: {type: Schema.Types.ObjectId, ref: "User", required: true},
     type: {
         type: String,
-        enum: ["like", "dislike", "review", "trending", "reply", "follow", "event", ...Object.values(EVENT_RSVP_TYPES), "pvp", "cut", "cutReply", "payout", "gift", "scratchWin", "scratchJackpot", "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...FARKLE_TYPES, ...GOMOKU_TYPES, ...POOL_TYPES, ...STEAL_TYPES, ...LOAN_TYPES, ...QUIZ_TYPES, ...ADMIN_TYPES, ...SITE_EVENT_TYPES, ...CRASH_TYPES, ...FORREST_TYPES, ...SERPENT_TYPES, ...RUIN_TYPES, ...PICKER_TYPES, ...GYM_TYPES, ...MACRO_TYPES, ...TRADE_TYPES, ...CATFLIX_TYPES, ...PACK_AWARD_TYPES, ...KITTY_RACE_TYPES, ...SCRATCH_RUSH_TYPES],
+        enum: ["like", "dislike", "review", "trending", "reply", "follow", "event", ...Object.values(EVENT_RSVP_TYPES), "pvp", "cut", "cutReply", "payout", "gift", "scratchWin", "scratchJackpot", "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...FARKLE_TYPES, ...GOMOKU_TYPES, ...POOL_TYPES, ...STEAL_TYPES, ...LOAN_TYPES, ...QUIZ_TYPES, ...ADMIN_TYPES, ...SITE_EVENT_TYPES, ...CRASH_TYPES, ...FORREST_TYPES, ...SERPENT_TYPES, ...RUIN_TYPES, ...PICKER_TYPES, ...GYM_TYPES, ...MACRO_TYPES, ...TRADE_TYPES, ...CATFLIX_TYPES, ...PACK_AWARD_TYPES, ...KITTY_RACE_TYPES, ...FOOTBALL_TYPES, ...SCRATCH_RUSH_TYPES],
         required: true,
     },
     review: {
@@ -294,7 +308,7 @@ const notificationSchema = new Schema({
         ref: "Review",
         default: null,
         required() {
-            return !["follow", "event", ...Object.values(EVENT_RSVP_TYPES), "pvp", "cut", "cutReply", "payout", "gift", "scratchWin", "scratchJackpot", "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...FARKLE_TYPES, ...GOMOKU_TYPES, ...POOL_TYPES, ...STEAL_TYPES, ...LOAN_TYPES, ...QUIZ_TYPES, ...ADMIN_TYPES, ...SITE_EVENT_TYPES, ...CRASH_TYPES, ...FORREST_TYPES, ...SERPENT_TYPES, ...RUIN_TYPES, ...PICKER_TYPES, ...GYM_TYPES, ...MACRO_TYPES, ...TRADE_TYPES, ...CATFLIX_TYPES, ...PACK_AWARD_TYPES, ...KITTY_RACE_TYPES, ...SCRATCH_RUSH_TYPES].includes(this.type);
+            return !["follow", "event", ...Object.values(EVENT_RSVP_TYPES), "pvp", "cut", "cutReply", "payout", "gift", "scratchWin", "scratchJackpot", "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...FARKLE_TYPES, ...GOMOKU_TYPES, ...POOL_TYPES, ...STEAL_TYPES, ...LOAN_TYPES, ...QUIZ_TYPES, ...ADMIN_TYPES, ...SITE_EVENT_TYPES, ...CRASH_TYPES, ...FORREST_TYPES, ...SERPENT_TYPES, ...RUIN_TYPES, ...PICKER_TYPES, ...GYM_TYPES, ...MACRO_TYPES, ...TRADE_TYPES, ...CATFLIX_TYPES, ...PACK_AWARD_TYPES, ...KITTY_RACE_TYPES, ...FOOTBALL_TYPES, ...SCRATCH_RUSH_TYPES].includes(this.type);
         },
     },
     match: {type: Schema.Types.ObjectId, ref: "FarkleMatch", default: null},
@@ -363,6 +377,21 @@ const notificationSchema = new Schema({
     },
     // Catflix No Chill: the kind of booster pack awarded (packAward).
     packKind: {type: String},
+    // Football Mode: the latest goal their cat's team scored (footballGoal):
+    // the match, its stadium's name, the score after it, the team (0 or 1),
+    // the cat that scored, whether it was an own goal, what it paid them,
+    // when, and how many goals have paid them in all.
+    football: {
+        match: {type: Schema.Types.ObjectId},
+        map: {type: String},
+        score: {type: [Number], default: undefined},
+        team: {type: Number},
+        scorer: {type: String},
+        own: {type: Boolean},
+        last: {type: Number},
+        lastAt: {type: Date},
+        goals: {type: Number},
+    },
     // Nekomusume: Kitty Race: the race they're invited to (kittyRaceInvite).
     race: {type: Schema.Types.ObjectId, ref: "CatflixRace"},
     // Box Office Scratch's Golden Rush: when the window starts and ends
@@ -444,6 +473,7 @@ Notification.TRADE_TYPES = TRADE_TYPES;
 Notification.CATFLIX_TYPES = CATFLIX_TYPES;
 Notification.PACK_AWARD_TYPES = PACK_AWARD_TYPES;
 Notification.KITTY_RACE_TYPES = KITTY_RACE_TYPES;
+Notification.FOOTBALL_TYPES = FOOTBALL_TYPES;
 Notification.STEAL_TYPES = STEAL_TYPES;
 Notification.LOAN_TYPES = LOAN_TYPES;
 Notification.SITE_EVENT_TYPES = SITE_EVENT_TYPES;

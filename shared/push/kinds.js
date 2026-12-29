@@ -52,9 +52,11 @@ export const PUSH_KINDS = [
     section: 'games',
     label: 'Catflix No Chill: trades, gifts from cats and booster packs',
     on: true,
-    types: ['tradeOffer', 'tradeCounter', 'tradeDone', 'tradeDeclined', 'tradeExpired', 'catflixGift', 'catflixStolen', 'packAward'],
+    types: ['tradeOffer', 'tradeCounter', 'tradeDone', 'tradeDeclined', 'tradeExpired', 'catflixGift', 'catflixStolen', 'packAward', 'footballStreak'],
   },
   { key: 'kittyRace', section: 'games', label: 'Catflix No Chill: Kitty Races to join', on: false, types: ['kittyRaceInvite'] },
+  { key: 'football', section: 'games', label: 'Catflix No Chill: goals your cat’s team scores in Football Mode (at most one an hour)', on: true, types: ['footballGoal'] },
+  { key: 'footballWatch', section: 'games', label: 'Catflix No Chill: someone’s watching Football Mode, to watch together (at most one an hour)', on: true, types: ['footballWatch'] },
   { key: 'quiz', section: 'games', label: 'Daily Quiz: your streak and the weekly draw', on: true, types: ['quizStreak', 'quizWinner'] },
   { key: 'goldenRush', section: 'games', label: 'Box Office Scratch: your Golden Rush', on: true, types: ['goldenRush'] },
 

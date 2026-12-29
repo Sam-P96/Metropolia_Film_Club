@@ -13,6 +13,7 @@ const visits = require("../utils/catflix/visits");
 const trades = require("../utils/catflix/trades");
 const ruinRun = require("../utils/catflix/ruinRun");
 const kittyRace = require("../utils/catflix/kittyRace");
+const football = require("../utils/catflix/football");
 const coins = require("../utils/catflix/coins");
 const collection = require("../utils/catflix/collection");
 const { WalletError } = require("../utils/wallet");
@@ -49,7 +50,8 @@ const { CATFLIX } = require("../../shared/catflix/rules.js");
 //                               coin there today, if it's still theirs to take
 //   POST /explore/coin { map }  picks up that coin: { pp, points }
 //   POST /room/act   { targetId, action }   play, pet or bully
-//   POST /shop/buy   { item, kind | aura | style }   (a ball: { item: "ball", kind })
+//   POST /shop/buy   { item, kind | aura | style | spell }   (a ball: { item: "ball", kind };
+//                               a Soccer Spell: { item: "soccerSpell", spell })
 //   POST /toy/knock  { petId, ball }   a cat in the room or Explore knocked your ball
 //                               about: +5 happiness for it, a knock off the
 //                               ball (utils/catflix/toys.js): { pet, player, left }
@@ -59,6 +61,7 @@ const { CATFLIX } = require("../../shared/catflix/rules.js");
 //   POST /deck/forge { ids }    POST /deck/legendary { formId }
 //   POST /deck/cast  { formId }
 //   POST /pet/style  { style }  POST /pet/aura { aura | null }
+//   POST /pet/soccer-spell { spell | null }   the Soccer Spell it wears in Football Mode
 //   POST /settings   { aurasOn }
 // Ruin Run (utils/catflix/ruinRun.js): every answer carries `status` (cash-
 // outs left today, a run waiting, their best) and `points`.
@@ -73,6 +76,11 @@ const { CATFLIX } = require("../../shared/catflix/rules.js");
 //   POST /race/:id/join { bet } POST /race/:id/leave   POST /race/:id/start
 //   GET  /race/:id              one race, to watch (polled while it plays): { race }
 //   POST /race/:id/throw { item, lane }   a cheat item thrown at a cat: { race, player }
+// Football Mode (utils/catflix/football.js):
+//   GET  /football              the match, played on to now (a page with the tab
+//                               open asks every second or two; with nobody asking,
+//                               it stands still): { match, streak }: who's
+//                               watching and what a goal pays now are in match
 const router = express.Router();
 router.use("/app", express.static(path.join(__dirname, "..", "public", "pet-forge"), { maxAge: 0 }));
 // Every pet's looks, for anyone too: the Games page shows the game's logo (the
@@ -204,6 +212,7 @@ const andMe = (work) =>
 router.post("/deck/cast", andMe((req) => shop.cast(req.user._id, String(req.body?.formId ?? ""))));
 router.post("/pet/style", andMe((req) => shop.setStyle(req.user._id, String(req.body?.style ?? ""))));
 router.post("/pet/aura", andMe((req) => shop.setAura(req.user._id, req.body?.aura === null ? null : String(req.body?.aura ?? ""))));
+router.post("/pet/soccer-spell", andMe((req) => shop.setSoccerSpell(req.user._id, req.body?.spell === null ? null : String(req.body?.spell ?? ""))));
 router.post("/settings", andMe((req) => shop.setAurasOn(req.user._id, req.body?.aurasOn)));
 
 // ---- Ruin Run ----
@@ -246,5 +255,8 @@ router.post(
         return { race: kittyRace.raceView(race), player: shop.playerView(await shop.playerOf(req.user._id)) };
     })
 );
+
+// ---- Football Mode ----
+router.get("/football", handle((req) => football.watch(req.user._id, { name: req.user.username })));
 
 module.exports = router;

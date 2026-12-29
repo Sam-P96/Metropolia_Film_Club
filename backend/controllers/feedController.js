@@ -50,7 +50,7 @@ const FEED_FILTERS = {
     events: ["event", ...Object.values(Notification.EVENT_RSVP_TYPES)],
     reviews: ["like", "dislike", "review", "trending", "reply", "pvp"],
     cuts: ["cut", "cutReply"],
-    games: ["payout", "gift", "adminGrant", "scratchWin", "scratchJackpot", "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...Notification.FARKLE_TYPES, ...Notification.GOMOKU_TYPES, ...Notification.POOL_TYPES, ...Notification.STEAL_TYPES, ...Notification.LOAN_TYPES, ...Notification.QUIZ_TYPES, ...Notification.SITE_EVENT_TYPES, ...Notification.CRASH_TYPES, ...Notification.FORREST_TYPES, ...Notification.SERPENT_TYPES, ...Notification.RUIN_TYPES, ...Notification.PICKER_TYPES, ...Notification.TRADE_TYPES, ...Notification.CATFLIX_TYPES, ...Notification.PACK_AWARD_TYPES, ...Notification.KITTY_RACE_TYPES, ...Notification.SCRATCH_RUSH_TYPES],
+    games: ["payout", "gift", "adminGrant", "scratchWin", "scratchJackpot", "doublePlay", "doubleWin", "slotTriple", "slotJackpot", "pokerWin", ...Notification.FARKLE_TYPES, ...Notification.GOMOKU_TYPES, ...Notification.POOL_TYPES, ...Notification.STEAL_TYPES, ...Notification.LOAN_TYPES, ...Notification.QUIZ_TYPES, ...Notification.SITE_EVENT_TYPES, ...Notification.CRASH_TYPES, ...Notification.FORREST_TYPES, ...Notification.SERPENT_TYPES, ...Notification.RUIN_TYPES, ...Notification.PICKER_TYPES, ...Notification.TRADE_TYPES, ...Notification.CATFLIX_TYPES, ...Notification.PACK_AWARD_TYPES, ...Notification.KITTY_RACE_TYPES, ...Notification.FOOTBALL_TYPES, ...Notification.SCRATCH_RUSH_TYPES],
 };
 // What Reviews, Cuts and Games show whatever else they leave out: club
 // events, and big news (a trending review, a jackpot, a Double or Nothing
@@ -203,7 +203,17 @@ async function hydrate(rows, viewer) {
         const found = await CatflixTrade.find({ _id: { $in: tradeRows.map((row) => row.trade) } }).lean();
         for (const view of await tradeViews(found, viewer._id)) tradeBy.set(view.id, view);
     }
-    const packs = rows.some((row) => row.type === "packAward") ? ((await CatflixPlayer.findOne({ user: viewer._id }).select("packs").lean())?.packs ?? {}) : {};
+    const packs = rows.some((row) => row.type === "packAward" || row.type === "footballStreak") ? ((await CatflixPlayer.findOne({ user: viewer._id }).select("packs").lean())?.packs ?? {}) : {};
+    // Football Mode's "come and watch": who's watching right now (but the reader), and what a goal pays now.
+    let footballWatching = null;
+    if (rows.some((row) => row.type === "footballWatch")) {
+        const CatflixFootball = require("../models/catflixFootballModel");
+        const { CATFLIX } = require("../../shared/catflix/rules.js");
+        const live = await CatflixFootball.findOne({ slot: "live" }).select("viewers").lean();
+        const now = Date.now();
+        const all = Object.entries(live?.viewers ?? {}).filter(([, v]) => v?.at && now - new Date(v.at).getTime() <= CATFLIX.football.pauseMs);
+        footballWatching = { names: all.filter(([id]) => id !== String(viewer._id)).map(([, v]) => v.name ?? ""), share: CATFLIX.football.goalShare * Math.max(1, all.length + 1) };
+    }
     // Kitty Race invites: each race as it is now (one that's started or been
     // called off: nothing to show).
     const raceRows = rows.filter((row) => row.type === "kittyRaceInvite" && row.race);
@@ -311,6 +321,21 @@ async function hydrate(rows, viewer) {
             // A "watch it" notice is no use once the game is over.
             if (row.type === "poolLive" && game.status !== "active") return [];
             return [{ _id: row._id, type: row.type, at: row.at, pinned: Boolean(row.pinned), actors: members, amount: row.amount, pool: game }];
+        }
+
+        // Football Mode: their cat's team scored; one each, grown with every
+        // goal (utils/notify.js noteFootballGoal). No actors.
+        if (row.type === "footballGoal") {
+            const catflix = { pet: row.catflix?.pet ? String(row.catflix.pet) : null, petName: row.catflix?.petName ?? "Your cat", skinId: row.catflix?.skinId ?? null };
+            const f = row.football ?? {};
+            const football = { map: f.map ?? null, score: f.score ?? null, team: f.team ?? null, scorer: f.scorer ?? null, own: Boolean(f.own), last: f.last ?? 0, lastAt: f.lastAt ?? row.at, goals: f.goals ?? 1 };
+            return [{ _id: row._id, type: row.type, at: row.at, actors: [], amount: row.amount ?? 0, catflix, football }];
+        }
+
+        // Football Mode's watch streak: a free booster pack (and how many of that kind are unopened, for Open Now). No actors.
+        if (row.type === "footballStreak") {
+            const kind = row.packKind ?? "single";
+            return [{ _id: row._id, type: row.type, at: row.at, actors: [], pack: { kind, unopened: packs[kind] ?? 0 } }];
         }
 
         if (members.length === 0) return [];
@@ -440,6 +465,13 @@ async function hydrate(rows, viewer) {
             const trade = tradeBy.get(String(row.trade));
             if (!trade) return [];
             return [{ _id: row._id, type: row.type, at: row.at, pinned: Boolean(row.pinned), actors: members, trade }];
+        }
+
+        // Football Mode: `actors[0]` started watching; who's watching now
+        // (`watching`, without the reader: none if it's over) and what a goal
+        // would pay with the reader watching too (`share`).
+        if (row.type === "footballWatch") {
+            return [{ _id: row._id, type: row.type, at: row.at, actors: members, watching: footballWatching?.names ?? [], share: footballWatching?.share ?? 0.01 }];
         }
 
         if (row.type === "packAward") {

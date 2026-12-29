@@ -27,6 +27,8 @@ import RuinNotice from '../catflix/RuinNotice'
 import TradeNotice from '../catflix/TradeNotice'
 import CatflixNotice from '../catflix/CatflixNotice'
 import KittyRaceNotice from '../catflix/KittyRaceNotice'
+import FootballNotice from '../catflix/FootballNotice'
+import FootballWatchNotice from '../catflix/FootballWatchNotice'
 import StealNotice from '../steal/StealNotice'
 import PokerNotice from '../poker/PokerNotice'
 import LoanNotice from '../loanShark/LoanNotice'
@@ -1041,8 +1043,10 @@ function FeedItem({ item, light = false, onCutDeleted }) {
   if (item.type === 'gift' || item.type === 'adminGrant') return <GiftNotice item={item} light={light} />
   if (item.type === 'scratchWin' || item.type === 'scratchJackpot') return <ScratchNotice item={item} />
   if (item.type === 'goldenRush') return <GoldenRushNotice item={item} />
-  if (item.type === 'packAward') return <PackAwardNotice item={item} />
+  if (item.type === 'packAward' || item.type === 'footballStreak') return <PackAwardNotice item={item} />
   if (item.type === 'kittyRaceInvite') return <KittyRaceNotice item={item} />
+  if (item.type === 'footballGoal') return <FootballNotice item={item} />
+  if (item.type === 'footballWatch') return <FootballWatchNotice item={item} />
   if (item.type === 'doublePlay' || item.type === 'doubleWin') return <DoubleNotice item={item} />
   if (item.type === 'slotTriple' || item.type === 'slotJackpot') return <SlotNotice item={item} />
   if (item.type === 'crashBigWin' || item.type === 'crashResult') return <CrashNotice item={item} />

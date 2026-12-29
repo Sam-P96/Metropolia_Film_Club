@@ -903,6 +903,70 @@ function noteCatflixGift({ ownerId, friendId, pet, amount }) {
     return Notification.create({ recipient: friendId, type: "catflixGift", amount, catflix, actors: [ownerId] });
 }
 
+// Football Mode (utils/catflix/football.js): `recipient`'s cat `pet` ({
+// _id, name, skinId }) was on the team that scored, which paid them
+// `amount` P-PP (0 with no daily PP). Each member has one Football Mode
+// notification, not one a goal: it grows with every goal (`amount`: all
+// it's paid them, `football.goals`: how many goals, `football.last` and
+// the rest: the latest), and comes back to the top of their Notifications,
+// and to their phone, at most once every `noticeEveryMs`
+// (shared/catflix/rules.js football), so a match full of goals doesn't
+// buzz them for each one.
+async function noteFootballGoal(recipient, { pet, amount, match, map, score, team, scorer, own = false, now = new Date() }) {
+    const { CATFLIX } = require("../../shared/catflix/rules.js");
+    const filter = { recipient, type: "footballGoal" };
+    const before = await Notification.findOne(filter).select("at").lean();
+    const again = !before || now - before.at >= CATFLIX.football.noticeEveryMs;
+    await Notification.updateOne(
+        filter,
+        {
+            $inc: { amount, "football.goals": 1 },
+            $set: {
+                catflix: { pet: pet._id, petName: pet.name, skinId: pet.skinId },
+                "football.match": match,
+                "football.map": map,
+                "football.score": score,
+                "football.team": team,
+                "football.scorer": scorer,
+                "football.own": own,
+                "football.last": amount,
+                "football.lastAt": now,
+                ...(again ? { at: now } : {}),
+            },
+        },
+        { upsert: true }
+    );
+}
+
+// Football Mode: `watcherId` has just started watching (and `watching`,
+// the ids of everyone else watching now, already were). Everyone else is
+// asked to come and watch with them: one notification each, which says who
+// started watching last (the feed shows who's watching right then), and
+// comes back to the top of their Notifications, and to their phone, at
+// most once every `noticeEveryMs` (shared/catflix/rules.js football).
+async function noteFootballWatching(watcherId, watching = [], now = new Date()) {
+    const { CATFLIX } = require("../../shared/catflix/rules.js");
+    const others = await User.find({ _id: { $nin: [watcherId, ...watching] } }).distinct("_id");
+    if (others.length === 0) return;
+    const type = "footballWatch";
+    const recent = new Date(now.getTime() - CATFLIX.football.noticeEveryMs);
+    // Told within the hour: who it is now, but not to the top again.
+    await Notification.updateMany({ type, recipient: { $in: others }, at: { $gt: recent } }, { $set: { actors: [watcherId] } });
+    // The rest: back to the top (and their phones).
+    await Notification.updateMany({ type, recipient: { $in: others }, at: { $lte: recent } }, { $set: { actors: [watcherId], at: now } });
+    const told = new Set((await Notification.find({ type, recipient: { $in: others } }).distinct("recipient")).map(String));
+    await sendToEach(
+        others.filter((id) => !told.has(String(id))),
+        { type, actors: [watcherId], at: now }
+    );
+}
+
+// Football Mode's watch streak (utils/catflix/football.js): `recipient`
+// watched long enough 3 days in a row, and got a `kind` booster pack.
+function noteFootballStreak(recipient, kind, now = new Date()) {
+    return Notification.create({ recipient, type: "footballStreak", packKind: kind, at: now });
+}
+
 // Nekomusume: Kitty Race (utils/catflix/kittyRace.js): `hostId` opened
 // `raceId` for others to join. Every other member hears, asked to join.
 async function noteKittyRaceInvite(hostId, raceId) {
@@ -919,6 +983,9 @@ module.exports = {
     notePickerDone,
     notePickerInvite,
     noteCatflixGift,
+    noteFootballGoal,
+    noteFootballWatching,
+    noteFootballStreak,
     noteKittyRaceInvite,
     forgetKittyRaceInvites,
     noteForrestCashOut,

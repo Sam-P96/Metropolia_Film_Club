@@ -168,6 +168,50 @@ export const CATFLIX = {
   // up, in PP: each coin once a play day for each member
   // (backend/utils/catflix/coins.js).
   coins: { count: 3, share: 0.5, notOn: ['christmas'] },
+  // Football Mode: one match at a time, five members' cats a side, played
+  // by the server only while someone has the tab open (backend/utils/
+  // catflix/football.js, the match itself: public/pet-forge/
+  // football-engine.js). Every goal pays each member on the team that
+  // scored `goalShare` of their daily PP (one a review, doubled with
+  // Favourite Film Picker's bonus) for every member watching the match
+  // when it goes in (at least one: it only plays while someone is), rounded
+  // up, in P-PP, watching or not. Someone who starts watching invites
+  // everyone else to come and watch too (one notification each, back to
+  // the top at most once every `noticeEveryMs`).
+  // Each member has one Football Mode notification, which grows with every
+  // goal and comes back to the top (and to their phone) at most once every
+  // `noticeEveryMs`. The match stops when nobody's looked for `pauseMs`;
+  // after it ends, the score shows for `resultMs`, then a new one starts
+  // on a stadium picked at random, with new cats. One left unwatched for
+  // `staleMs` is called off for a new one. Playing does a cat good: each
+  // member's cat on the pitch gets `happinessPerSecond` happiness for every
+  // second of the match it plays, and `confidencePerMinute` confidence for
+  // every minute (up to meterMax). And a watch streak: `watchStreak.minutes`
+  // with the tab open in a day (Helsinki time), `days` days in a row, gets a
+  // free `pack`, once a week (Monday to Sunday): a streak is the week's it
+  // starts in, so one from a Saturday to a Monday is that week's, and the
+  // next week's is still to be had.
+  football: {
+    goalShare: 0.01,
+    noticeEveryMs: 60 * 60 * 1000,
+    pauseMs: 8000,
+    resultMs: 12000,
+    staleMs: 60 * 60 * 1000,
+    happinessPerSecond: 1,
+    confidencePerMinute: 2,
+    watchStreak: { minutes: 5, days: 3, pack: 'single' },
+  },
+  // Soccer Spells: spell cards for Football Mode, bought in the shop (each
+  // `price`, PP first, then P-PP) and kept for good. A pet wears one at a
+  // time (the Pet tab's Soccer Spells box), in place of the spell its room
+  // gives it; house cats always have one of these instead of a room's.
+  // How each one works: backend/public/pet-forge/football-engine.js SPELLS.
+  soccerSpells: {
+    shadowClone: { name: 'Shadow Clone', price: 1000 },
+    kiWave: { name: 'Ki Wave', price: 1000 },
+    impactCharge: { name: 'Impact Charge', price: 1000 },
+    waterPrison: { name: 'Water Prison', price: 1000 },
+  },
   maps: {
     theatre: { name: 'Theatre', indoor: true },
     graveyard: { name: 'Graveyard' },

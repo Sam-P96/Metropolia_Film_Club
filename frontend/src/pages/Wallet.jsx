@@ -62,6 +62,7 @@ const REASONS = {
   kittyRaceWin: 'Kitty Race: your cat won!',
   kittyRaceRefund: 'Kitty Race: bet back',
   catflixCoin: 'Catflix No Chill: a coin found in Explore',
+  catflixGoal: 'Catflix No Chill: your cat’s team scored in Football Mode',
   quizPrize: 'Daily Quiz: won the weekly draw!',
   quizStreak: 'Daily Quiz: 7 day streak bonus',
 }

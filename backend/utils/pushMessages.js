@@ -76,6 +76,13 @@ const MESSAGES = {
     catflixStolen: (row, a) => ({ title: "Catflix No Chill", body: `Your cat gave ${a} ${formatNumber(row.amount)} of your PP`, url: "/games/catflix" }),
     packAward: () => ({ title: "Catflix No Chill", body: "You got a booster pack", url: "/games/catflix" }),
     kittyRaceInvite: (row, a) => ({ title: "Catflix No Chill", body: `${a} opened a Kitty Race`, url: "/games/catflix" }),
+    footballGoal: (row) => ({
+        title: "Football Mode",
+        body: `${row.catflix?.petName ? `${row.catflix.petName}'s` : "Your cat's"} team scored${row.football?.last ? `: +${formatNumber(row.football.last)} P-PP` : ""}${row.football?.goals > 1 ? `. ${formatNumber(row.amount)} P-PP from ${row.football.goals} goals so far` : ""}`,
+        url: "/games/catflix#football",
+    }),
+    footballWatch: (row, a) => ({ title: "Football Mode", body: `${a} is watching Football Mode: come watch together, every goal pays more for each of you`, url: "/games/catflix#football" }),
+    footballStreak: () => ({ title: "Football Mode", body: "3 days in a row watching Football Mode: a free Single Spell Pack", url: "/games/catflix#football" }),
     quizWinner: (row, a) => ({ title: "Daily Quiz", body: `${a} won the weekly draw: ${formatNumber(row.amount)} P-PP`, url: "/daily-quiz" }),
     quizStreak: (row) => ({ title: "Daily Quiz", body: `You played all 7 quizzes last week: ${formatNumber(row.amount)} P-PP`, url: "/daily-quiz" }),
     goldenRush: () => ({ title: "Box Office Scratch", body: "Your Golden Rush has started", url: "/games/scratch" }),
