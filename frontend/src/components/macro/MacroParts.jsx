@@ -25,6 +25,7 @@ const PATHS = {
   bolt: <path d="M13 3 5 14h6l-1 7 8-11h-6z" />,
   save: <path d="M6 4h12v16l-6-4-6 4z" />,
   dl: <path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14" />,
+  code: <path d="M9 5C7 5 7 6.5 7 8.5S6 12 4.5 12C6 12 7 13.5 7 15.5S7 19 9 19M15 5c2 0 2 1.5 2 3.5s1 3.5 2.5 3.5c-1.5 0-2.5 1.5-2.5 3.5S17 19 15 19" />,
 }
 
 export function Icon({ name }) {

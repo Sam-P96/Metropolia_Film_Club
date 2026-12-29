@@ -83,6 +83,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the account a moment after each change, and kept in the browser until
   they are. They're in the account's data export, and go when the
   account is deleted.
+- Macro Log Kaverit: Add One By Json, under Create a food and Create a
+  recipe in Foods. Copy template puts a JSON template on the clipboard to
+  fill in from a label (or to have an AI fill in), and pasting it back
+  adds the food or recipe: one, or several in a list. The numbers can be
+  per any amount ("values_are_per": "35 g") and in kJ; a recipe's
+  ingredients each carry their own numbers and amount. What it will add
+  is listed as it's pasted, with what's wrong if it can't be read. Share
+  publicly starts off, and Undo takes it all back out. Editing a food
+  keeps its other portions, as the edit sheet shows only the first.
 - Push notifications to members' phones (Edit profile → Push
   notifications), off by default. Turned on, the browser asks to allow
   them for this device, with a test notification, and a switch for each

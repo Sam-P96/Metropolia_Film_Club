@@ -40,7 +40,8 @@ import FoodsView from '../components/macro/FoodsView'
 import ProgressView from '../components/macro/ProgressView'
 import SettingsView from '../components/macro/SettingsView'
 import { AddSheet, AmountSheet, QuickSheet } from '../components/macro/AddSheets'
-import { FoodSheet, SetSheet, ViewSheet } from '../components/macro/LibrarySheets'
+import { FoodSheet, JsonSheet, SetSheet, ViewSheet } from '../components/macro/LibrarySheets'
+import { readPasted, templateText } from '../utils/macro/json'
 import { DeleteSheet, GoalSheet, MealMenuSheet, WeightSheet } from '../components/macro/OtherSheets'
 import { AgreeGate, ExtraGate, InvitedGate, RemovedGate } from '../components/macro/Gates'
 import NotFound from './NotFound'
@@ -185,6 +186,9 @@ export default function MacroLogKaverit() {
     unit: o?.unit || 'g',
     pn: o?.portions[0]?.[0] || '',
     pg: o?.portions[0] ? r2(o.portions[0][1]) : '',
+    // The sheet shows one portion: any others (Add One By Json can give a
+    // food several) are kept as they are.
+    rest: o?.portions.slice(1) ?? [],
     pub: Boolean(o?.pub),
     kc: o ? r2(o.per.k) : '',
     ...Object.fromEntries(['c', 'f', 'p', 'b', 's', 'a', 'l'].map((k) => [k, o?.per[k] != null ? r2(o.per[k]) : ''])),
@@ -388,6 +392,34 @@ export default function MacroLogKaverit() {
       open(kind === 'food' ? foodDraft(null, { back, name }) : setDraft(kind, null, { back }))
     },
     libEdit: (s) => open(s.kind === 'food' ? foodDraft(s.o) : setDraft(s.kind, s.o)),
+    // Add One By Json: sharing starts off, as it does for one made by hand.
+    jsonAdd: (kind) => open({ k: 'json', kind, text: '', pub: false, err: null }),
+    jsonTemplate: () => {
+      const { kind } = sheet
+      const text = templateText(kind)
+      navigator.clipboard
+        .writeText(text)
+        .then(() => showToast('Template copied'))
+        .catch(() => {
+          // No clipboard (an old browser, or not allowed): put it in the box to copy from.
+          patch({ text, err: null })
+          showToast("Couldn't copy it, so the template is in the box")
+        })
+    },
+    jsonSave: () => {
+      const d = sheet
+      const plural = `${d.kind}s`
+      const { items, error } = readPasted(d.kind, d.text, { have: log[plural].length })
+      if (error) return fail(error)
+      const before = change((draft) => {
+        draft.log[plural].push(...items.map((o) => ({ id: uid(), ...o, pub: d.pub })))
+      })
+      buzz('save')
+      setSheet(null)
+      setView((v) => ({ ...v, tab: 'foods', lib: plural, find: '' }))
+      const what = items.length === 1 ? items[0].name : `${items.length} ${plural}`
+      showToast(`${what} added${d.pub ? ' and shared' : ''}`, before)
+    },
     view: (s) => open({ k: 'view', key: s.key, meal: nowMeal() }),
     viewAdd: () => {
       const d = sheet
@@ -456,7 +488,7 @@ export default function MacroLogKaverit() {
       if (per.k > 900) return fail("More than 900 kcal per 100 isn't possible. Did you type the kJ number?")
       if (!pn !== !pg) return fail('A portion needs both a name and a weight.')
       for (const [k] of EXTRAS) if (filled(d[k])) per[k] = num(d[k])
-      const o = { id: d.id || uid(), name, brand: d.brand.trim(), unit: d.unit, per, portions: pn ? [[pn, pg]] : [], pub: d.pub }
+      const o = { id: d.id || uid(), name, brand: d.brand.trim(), unit: d.unit, per, portions: [...(pn ? [[pn, pg]] : []), ...(d.rest ?? [])], pub: d.pub }
       const key = `f:${me}:${o.id}`
       change((draft) => {
         const foods = draft.log.foods
@@ -467,9 +499,9 @@ export default function MacroLogKaverit() {
         for (const set of [...draft.log.meals, ...draft.log.recipes]) {
           for (const x of set.items) {
             if (x.key !== key) continue
-            const [pName, pWeight] = o.portions[0] || []
+            const portion = x.pn && o.portions.find(([pName]) => pName === x.pn)
             Object.assign(x, { name, per: structuredClone(per), unit: o.unit, portions: structuredClone(o.portions) })
-            if (x.pn && x.pn === pName) x.g = x.q * pWeight
+            if (portion) x.g = x.q * portion[1]
             else if (x.pn) {
               x.pn = null
               x.q = x.g
@@ -694,6 +726,7 @@ export default function MacroLogKaverit() {
     if (sheet.k === 'quick') return <QuickSheet key={key} {...ctx} />
     if (sheet.k === 'food') return <FoodSheet key={key} {...ctx} />
     if (sheet.k === 'set') return <SetSheet key={key} {...ctx} />
+    if (sheet.k === 'json') return <JsonSheet key={key} {...ctx} />
     if (sheet.k === 'view') return <ViewSheet key={key} {...ctx} />
     if (sheet.k === 'mm') return <MealMenuSheet key={key} {...ctx} />
     if (sheet.k === 'goal') return <GoalSheet key={key} {...ctx} />
